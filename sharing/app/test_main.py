@@ -886,3 +886,64 @@ class TestCloudTts:
         assert client.post("/tts", json={"text": "Turn left"}).status_code == 502
         assert client.post("/tts", json={"text": "x" * 301}).status_code == 422
         assert client.post("/tts", json={"text": ""}).status_code == 422
+
+
+class TestProxyAndCors:
+    """Deployment hardening: behind a reverse proxy the rate limiter must key on the real
+    client (not the proxy), only a TRUSTED proxy's header is believed, and the console's
+    manual-action hint must never echo the Typesense admin key."""
+
+    @pytest.fixture(autouse=True)
+    def clean(self, monkeypatch):
+        yield
+        monkeypatch.setattr(main, "TRUSTED_PROXIES", [])
+        app.state.limiter.reset()
+
+    def _hits(self, ip, n):
+        codes = []
+        for _ in range(n):
+            codes.append(client.get("/config", headers={"X-Forwarded-For": ip}).status_code)
+        return codes
+
+    def test_untrusted_by_default_so_a_spoofed_header_changes_nothing(self, monkeypatch):
+        monkeypatch.setattr(main, "TRUSTED_PROXIES", [])
+        app.state.limiter.reset()
+        # 21 requests, each claiming a different client: still one bucket (the real peer) -> 429
+        codes = [client.get("/config", headers={"X-Forwarded-For": f"9.9.9.{i}"}).status_code for i in range(21)]
+        assert codes[-1] == 429
+
+    def test_trusted_proxy_gives_each_real_client_its_own_bucket(self, monkeypatch):
+        monkeypatch.setattr(main, "TRUSTED_PROXIES", ["*"])
+        app.state.limiter.reset()
+        assert 429 in self._hits("203.0.113.7", 21)  # one noisy client is limited...
+        assert client.get("/config", headers={"X-Forwarded-For": "198.51.100.9"}).status_code == 200  # ...others are not
+
+    def test_only_the_proxys_own_last_entry_is_believed(self, monkeypatch):
+        monkeypatch.setattr(main, "TRUSTED_PROXIES", ["*"])
+        app.state.limiter.reset()
+        # A client prepends fake addresses; the proxy appends the real one last.
+        for i in range(21):
+            r = client.get("/config", headers={"X-Forwarded-For": f"1.1.1.{i}, 203.0.113.50"})
+        assert r.status_code == 429  # all counted against 203.0.113.50, the last entry
+
+    def test_peer_must_be_in_the_trusted_list(self, monkeypatch):
+        monkeypatch.setattr(main, "TRUSTED_PROXIES", ["10.0.0.1"])  # TestClient's peer is not this
+        app.state.limiter.reset()
+        codes = [client.get("/config", headers={"X-Forwarded-For": f"8.8.8.{i}"}).status_code for i in range(21)]
+        assert codes[-1] == 429  # header ignored
+
+    def test_cors_allow_list_parsing(self):
+        assert main.parse_cors_origins("*") == ["*"]
+        assert main.parse_cors_origins("") == []  # production default: no cross-origin access at all
+        assert main.parse_cors_origins("   ") == []
+        assert main.parse_cors_origins("https://a.example, https://b.example ,") == ["https://a.example", "https://b.example"]
+
+    def test_admin_manual_action_never_contains_the_admin_key(self, monkeypatch):
+        monkeypatch.setattr(main, "ADMIN_TOKEN", "pytest-admin-token")
+        monkeypatch.setattr(main, "TYPESENSE_API_KEY", "super-secret-admin-key")
+        resp = client.post("/poi-corrections", json={"poi_id": "x-1", "poi_name": "Pytest", "field": "other", "note": "n"})
+        cid = resp.json()["id"]
+        out = client.post(f"/admin/poi-corrections/{cid}/approve", headers={"X-Admin-Token": "pytest-admin-token"})
+        assert out.status_code == 200
+        assert "super-secret-admin-key" not in out.text
+        assert "$TYPESENSE_API_KEY" in out.json()["manualAction"]

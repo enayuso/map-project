@@ -28,6 +28,10 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       # Optional cloud voice (see main.py's /tts). All unset = the endpoint stays disabled.
       # TTS_BASE_URL can point at OpenRouter (default) or a self-hosted OpenAI-compatible gateway.
+      # Deployment hardening (see deploy/README.md): empty = dev behaviour (trust no proxy, CORS *).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:-typesense_dev_local_only}
       TTS_API_KEY: ${TTS_API_KEY:-}
       TTS_BASE_URL: ${TTS_BASE_URL:-https://openrouter.ai/api/v1}
       TTS_VOICE: ${TTS_VOICE:-alloy}

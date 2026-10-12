@@ -9,13 +9,12 @@
  * (these URLs become real API endpoints, not localhost).
  */
 
-import { NOMINATIM_URL, TYPESENSE_URL } from '../config';
+import { NOMINATIM_URL, TYPESENSE_URL, TYPESENSE_SEARCH_KEY } from '../config';
 
 import { parsePlusCodeQuery } from '../pluscodes/pluscodes';
 import { getSearchReference } from './searchReference';
 import { getActiveLanguage } from '../i18n/translate';
 
-const TYPESENSE_API_KEY = 'typesense_dev_local_only';
 
 export type SearchResult = {
   id: string;
@@ -69,7 +68,7 @@ async function searchPOIs(query: string): Promise<SearchResult[]> {
     `${TYPESENSE_URL}/collections/pois/documents/search?` +
     `q=${encodeURIComponent(query)}&query_by=name&per_page=5`;
   const res = await fetch(url, {
-    headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_API_KEY },
+    headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY },
   });
   if (!res.ok) throw new Error(`Typesense ${res.status}`);
   const body: { hits: TypesenseHit[] } = await res.json();
@@ -165,7 +164,7 @@ export async function searchNearby(
     `${TYPESENSE_URL}/collections/pois/documents/search?q=*&query_by=name` +
     `&filter_by=${encodeURIComponent(filterBy)}&sort_by=${encodeURIComponent(sortBy)}&per_page=50`;
   const res = await fetch(url, {
-    headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_API_KEY },
+    headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY },
   });
   if (!res.ok) throw new Error(`Typesense ${res.status}`);
   const body: { hits: TypesenseHit[] } = await res.json();

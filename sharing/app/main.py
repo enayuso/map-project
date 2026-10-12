@@ -96,10 +96,47 @@ CODE_LENGTH = 6
 CODE_ALPHABET = string.ascii_uppercase + string.digits
 
 app = FastAPI(title="Belize Map — Location Sharing")
-# Dev-only wide-open CORS, consistent with this project's existing
-# dev-only credentials elsewhere (e.g. backend/docker-compose.yml's
-# "devpass123") — tighten before any real deployment.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# --- Deployment settings (see deploy/README.md) ---------------------------------------
+# CORS: the mobile app is not a browser and the /admin console is served by this same
+# service (same origin), so production needs NO cross-origin access at all. Dev keeps "*"
+# for convenience (the web-preview and ad-hoc browser tools); set CORS_ORIGINS to a
+# comma-separated allow-list, or to an empty string for none, in a real deployment.
+def parse_cors_origins(value: str) -> list[str]:
+    """Comma-separated allow-list -> list; empty/whitespace -> [] (no cross-origin access)."""
+    return [o.strip() for o in value.split(",") if o.strip()]
+
+
+CORS_ORIGINS = parse_cors_origins(os.environ.get("CORS_ORIGINS", "*"))
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+
+# Reverse-proxy trust: behind Caddy every request's TCP peer is the proxy, so without this the
+# rate limiter (keyed on the client address) would put ALL users in one bucket. Only when the
+# peer is a trusted proxy do we believe its X-Forwarded-For — and then only its LAST entry (the
+# one the proxy itself appended), never a client-supplied earlier one. Default: trust nobody
+# (local dev has no proxy). In production set TRUSTED_PROXIES to the proxy's address/subnet
+# host or "*" (safe only because the port is bound to loopback / the internal docker network).
+TRUSTED_PROXIES = [h.strip() for h in os.environ.get("TRUSTED_PROXIES", "").split(",") if h.strip()]
+
+
+class ForwardedForMiddleware:
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket") and TRUSTED_PROXIES:
+            peer = (scope.get("client") or ("", 0))[0]
+            if "*" in TRUSTED_PROXIES or peer in TRUSTED_PROXIES:
+                forwarded = dict(scope["headers"]).get(b"x-forwarded-for")
+                if forwarded:
+                    real = forwarded.decode("latin-1").split(",")[-1].strip()
+                    if real:
+                        scope = {**scope, "client": (real, 0)}
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(ForwardedForMiddleware)
+
 
 # Rate limiting, keyed by client IP — this service has no accounts, so a
 # share code or delete token is the only thing gating a write, and with no
@@ -658,7 +695,9 @@ def list_corrections(request: Request, status: Literal["pending", "approved", "r
 # three-button web page instead of `docker exec` + remembering flags),
 # not a replacement.
 TYPESENSE_URL = os.environ.get("TYPESENSE_URL", "http://typesense:8108")
-TYPESENSE_API_KEY = "typesense_dev_local_only"
+# Server-side (write) key: the dev default for local use; a real deployment sets its own and gives
+# the *app* only a search-only scoped key (scripts/create_typesense_search_key.sh).
+TYPESENSE_API_KEY = os.environ.get("TYPESENSE_API_KEY", "typesense_dev_local_only")
 
 # Same set scripts/review_poi_corrections.py auto-applies to Typesense on
 # approve. Duplicated rather than imported from one shared module — the
@@ -1053,7 +1092,7 @@ def admin_approve_correction(request: Request, correction_id: int, _admin: None 
             manual_action = (
                 f"'{row['field']}' reports don't auto-apply — if you agree the POI should go, delete it "
                 f"directly: curl -X DELETE {TYPESENSE_URL}/collections/pois/documents/{row['poi_id']} "
-                f"-H 'X-TYPESENSE-API-KEY: {TYPESENSE_API_KEY}'"
+                f"-H \"X-TYPESENSE-API-KEY: $TYPESENSE_API_KEY\""
             )
 
         with conn, conn.cursor() as cur2:

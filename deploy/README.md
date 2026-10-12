@@ -13,13 +13,14 @@ mosaic (`data/satellite/*.mbtiles`).
   (`backend/`, `geocoding/`, `search/`, `routing/`, `sharing/`), or copy the
   prepared volumes/data directories over.
 
-## 2. Secrets (never the dev defaults)
+## 2. Secrets and hardening (never the dev defaults)
 | Where | Set |
 |---|---|
 | `backend/.env` | a real `DB_PASSWORD` (the dev one is `devpass123`) |
-| `sharing/.env` | `DB_PASSWORD` (same), `ADMIN_TOKEN` (long random; gates `/admin` and the console), `RESEND_API_KEY` (email codes), `TTS_API_KEY`/`TTS_BASE_URL` only if you want the optional cloud voice |
-| Typesense | create a **search-only scoped API key** and put *that* in `mobile/src/search/api.ts` and `mobile/src/meetup/api.ts` instead of the dev key (the key ships inside the app) |
-| `sharing/app/main.py` | tighten the wide-open dev CORS (`allow_origins=["*"]`) |
+| `sharing/.env` | `DB_PASSWORD` (same), `ADMIN_TOKEN` (long random; gates `/admin` and the console), `RESEND_API_KEY` (email codes), **`TRUSTED_PROXIES=*`** (so the rate limiter keys on the real client behind Caddy — safe only because the port is bound to loopback / the internal docker network), **`CORS_ORIGINS=`** (empty: the app is not a browser and `/admin` is same-origin, so production needs no cross-origin access), `TYPESENSE_API_KEY` (the real admin key the service uses to apply approved edits), and `TTS_API_KEY`/`TTS_BASE_URL` only if you want the optional cloud voice |
+| Typesense | run `TYPESENSE_ADMIN_KEY=<admin key> scripts/create_typesense_search_key.sh`, paste the printed **search-only** key into `TYPESENSE_SEARCH_KEY` in `mobile/src/config.ts`, then rebuild the app. (An app bundle is public; this key can search `pois` and nothing else — verified: search 200, write/delete/list-keys 401.) Change the Typesense bootstrap key in `search/docker-compose.yml` away from the dev value. |
+
+Verified locally with `DOMAIN=localhost` (Caddy's internal CA): all five path prefixes answer over HTTPS, and 21 requests each spoofing a different `X-Forwarded-For` still hit the rate limit on the 21st (Caddy overwrites the header with the real client address, and the service only believes a trusted proxy's last entry).
 
 ## 3. HTTPS edge
 ```bash
@@ -46,8 +47,8 @@ Caddy obtains the certificate and serves one origin:
    cleartext exception.
 
 ## 5. Before real users
-- Back up Postgres (`pg_dump` of the `belize` database on a schedule) and the `sharing` tables (`profiles`, `app_config`, ...).
-- Run `scripts/cleanup_expired_shares.sh` and `scripts/purge_deleted_profiles.sh` from cron.
-- Re-import OSM / rebuild Nominatim & Valhalla on a schedule (still manual scripts).
-- Turn on `errorReporting` in the console only after the Privacy Policy and App
-  Store privacy answers match (see `docs/research/15`, section 8).
+- **Backups** (scripts exist and are tested): `scripts/backup_db.sh` dumps the app's own tables (profiles, sessions, lists, hazards, corrections, config, client errors — not the rebuildable OSM tables) to `backups/`, keeping the newest 14. Cron it nightly, e.g. `0 3 * * * /path/to/repo/scripts/backup_db.sh >> /var/log/belize-backup.log 2>&1`, and copy `backups/` off the machine. **Test a restore before you need it:** `scripts/restore_db.sh backups/<file>.sql.gz` restores into a scratch database (`belize_restore_test`) and refuses the live one without `--force`; compare row counts, then `dropdb`. (Verified here: all 9 tables matched.)
+- Cron the cleanup jobs: `scripts/cleanup_expired_shares.sh` (hourly) and `scripts/purge_deleted_profiles.sh` (daily).
+- An uptime check on `https://your.domain/api/health`.
+- Re-import OSM / rebuild Nominatim & Valhalla on a schedule (still manual scripts — see each service's README).
+- Turn on `errorReporting` in the console only after the Privacy Policy and App Store privacy answers match (see `docs/research/15`, section 8).

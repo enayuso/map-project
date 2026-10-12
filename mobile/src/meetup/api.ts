@@ -18,9 +18,8 @@
 import { haversineKm } from '../categories/categories';
 import type { Costing, LatLon } from '../routing/api';
 import type { SearchResult } from '../search/api';
-import { TYPESENSE_URL, VALHALLA_URL } from '../config';
+import { TYPESENSE_URL, VALHALLA_URL, TYPESENSE_SEARCH_KEY } from '../config';
 
-const TYPESENSE_API_KEY = 'typesense_dev_local_only';
 
 // Candidate venues are drawn from these — a "meeting point" in practice
 // almost always means "let's grab food/coffee/a drink," not a random
@@ -87,7 +86,7 @@ export async function findMeetupCandidates(
   const searchUrl =
     `${TYPESENSE_URL}/collections/pois/documents/search?q=*&query_by=name` +
     `&filter_by=${encodeURIComponent(filterBy)}&sort_by=${encodeURIComponent(sortBy)}&per_page=${CANDIDATE_QUERY_LIMIT}`;
-  const searchRes = await fetch(searchUrl, { headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_API_KEY } });
+  const searchRes = await fetch(searchUrl, { headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY } });
   if (!searchRes.ok) throw new Error(`Typesense ${searchRes.status}`);
   const searchBody: { hits: TypesenseHit[] } = await searchRes.json();
 

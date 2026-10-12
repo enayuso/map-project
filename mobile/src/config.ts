@@ -34,6 +34,13 @@ export const TYPESENSE_URL = service(8108, 'typesense');
 export const SHARING_URL = service(8090, 'api');
 
 /**
+ * The Typesense key shipped inside the app. Local dev uses the dev key; a deployed build
+ * MUST replace it with a search-only key from scripts/create_typesense_search_key.sh
+ * (an app bundle is public — anything in it can be extracted, so it must not be able to write).
+ */
+export const TYPESENSE_SEARCH_KEY = 'typesense_dev_local_only';
+
+/**
  * The bundled style JSONs carry the dev Martin origin (they're also served
  * verbatim by Martin). In a production build, point them at the public origin
  * at load time — a no-op in dev. (scripts/render_styles.py rewrites the files
