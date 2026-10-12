@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   ActivityIndicator,
   Keyboard,
   Modal,
@@ -16,6 +17,7 @@ import { useCoordinatedModal } from '../modals/useModalCoordinator';
 import { useI18n } from '../i18n/I18nContext';
 import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
 import { useHomeWork } from '../places/homeWork';
+import { clearOverlay, setOverlay } from '../overlay/overlayStore';
 
 // VoiceOver labels describe what a row does in words — strip the leading
 // emoji glyph callers put in visible labels (extraShortcuts, section
@@ -106,6 +108,8 @@ export default function SearchBox({
   const [showResults, setShowResults] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openedAtRef = useRef(0);
+  const barRef = useRef<React.ElementRef<typeof View>>(null);
+  const [barRect, setBarRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   // See the `value` prop's own doc comment — only fires when the caller's
   // canonical value actually changes (a map tap, swap, or clear elsewhere),
@@ -192,6 +196,9 @@ export default function SearchBox({
   // deliberately: see openResults's comment for why relying on just one
   // felt too fragile to trust without being able to test interactively.
   const markOpened = () => {
+    if (Platform.OS === 'android') {
+      barRef.current?.measureInWindow((x, y, width, height) => setBarRect({ x, y, width, height }));
+    }
     openedAtRef.current = Date.now();
     setShowResults(true);
   };
@@ -231,9 +238,122 @@ export default function SearchBox({
     closeResults();
   };
 
+  // The dropdown's contents, shared by the iOS Modal and the Android root overlay below.
+  const dropdownTree = (wrapperStyle: object | null) => (
+    <Pressable style={styles.backdrop} onPress={dismiss}>
+      <View style={[styles.modalResultsWrapper, wrapperStyle]} pointerEvents="box-none">
+        <ScrollView
+          style={[styles.resultsBox, { backgroundColor: colors.card }]}
+          keyboardShouldPersistTaps="handled">
+          {showShortcuts ? (
+            <>
+              {extraShortcuts?.map(shortcut => (
+                <Pressable
+                  key={shortcut.label}
+                  style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                  onPress={() => handleExtraShortcut(shortcut.onPress)}
+                  accessibilityRole="button"
+                  accessibilityLabel={stripLeadingEmoji(shortcut.label)}>
+                  <Text style={[styles.resultName, { color: colors.textPrimary }]}>{shortcut.label}</Text>
+                </Pressable>
+              ))}
+              {features.homeWork &&
+                (['home', 'work'] as const).map(slot =>
+                  homeWork[slot] ? (
+                    <Pressable
+                      key={slot}
+                      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                      onPress={() => handleSelect(homeWork[slot]!)}
+                      accessibilityRole="button"
+                      accessibilityLabel={slot === 'home' ? t('Home') : t('Work')}>
+                      <Text style={[styles.resultName, { color: colors.textPrimary }]}>
+                        {slot === 'home' ? t('🏠 Home') : t('💼 Work')}
+                      </Text>
+                      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {homeWork[slot]!.name}
+                      </Text>
+                    </Pressable>
+                  ) : null,
+                )}
+              {favorites.length > 0 && (
+                <>
+                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>
+                  {favorites.map(item => (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                      onPress={() => handleSelect(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.name}>
+                      <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
+                      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {item.subtitle}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </>
+              )}
+              {recentSearches.length > 0 && (
+                <>
+                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('🕐 Recent')}</Text>
+                  {recentSearches.map(item => (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                      onPress={() => handleSelect(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.name}>
+                      <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
+                      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {item.subtitle}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </>
+              )}
+            </>
+          ) : (
+            results.map(item => (
+              <Pressable
+                key={item.id}
+                style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                onPress={() => handleSelect(item)}
+                accessibilityRole="button"
+                accessibilityLabel={item.name}>
+                <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
+                <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {item.subtitle}
+                </Text>
+              </Pressable>
+            ))
+          )}
+        </ScrollView>
+      </View>
+    </Pressable>
+  );
+
+  // Android: a Modal is its own window and would steal the keyboard from the input (see
+  // src/overlay/overlayStore.ts), so draw the same dropdown as a root-level overlay placed
+  // under the measured input. Runs every render so the overlay always reflects current state.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    if (modal.visible && barRect) {
+      setOverlay(
+        `search:${id}`,
+        dropdownTree({ top: barRect.y + barRect.height + 6, left: barRect.x, right: undefined, width: barRect.width }),
+        dismiss,
+      );
+    } else {
+      clearOverlay(`search:${id}`);
+    }
+  });
+  useEffect(() => () => clearOverlay(`search:${id}`), [id]);
+
   return (
     <View style={embedded ? styles.embeddedContainer : styles.container}>
-      <View style={[styles.searchBar, { backgroundColor: colors.card }, embedded && styles.searchBarEmbedded]}>
+      <View
+        ref={barRef}
+        style={[styles.searchBar, { backgroundColor: colors.card }, embedded && styles.searchBarEmbedded]}>
         <TextInput
           style={[styles.input, { color: colors.textPrimary }]}
           placeholder={t(placeholder)}
@@ -259,103 +379,16 @@ export default function SearchBox({
        * which sidesteps it. Only mounted while there's something to show, so
        * the map underneath stays fully interactive the rest of the time.
        */}
+      {Platform.OS !== 'android' && (
       <Modal
         transparent
         visible={modal.visible}
         animationType="none"
         onRequestClose={dismiss}
         onDismiss={modal.onDismiss}>
-        <Pressable style={styles.backdrop} onPress={dismiss}>
-          <View style={[styles.modalResultsWrapper, embedded && { top: dropdownTop }]} pointerEvents="box-none">
-            <ScrollView
-              style={[styles.resultsBox, { backgroundColor: colors.card }]}
-              keyboardShouldPersistTaps="handled">
-              {showShortcuts ? (
-                <>
-                  {extraShortcuts?.map(shortcut => (
-                    <Pressable
-                      key={shortcut.label}
-                      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                      onPress={() => handleExtraShortcut(shortcut.onPress)}
-                      accessibilityRole="button"
-                      accessibilityLabel={stripLeadingEmoji(shortcut.label)}>
-                      <Text style={[styles.resultName, { color: colors.textPrimary }]}>{shortcut.label}</Text>
-                    </Pressable>
-                  ))}
-                  {features.homeWork &&
-                    (['home', 'work'] as const).map(slot =>
-                      homeWork[slot] ? (
-                        <Pressable
-                          key={slot}
-                          style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                          onPress={() => handleSelect(homeWork[slot]!)}
-                          accessibilityRole="button"
-                          accessibilityLabel={slot === 'home' ? t('Home') : t('Work')}>
-                          <Text style={[styles.resultName, { color: colors.textPrimary }]}>
-                            {slot === 'home' ? t('🏠 Home') : t('💼 Work')}
-                          </Text>
-                          <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                            {homeWork[slot]!.name}
-                          </Text>
-                        </Pressable>
-                      ) : null,
-                    )}
-                  {favorites.length > 0 && (
-                    <>
-                      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>
-                      {favorites.map(item => (
-                        <Pressable
-                          key={item.id}
-                          style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                          onPress={() => handleSelect(item)}
-                          accessibilityRole="button"
-                          accessibilityLabel={item.name}>
-                          <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-                          <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                            {item.subtitle}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </>
-                  )}
-                  {recentSearches.length > 0 && (
-                    <>
-                      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('🕐 Recent')}</Text>
-                      {recentSearches.map(item => (
-                        <Pressable
-                          key={item.id}
-                          style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                          onPress={() => handleSelect(item)}
-                          accessibilityRole="button"
-                          accessibilityLabel={item.name}>
-                          <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-                          <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                            {item.subtitle}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </>
-                  )}
-                </>
-              ) : (
-                results.map(item => (
-                  <Pressable
-                    key={item.id}
-                    style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                    onPress={() => handleSelect(item)}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.name}>
-                    <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-                    <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {item.subtitle}
-                    </Text>
-                  </Pressable>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </Pressable>
+        {dropdownTree(embedded ? { top: dropdownTop } : null)}
       </Modal>
+      )}
     </View>
   );
 }

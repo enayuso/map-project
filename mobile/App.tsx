@@ -118,6 +118,8 @@ import { setErrorReportingEnabled } from './src/errors/remoteReporter';
 import { useVoiceGuidance } from './src/voice/useVoiceGuidance';
 import { languageTag } from './src/voice/speech';
 import { setSearchReference } from './src/search/searchReference';
+import OverlayHost from './src/overlay/OverlayHost';
+import { dismissTopOverlay } from './src/overlay/overlayStore';
 import { withBackendHost } from './src/config';
 import { useRemoteConfig } from './src/remoteConfig/RemoteConfigContext';
 import RemoteBanner from './src/banner/RemoteBanner';
@@ -1058,6 +1060,7 @@ function App(): React.JSX.Element {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (dismissTopOverlay()) return true; // an open search dropdown closes first
       if (pickingMapPointFor) setPickingMapPointFor(null);
       else if (navigationActive) handleEndNavigation();
       else if (anyUtilityPanelOpen) closeUtilityPanels();
@@ -1330,6 +1333,7 @@ function App(): React.JSX.Element {
       </Map>
 
       <RemoteBanner />
+      <OverlayHost />
 
       <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
 
