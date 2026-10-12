@@ -94,6 +94,10 @@ import BorderCrossingInfoCard from './src/border-crossings/BorderCrossingInfoCar
 import type { BorderCrossing } from './src/border-crossings/api';
 import { useBorderCrossings } from './src/border-crossings/useBorderCrossings';
 import SeasonalHighlightsPanel from './src/seasonal/SeasonalHighlightsPanel';
+import OnboardingOverlay from './src/onboarding/OnboardingOverlay';
+import { hasSeenOnboarding, markOnboardingSeen } from './src/onboarding/onboardingState';
+import EmergencyPanel from './src/emergency/EmergencyPanel';
+import { useEmergency } from './src/emergency/useEmergency';
 import { useSeasonalHighlights } from './src/seasonal/useSeasonalHighlights';
 import ProfilePanel from './src/profile/ProfilePanel';
 import { useProfile } from './src/profile/useProfile';
@@ -258,6 +262,7 @@ function App(): React.JSX.Element {
     ferries.close();
     diveSites.close();
     seasonal.close();
+    emergency.close();
     profile.close();
     moreMenu.close();
     errorLog.close();
@@ -803,6 +808,19 @@ function App(): React.JSX.Element {
   // docs/research/13-belize-seasonal-highlights-sourcing.md) — same
   // "curated, no live feed exists" situation as ferries/dive sites above.
   const seasonal = useSeasonalHighlights(closeUtilityPanels);
+  const emergency = useEmergency(closeUtilityPanels);
+
+  // --- First-run tour (src/onboarding) ---
+  const [tourVisible, setTourVisible] = useState(false);
+  useEffect(() => {
+    hasSeenOnboarding().then(seen => {
+      if (!seen) setTourVisible(true);
+    });
+  }, []);
+  const closeTour = () => {
+    setTourVisible(false);
+    markOnboardingSeen();
+  };
   // Console switches: seasons and festivals are separate kinds in one feed.
   const visibleHighlights = seasonal.highlights.filter(h => (h.kind === 'festival' ? features.festivals : features.seasonal));
 
@@ -1005,6 +1023,7 @@ function App(): React.JSX.Element {
     diveSitesPanel: useCoordinatedModal('diveSitesPanel', diveSites.active),
     borderCrossingInfo: useCoordinatedModal('borderCrossingInfo', !!borderCrossings.selected),
     seasonalHighlights: useCoordinatedModal('seasonalHighlights', seasonal.visible),
+    emergencyPanel: useCoordinatedModal('emergencyPanel', emergency.visible),
   };
 
   // --- Live Activity / Dynamic Island (iOS only) ---
@@ -1046,6 +1065,7 @@ function App(): React.JSX.Element {
     ferries.visible ||
     diveSites.active ||
     seasonal.visible ||
+    emergency.visible ||
     profile.panelVisible ||
     moreMenu.visible ||
     errorLog.visible;
@@ -1096,6 +1116,7 @@ function App(): React.JSX.Element {
     ferry: features.ferries,
     dive: features.diveSites,
     seasonal: features.seasonal || features.festivals,
+    emergency: features.emergency,
   };
 
   const moreMenuItems: MoreMenuItem[] = [
@@ -1149,6 +1170,8 @@ function App(): React.JSX.Element {
       active: diveSites.active,
     },
     { key: 'seasonal', icon: '🌴', label: translate('Seasons & festivals'), onPress: seasonal.toggle },
+    { key: 'tour', icon: '👋', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
+    { key: 'emergency', icon: '🌀', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
     { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
     { key: 'contact', icon: '✉️', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
     { key: 'errorLog', icon: '🐞', label: translate('Error log'), onPress: errorLog.toggle },
@@ -1793,6 +1816,17 @@ function App(): React.JSX.Element {
         highlights={visibleHighlights}
         onClose={seasonal.close}
         onDismiss={modals.seasonalHighlights.onDismiss}
+      />
+
+      <OnboardingOverlay visible={tourVisible} onDone={closeTour} />
+
+      <EmergencyPanel
+        visible={modals.emergencyPanel.visible}
+        loading={emergency.loading}
+        unavailable={emergency.unavailable}
+        storms={emergency.storms}
+        onClose={emergency.close}
+        onDismiss={modals.emergencyPanel.onDismiss}
       />
 
       <ProfilePanel

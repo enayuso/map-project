@@ -56,7 +56,7 @@ export const LightColors: ThemeColors = {
   card: '#ffffff',
   textPrimary: '#3a3226',
   onTextPrimary: '#ffffff',
-  textSecondary: '#8a8578',
+  textSecondary: '#6b665a',
   divider: '#f0ede4',
   dividerStrong: '#e5e1d6',
   danger: '#b3261e',

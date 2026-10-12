@@ -17,6 +17,7 @@ export type Features = {
   hazards: boolean;
   ferries: boolean;
   diveSites: boolean;
+  emergency: boolean;
   seasonal: boolean;
   festivals: boolean;
   plusCodes: boolean;
@@ -66,6 +67,7 @@ export const DEFAULT_CONFIG: RemoteConfig = {
     hazards: true,
     ferries: true,
     diveSites: true,
+    emergency: true,
     seasonal: true,
     festivals: true,
     plusCodes: true,

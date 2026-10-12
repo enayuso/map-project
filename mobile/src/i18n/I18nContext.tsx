@@ -18,6 +18,8 @@ type I18nValue = {
   preference: LanguagePreference;
   /** Cycles Auto → English → Español → Auto (one More-menu row, like Appearance). */
   cyclePreference: () => void;
+  /** Sets the preference directly (first-run language choice). */
+  setPreference: (pref: LanguagePreference) => void;
 };
 
 const I18nContext = createContext<I18nValue>({
@@ -25,6 +27,7 @@ const I18nContext = createContext<I18nValue>({
   lang: 'en',
   preference: 'auto',
   cyclePreference: () => {},
+  setPreference: () => {},
 });
 
 const ORDER: LanguagePreference[] = ['auto', 'en', 'es'];
@@ -55,9 +58,14 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const choosePreference = useCallback((pref: LanguagePreference) => {
+    setPreference(pref);
+    AsyncStorage.setItem(PREF_KEY, pref).catch(() => {});
+  }, []);
+
   const value = useMemo<I18nValue>(
-    () => ({ t: (text, vars) => translate(text, vars, lang), lang, preference, cyclePreference }),
-    [lang, preference, cyclePreference],
+    () => ({ t: (text, vars) => translate(text, vars, lang), lang, preference, cyclePreference, setPreference: choosePreference }),
+    [lang, preference, cyclePreference, choosePreference],
   );
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

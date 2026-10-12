@@ -41,6 +41,7 @@ class Features(_Strict):
     hazards: bool = Field(True, title="Road hazards")
     ferries: bool = Field(True, title="Ferry schedules")
     diveSites: bool = Field(True, title="Dive sites")
+    emergency: bool = Field(True, title="Hurricanes & emergency info")
     seasonal: bool = Field(True, title="Seasonal highlights")
     festivals: bool = Field(True, title="Festivals & events")
     plusCodes: bool = Field(True, title="Plus Codes")
