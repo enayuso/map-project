@@ -32,6 +32,10 @@ A code/behaviour audit plus targeted research, after the big feature build ([16]
 15. **Hurricane/NEMO shelters:** still blocked by data (web page only, no feed). A curated, dated list with the same "last verified" honesty as the ferry cards, plus the console banner for advisories, is the realistic version.
 16. **Low-confidence festival dates** should be refreshed from organisers each year; consider a console field per entry so dates can be updated without a release (they live in `sharing/data` today, so a restart suffices).
 
+## Status (2026-10-12, later the same day)
+
+Built and verified: **A1** off-route detection + rerouting (thresholds taken from Organic Maps' source, not guessed), **A2** route alternatives, **A3** arrival time, **A4** Android foreground service + ongoing notification + native location (the research found MapLibre pauses its location on pause, which a service alone cannot fix), **B6** clustered category layer (plus an Android overlay so pins are tappable), **B7** navigation extracted from `App.tsx` (it is ~2,000 lines again but navigation is out), **C9–C11** hardening (trusted-proxy rate limiting verified through a real Caddy edge, env-driven CORS, search-only Typesense key, tested backup/restore) and **D13** Spanish drafts for curated content. Still open: real-drive tuning of the off-route thresholds, B8 (tests for meetup/sharing/hazards/offline/profile/lists), actually deploying, native-speaker review of all Spanish, the Android widget/shortcuts, translating the legal documents, D14 accessibility, D15/D16 content items.
+
 ## Suggested order
 1. Off-route + rerouting + arrival time (A1, A3) — with tests, and `App.tsx` navigation extracted first (B7).
 2. Route alternatives (A2).

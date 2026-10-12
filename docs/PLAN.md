@@ -213,7 +213,7 @@ Built from [research/16-next-features-2026-10.md](research/16-next-features-2026
 
 ## Improvement review (2026-10-12)
 
-See [research/17-improvement-review-2026-10.md](research/17-improvement-review-2026-10.md): prioritized gaps after the feature build. Headline: **navigation has no off-route detection/rerouting** (the biggest gap against Kakao/Naver), then route alternatives and arrival time, deployment hardening (rate limiting breaks behind a proxy unless uvicorn trusts forwarded headers; dev Typesense key and open CORS), clustered map layers instead of per-point markers, and an Android ongoing-navigation notification. Nothing in it is built yet.
+See [research/17-improvement-review-2026-10.md](research/17-improvement-review-2026-10.md): prioritized gaps after the feature build. Headline: **navigation has no off-route detection/rerouting** (the biggest gap against Kakao/Naver), then route alternatives and arrival time, deployment hardening (rate limiting breaks behind a proxy unless uvicorn trusts forwarded headers; dev Typesense key and open CORS), clustered map layers instead of per-point markers, and an Android ongoing-navigation notification. **Update (same day):** off-route + rerouting, arrival time, route alternatives, the Android navigation notification/foreground service, clustered category layers, deployment hardening and Spanish curated content are built and verified (see the review's own status section and mobile/README.md's "Navigation upgrade"). Open: real-drive tuning, tests for the untested feature areas, an actual deploy, and the native-speaker review.
 
 ## Candidate features awaiting selection (2026-09-10)
 

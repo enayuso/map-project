@@ -218,7 +218,11 @@ docker exec belize-sharing pytest -v
 
 `data/seasonal_highlights.json` entries now carry `kind` (`season` | `festival`); festivals include per-entry sources and honest confidence (only public holidays are firm; Lobster Fest / Costa Maya / Carnival dates are approximate). `poi_corrections` accepts a new `hours` field that is auto-applied to the Typesense `hours` field on approve (no schema change needed — the column is plain text).
 
+## Deployment hardening (2026-10-12)
+
+`TRUSTED_PROXIES` (comma list or `*`; default none): only a trusted proxy's `X-Forwarded-For` is believed, and only its **last** entry, so the rate limiter keys on the real client behind Caddy — verified through the real edge (a spoofed header does not evade the limit). `CORS_ORIGINS` (default `*` for dev; empty = none, the production setting). `TYPESENSE_API_KEY` is read from the environment, and the admin console's "manual action" hint no longer contains it. Spanish drafts (`…Es` fields) now live in the curated JSON files, guarded by a test.
+
 ## Tests
 
-73 pytest tests (`docker compose exec sharing python -m pytest -q test_main.py`; `docker compose up -d --build` after editing `main.py`/`app_config.py`).
+83 pytest tests (`docker compose exec sharing python -m pytest -q test_main.py`; `docker compose up -d --build` after editing `main.py`/`app_config.py`).
 
