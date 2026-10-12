@@ -338,12 +338,12 @@ export default function ProfilePanel({
               onPress={submitAuthForm}
               disabled={!canSubmitAuthForm || signingIn}
               accessibilityRole="button"
-              accessibilityLabel={authMode === 'signup' ? 'Create account' : 'Sign in'}>
+              accessibilityLabel={authMode === 'signup' ? t('Create account') : t('Sign in')}>
               {signingIn ? (
                 <ActivityIndicator size="small" color={colors.onTextPrimary} />
               ) : (
                 <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>
-                  {authMode === 'signup' ? 'Create account' : 'Sign in'}
+                  {authMode === 'signup' ? t('Create account') : t('Sign in')}
                 </Text>
               )}
             </Pressable>

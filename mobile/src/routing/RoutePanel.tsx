@@ -172,7 +172,7 @@ export default function RoutePanel({
               onPress={() => snapTo(isExpandedRef.current ? peek : expandedHeight)}
               hitSlop={{ top: 8, bottom: 8, left: 60, right: 60 }}
               accessibilityRole="button"
-              accessibilityLabel={isExpandedRef.current ? 'Collapse directions' : 'Expand directions'}>
+              accessibilityLabel={isExpandedRef.current ? t('Collapse directions') : t('Expand directions')}>
               <View style={[styles.dragHandle, { backgroundColor: colors.dividerStrong }]} />
             </Pressable>
             <View style={styles.costingRow}>

@@ -46,7 +46,7 @@ export default function WeatherWidget({
             onPress={onToggleUnit}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={unit === 'C' ? 'Switch to Fahrenheit' : 'Switch to Celsius'}>
+            accessibilityLabel={unit === 'C' ? t('Switch to Fahrenheit') : t('Switch to Celsius')}>
             <Text
               style={[
                 styles.unitLabel,

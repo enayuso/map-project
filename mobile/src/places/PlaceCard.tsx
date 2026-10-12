@@ -78,7 +78,7 @@ export default function PlaceCard({
                 style={[styles.favoriteButton, { backgroundColor: colors.divider }]}
                 onPress={onToggleFavorite}
                 accessibilityRole="button"
-                accessibilityLabel={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                accessibilityLabel={isFavorite ? t('Remove from favorites') : t('Add to favorites')}
                 accessibilityState={{ selected: isFavorite }}>
                 <Text
                   style={[

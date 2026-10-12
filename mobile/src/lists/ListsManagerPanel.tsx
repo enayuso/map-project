@@ -86,7 +86,7 @@ export default function ListsManagerPanel({
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={mode === 'select' ? () => setMode('menu') : onClose}
             accessibilityRole="button"
-            accessibilityLabel={mode === 'select' ? 'Back' : 'Close'}>
+            accessibilityLabel={mode === 'select' ? t('Back') : t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{mode === 'select' ? '‹' : '✕'}</Text>
           </Pressable>
         </View>

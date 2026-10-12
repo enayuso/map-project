@@ -55,3 +55,12 @@ Valhalla route API reference (`heading`, `heading_tolerance`, `alternates`, `dat
 - **Accessibility**: contrast of light secondary text raised to 4.9:1+ (was 3.1–3.7); 48 dp touch targets via hit slops and heights; font scale 2.0 checked on the main and directions screens (search and chip rows capped at 1.3x); navigation instruction is a polite live region on Android and announced on iOS when a screen reader is on. Not tested with a real TalkBack/VoiceOver.
 - **Hurricanes & emergency**: NEMO hotline 936 (from NEMO advisories), live Atlantic storms from the NHC `CurrentStorms.json`, shelter guidance and a link to NEMO's 2025 National Shelter List PDF. The shelter list itself is NOT bundled: it has no coordinates and its two-column layout could not be parsed reliably, and wrong shelter data in an emergency is worse than a link. Police/fire/ambulance numbers were not verifiable from sources and are deliberately absent.
 - **First-run tour**: three cards (language choice, location use, background navigation) with a "Welcome tour" row in More; permission prompts stay lazy.
+
+### Follow-up verification (same day)
+
+- Confirmed on the emulator: dynamic `home` shortcut registered, `belizemap://home` opens the saved place, the widget shows the first favorite.
+- Backend: 83 pytest tests pass (pytest installed in a throwaway container; the image does not ship it).
+- iOS Simulator build succeeds (SpeechModule.swift compiles) when the derived-data path is outside the cloud-synced repo; inside it codesign fails on file-attribute detritus.
+- Untranslated accessibility labels (favorite star, expand/collapse directions, unit toggle, back, create account) now go through `t()`.
+- Not testable on the emulator: the emulator's Google TTS has Spanish, so the "voice missing" notice was not triggered (unit-tested only); mock GPS carries no speed, so the stationary battery back-off is covered by unit tests only (navigation itself ran at the 1 s interval).
+- **Open finding:** live location sharing (`useSharing`) reads MapLibre's `currentPosition` and a JS `setInterval`; MapLibre pauses location when the app is backgrounded, so sharing very likely stops updating in the background on Android unless navigation's foreground service is active. Found by reading the code, not tested; not fixed.
