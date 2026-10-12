@@ -65,3 +65,12 @@ export async function addRecentSearch(place: SearchResult): Promise<SearchResult
   await writeList(RECENTS_KEY, next);
   return next;
 }
+
+/** Forgets every recent search (privacy: the list also feeds iOS Spotlight, which is re-indexed by the caller). */
+export async function clearRecentSearches(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(RECENTS_KEY);
+  } catch {
+    // nothing else to clean up
+  }
+}

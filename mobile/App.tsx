@@ -72,6 +72,7 @@ import { useWeather } from './src/weather/useWeather';
 import {
   addFavorite,
   addRecentSearch,
+  clearRecentSearches,
   getFavorites,
   getRecentSearches,
   removeFavorite,
@@ -1248,6 +1249,25 @@ function App(): React.JSX.Element {
       : [{ key: 'carSave', icon: '🅿️', label: translate('I parked here'), onPress: saveParking }]),
     { key: 'tour', icon: '👋', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
     { key: 'emergency', icon: '🌀', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
+    {
+      key: 'clearHistory',
+      icon: '🧹',
+      label: translate('Clear search history'),
+      onPress: () => {
+        moreMenu.close();
+        Alert.alert(translate('Clear search history'), translate('Your recent searches will be removed from this phone. Saved places are not affected.'), [
+          { text: translate('Cancel'), style: 'cancel' },
+          {
+            text: translate('Clear'),
+            style: 'destructive',
+            onPress: () => {
+              setRecentSearches([]);
+              clearRecentSearches();
+            },
+          },
+        ]);
+      },
+    },
     { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
     { key: 'contact', icon: '✉️', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
     { key: 'errorLog', icon: '🐞', label: translate('Error log'), onPress: errorLog.toggle },

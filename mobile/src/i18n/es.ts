@@ -114,6 +114,8 @@ export const ES: Record<string, string> = {
   'updated {n} h ago': 'actualizado hace {n} h',
   'Speed limit {mph}. Please slow down.': 'Límite de velocidad {mph}. Reduce la velocidad, por favor.',
   'Trip complete · {dist} in {min} min · avg {mph} mph': 'Viaje completado · {dist} en {min} min · prom. {mph} mph',
+  'Clear search history': 'Borrar el historial de búsqueda',
+  'Your recent searches will be removed from this phone. Saved places are not affected.': 'Tus búsquedas recientes se eliminarán de este teléfono. Los lugares guardados no se ven afectados.',
   'Seasons & festivals': 'Temporadas y festivales',
   '🌴 Seasons & festivals': '🌴 Temporadas y festivales',
   'Happening now': 'Ocurriendo ahora',
