@@ -38,6 +38,7 @@ const COSTING_ACCESSIBILITY_LABELS: Record<Costing, string> = {
 // this panel actually occupies at rest, rather than an independent guess
 // that can drift out of sync with this file's own layout.
 export const PEEK_HEIGHT = 210;
+const ALTERNATIVES_ROW_HEIGHT = 44;
 const EXPANDED_FRACTION = 0.68; // of screen height, for the dragged-open state
 // Past the halfway point between the two heights (or a fast enough upward
 // flick), a release snaps to expanded rather than back to peek.
@@ -61,6 +62,10 @@ type Props = {
   /** Share the route as GPX text; omitted/false hides the button (console feature flag). */
   gpxEnabled?: boolean;
   onShareGpx?: () => void;
+  /** All route options Valhalla found (best first); the chip row shows when there is more than one. */
+  alternatives?: { distanceKm: number; durationMin: number }[];
+  selectedIndex?: number;
+  onSelectAlternative?: (index: number) => void;
   // Fires once this Modal's own dismiss animation has actually finished —
   // see useAlongRoute.ts's header comment for why AlongRouteSheet's own
   // Modal needs to wait for that, not just for `visible` to flip.
@@ -81,19 +86,24 @@ export default function RoutePanel({
   onSearchAlongRoute,
   gpxEnabled = false,
   onShareGpx,
+  alternatives = [],
+  selectedIndex = 0,
+  onSelectAlternative,
   onDismiss,
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
   const expandedHeight = Dimensions.get('window').height * EXPANDED_FRACTION;
-  const midpoint = (PEEK_HEIGHT + expandedHeight) / 2;
+  // Extra room for the alternatives row so the Start button stays inside the collapsed sheet.
+  const peek = PEEK_HEIGHT + (alternatives.length > 1 ? ALTERNATIVES_ROW_HEIGHT : 0);
+  const midpoint = (peek + expandedHeight) / 2;
 
-  const heightAnim = useRef(new Animated.Value(PEEK_HEIGHT)).current;
+  const heightAnim = useRef(new Animated.Value(peek)).current;
   const isExpandedRef = useRef(false);
-  const dragStartHeightRef = useRef(PEEK_HEIGHT);
+  const dragStartHeightRef = useRef(peek);
 
   const snapTo = (height: number) => {
-    isExpandedRef.current = height > PEEK_HEIGHT;
+    isExpandedRef.current = height > peek;
     Animated.spring(heightAnim, {
       toValue: height,
       useNativeDriver: false, // animating a layout property (height), not transform/opacity
@@ -105,7 +115,7 @@ export default function RoutePanel({
   // peek — staying expanded from whatever the *previous* route was left at
   // would be a surprising, not-actually-requested state.
   useEffect(() => {
-    if (route) snapTo(PEEK_HEIGHT);
+    if (route) snapTo(peek);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
 
@@ -118,20 +128,20 @@ export default function RoutePanel({
       // until movement past this threshold actually happens.
       onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 6,
       onPanResponderGrant: () => {
-        dragStartHeightRef.current = isExpandedRef.current ? expandedHeight : PEEK_HEIGHT;
+        dragStartHeightRef.current = isExpandedRef.current ? expandedHeight : peek;
       },
       onPanResponderMove: (_, gesture) => {
         // Dragging up (negative dy) grows the sheet; clamp to the two snap
         // points as bounds rather than letting it overshoot either end.
         const next = dragStartHeightRef.current - gesture.dy;
-        heightAnim.setValue(Math.max(PEEK_HEIGHT, Math.min(expandedHeight, next)));
+        heightAnim.setValue(Math.max(peek, Math.min(expandedHeight, next)));
       },
       onPanResponderRelease: (_, gesture) => {
         const current = dragStartHeightRef.current - gesture.dy;
         const shouldExpand =
           gesture.vy < -VELOCITY_FLICK_THRESHOLD ||
           (gesture.vy <= VELOCITY_FLICK_THRESHOLD && current > midpoint);
-        snapTo(shouldExpand ? expandedHeight : PEEK_HEIGHT);
+        snapTo(shouldExpand ? expandedHeight : peek);
       },
     }),
   ).current;
@@ -159,7 +169,7 @@ export default function RoutePanel({
             {/* Tap works everywhere; dragging is unreliable on Android (the
               * gesture isn't claimed there), so the handle doubles as a toggle. */}
             <Pressable
-              onPress={() => snapTo(isExpandedRef.current ? PEEK_HEIGHT : expandedHeight)}
+              onPress={() => snapTo(isExpandedRef.current ? peek : expandedHeight)}
               hitSlop={{ top: 8, bottom: 8, left: 60, right: 60 }}
               accessibilityRole="button"
               accessibilityLabel={isExpandedRef.current ? 'Collapse directions' : 'Expand directions'}>
@@ -198,6 +208,27 @@ export default function RoutePanel({
                 <Text style={[styles.clearLabel, { color: colors.textPrimary }]}>✕</Text>
               </Pressable>
             </View>
+
+            {alternatives.length > 1 && (
+              <View style={styles.alternativesRow}>
+                {alternatives.map((alt, i) => (
+                  <Pressable
+                    key={i}
+                    style={[
+                      styles.alternativeChip,
+                      { backgroundColor: i === selectedIndex ? colors.textPrimary : colors.divider },
+                    ]}
+                    onPress={() => onSelectAlternative?.(i)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: i === selectedIndex }}
+                    accessibilityLabel={t('Route {n}: {min} min, {km} km', { n: i + 1, min: Math.round(alt.durationMin), km: alt.distanceKm.toFixed(1) })}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: i === selectedIndex ? colors.onTextPrimary : colors.textPrimary }}>
+                      {t('Route {n}', { n: i + 1 })} · {Math.round(alt.durationMin)} {t('min')}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
 
             {costing === 'auto' && (
               <Pressable
@@ -264,7 +295,7 @@ export default function RoutePanel({
                     </Pressable>
                   )}
                 </View>
-                <Pressable onPress={() => snapTo(isExpandedRef.current ? PEEK_HEIGHT : expandedHeight)}>
+                <Pressable onPress={() => snapTo(isExpandedRef.current ? peek : expandedHeight)}>
                   <Text style={[styles.dragHint, { color: colors.textSecondary }]}>{t('▲ Tap or drag up for full directions')}</Text>
                 </Pressable>
               </>
@@ -335,6 +366,17 @@ const styles = StyleSheet.create({
   },
   costingLabelActive: {
     color: '#ffffff',
+  },
+  alternativesRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  alternativeChip: {
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   clearButton: {
     marginLeft: 'auto',

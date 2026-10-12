@@ -14,6 +14,9 @@
  * *.html and stays English until it is translated at the source.
  */
 export const ES: Record<string, string> = {
+  'Route {n}': 'Ruta {n}',
+  'Route {n}: {min} min, {km} km': 'Ruta {n}: {min} min, {km} km',
+  min: 'min',
   'My location': 'Mi ubicación',
   'Rerouting…': 'Recalculando…',
   'Rerouting.': 'Recalculando la ruta.',

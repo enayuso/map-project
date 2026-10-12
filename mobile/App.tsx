@@ -35,7 +35,7 @@ import basicDarkStyle from './src/styles/basic-dark.json';
 import hybridStyle from './src/styles/hybrid.json';
 import SearchBox from './src/search/SearchBox';
 import { reverseGeocode, searchNearby, type SearchResult } from './src/search/api';
-import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
+import { fetchRoute, fetchRoutes, type Costing, type RouteResult } from './src/routing/api';
 import RoutePanel, { PEEK_HEIGHT as ROUTE_PANEL_PEEK_HEIGHT } from './src/routing/RoutePanel';
 import DirectionsSearchPanel, {
   PANEL_HEIGHT as DIRECTIONS_PANEL_HEIGHT,
@@ -474,7 +474,16 @@ function App(): React.JSX.Element {
   // to off on a costing switch away from `auto` so it can't silently apply
   // to a walk/bike route where an unpaved path isn't a defect at all.
   const [preferPaved, setPreferPaved] = useState(false);
-  const [route, setRoute] = useState<RouteResult | null>(null);
+  // All route options (best first) and which one is selected; `route` is the selected one and
+  // is what navigation, GPX, speed limits and search-along-route all use. Anything that
+  // replaces the route (rerouting, clearing) goes through setRoute, which keeps one option.
+  const [routeOptions, setRouteOptions] = useState<RouteResult[]>([]);
+  const [routeIndex, setRouteIndex] = useState(0);
+  const route: RouteResult | null = routeOptions[routeIndex] ?? null;
+  const setRoute = useCallback((next: RouteResult | null) => {
+    setRouteOptions(next ? [next] : []);
+    setRouteIndex(0);
+  }, []);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
 
@@ -488,9 +497,15 @@ function App(): React.JSX.Element {
     if (!origin || !destination) return;
     setRouteLoading(true);
     setRouteError(null);
-    fetchRoute(origin, destination, costing, { preferPaved, language: languageTag(lang) })
-      .then(result => {
-        setRoute(result);
+    fetchRoutes(origin, destination, costing, {
+      preferPaved,
+      language: languageTag(lang),
+      ...(features.routeAlternatives ? { alternates: 2 } : {}),
+    })
+      .then(results => {
+        const result = results[0];
+        setRouteOptions(results);
+        setRouteIndex(0);
         // Fit the whole route in view — up to now the camera's just wherever
         // the last search/map-tap/pick left it (often centered on only the
         // destination), which is why only one end tended to show. Re-fits on
@@ -506,7 +521,7 @@ function App(): React.JSX.Element {
         setRouteError(e.message === 'Valhalla 400' ? 'No route found between these points.' : 'Could not fetch route.');
       })
       .finally(() => setRouteLoading(false));
-  }, [origin, destination, costing, preferPaved, lang]);
+  }, [origin, destination, costing, preferPaved, lang, features.routeAlternatives, setRoute]);
 
   // --- Search along route ---
   // Per docs/research/10-remaining-feature-gaps.md: no new backend, just
@@ -1220,6 +1235,19 @@ function App(): React.JSX.Element {
             </Marker>
           ))}
 
+        {routeOptions.map((alt, i) =>
+          i === routeIndex ? null : (
+            <GeoJSONSource key={`route-alt-${i}`} id={`route-alt-${i}`} data={alt.geometry}>
+              <Layer
+                id={`route-alt-line-${i}`}
+                type="line"
+                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                paint={{ 'line-color': '#8a8578', 'line-width': 4, 'line-opacity': 0.7 }}
+              />
+            </GeoJSONSource>
+          ),
+        )}
+
         {route && (
           <GeoJSONSource id="route" data={route.geometry}>
             <Layer
@@ -1648,6 +1676,9 @@ function App(): React.JSX.Element {
         }}
         onStartNavigation={handleStartNavigation}
         onSearchAlongRoute={alongRoute.open}
+        alternatives={routeOptions.map(r => ({ distanceKm: r.distanceKm, durationMin: r.durationMin }))}
+        selectedIndex={routeIndex}
+        onSelectAlternative={setRouteIndex}
         gpxEnabled={features.gpx}
         onShareGpx={() => route && shareGpx(`${origin?.name ?? ''} → ${destination?.name ?? ''}`.trim(), route.geometry.coordinates as [number, number][])}
         onDismiss={modals.routePanel.onDismiss}
