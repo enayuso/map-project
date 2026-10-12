@@ -37,6 +37,7 @@ export default function ListViewSheet({ visible, list, onSelect, onClose, onDism
               {list?.label ?? t('Shared list')}
             </Text>
             <Pressable
+              hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"

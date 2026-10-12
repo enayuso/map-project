@@ -1472,29 +1472,32 @@ function App(): React.JSX.Element {
         <View style={styles.directionsButtonWrap}>
           {features.directions && (
           <Pressable
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
             onPress={toggleRouting}
             accessibilityRole="button"
             accessibilityLabel={t('Directions')}>
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
+            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]} maxFontSizeMultiplier={1.3}>{t('🧭 Directions')}</Text>
           </Pressable>
           )}
           {features.meetup && (
           <Pressable
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             style={[styles.meetupButton, { backgroundColor: colors.textPrimary }]}
             onPress={toggleMeetup}
             accessibilityRole="button"
             accessibilityLabel={t('Meet Up')}>
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>{t('🤝 Meet Up')}</Text>
+            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]} maxFontSizeMultiplier={1.3}>{t('🤝 Meet Up')}</Text>
           </Pressable>
           )}
           {features.measure && (
           <Pressable
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             style={[styles.meetupButton, { backgroundColor: colors.textPrimary }]}
             onPress={toggleMeasure}
             accessibilityRole="button"
             accessibilityLabel={t('Measure')}>
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>{t('📏 Measure')}</Text>
+            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]} maxFontSizeMultiplier={1.3}>{t('📏 Measure')}</Text>
           </Pressable>
           )}
         </View>
@@ -2010,7 +2013,7 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   zoomButton: {
-    height: 46,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

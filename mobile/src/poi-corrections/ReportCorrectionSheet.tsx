@@ -102,6 +102,7 @@ export default function ReportCorrectionSheet({
               {t('Report an issue — {place}', { place: placeName })}
             </Text>
             <Pressable
+              hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={handleClose}
               accessibilityRole="button"

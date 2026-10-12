@@ -90,6 +90,7 @@ export default function PlaceCard({
                 </Text>
               </Pressable>
               <Pressable
+                hitSlop={10}
                 style={[styles.closeButton, { backgroundColor: colors.divider }]}
                 onPress={onClose}
                 accessibilityRole="button"

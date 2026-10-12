@@ -41,9 +41,9 @@ export default function ErrorLogPanel({ visible, onClose, entries, onClear }: Pr
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Error log')}</Text>
           <Pressable
+            hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>

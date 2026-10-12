@@ -83,9 +83,9 @@ export default function MeasureBar({
             </Pressable>
           </View>
           <Pressable
+            hitSlop={10}
             style={styles.closeButton}
             onPress={onClose}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('Done')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('✕ Done')}</Text>

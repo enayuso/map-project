@@ -137,9 +137,9 @@ export default function DirectionsSearchPanel({
       </View>
 
       <Pressable
+        hitSlop={10}
         style={[styles.closeButton, { backgroundColor: colors.card + 'dd' }]}
         onPress={onClose}
-        hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel={t('Cancel')}>
         <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('✕ Cancel')}</Text>

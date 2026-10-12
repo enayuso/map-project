@@ -45,6 +45,7 @@ export default function EmergencyPanel({ visible, loading, unavailable, storms, 
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('🌀 Hurricanes & emergency')}</Text>
             <Pressable
+              hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"

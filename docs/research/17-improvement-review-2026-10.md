@@ -46,3 +46,12 @@ Built and verified: **A1** off-route detection + rerouting (thresholds taken fro
 
 ## Sources
 Valhalla route API reference (`heading`, `heading_tolerance`, `alternates`, `date_time`); MapLibre React Native annotations/marker docs (Marker views vs layers, clustering); Mapbox navigation rerouting docs (general off-route-detection pattern); searches for Naver/Kakao reroute thresholds found no published figures.
+
+## Status (2026-10-12, non-test improvements round)
+
+- **Android widget + shortcuts**: done and checked on an emulator (widget pin, weather kept across restarts, static Search/Directions shortcuts, `belizemap://` deep links that never start navigation). Dynamic Home/Work/favorite shortcuts are implemented but were not confirmed in `dumpsys shortcut`; the widget's favorites line was not seen populated.
+- **Spanish voice fallback**: speech modules now reject with `LANG_UNAVAILABLE` instead of reading Spanish with another voice; navigation start shows a one-time "install voice" notice. The alert itself was not exercised on the emulator.
+- **Battery**: pure policy (`navPowerPolicy`) with tests; stop-after-arrival and task-removed handling in the foreground service. Measured battery draw was not taken.
+- **Accessibility**: contrast of light secondary text raised to 4.9:1+ (was 3.1–3.7); 48 dp touch targets via hit slops and heights; font scale 2.0 checked on the main and directions screens (search and chip rows capped at 1.3x); navigation instruction is a polite live region on Android and announced on iOS when a screen reader is on. Not tested with a real TalkBack/VoiceOver.
+- **Hurricanes & emergency**: NEMO hotline 936 (from NEMO advisories), live Atlantic storms from the NHC `CurrentStorms.json`, shelter guidance and a link to NEMO's 2025 National Shelter List PDF. The shelter list itself is NOT bundled: it has no coordinates and its two-column layout could not be parsed reliably, and wrong shelter data in an emergency is worse than a link. Police/fire/ambulance numbers were not verifiable from sources and are deliberately absent.
+- **First-run tour**: three cards (language choice, location use, background navigation) with a "Welcome tour" row in More; permission prompts stay lazy.

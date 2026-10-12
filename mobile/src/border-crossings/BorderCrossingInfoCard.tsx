@@ -47,6 +47,7 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
             <View style={styles.header}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>🛂 {crossing.name}</Text>
               <Pressable
+                hitSlop={10}
                 style={[styles.closeButton, { backgroundColor: colors.divider }]}
                 onPress={onClose}
                 accessibilityRole="button"

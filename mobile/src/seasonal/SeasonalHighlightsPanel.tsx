@@ -69,6 +69,7 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🌴 Seasons & festivals')}</Text>
             <Pressable
+              hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"

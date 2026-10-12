@@ -31,13 +31,14 @@ export default function CategoryBar({ active, onSelect }: Props) {
         return (
           <Pressable
             key={cat.key}
+            hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
             style={[styles.chip, isActive && styles.chipActive]}
             onPress={() => onSelect(cat.key)}
             accessibilityRole="button"
             accessibilityLabel={t(cat.label)}
             accessibilityState={{ selected: isActive }}>
-            <Text style={styles.chipEmoji}>{cat.emoji}</Text>
-            <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>
+            <Text style={styles.chipEmoji} maxFontSizeMultiplier={1.3}>{cat.emoji}</Text>
+            <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]} maxFontSizeMultiplier={1.3}>
               {t(cat.label)}
             </Text>
           </Pressable>

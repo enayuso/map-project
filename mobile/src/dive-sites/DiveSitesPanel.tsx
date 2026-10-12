@@ -39,6 +39,7 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🤿 Dive sites')}</Text>
             <Pressable
+              hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"

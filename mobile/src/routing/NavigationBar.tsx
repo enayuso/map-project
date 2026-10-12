@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { maneuverIcon } from './navigation';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -59,6 +59,20 @@ export default function NavigationBar({
   onToggleVoice,
 }: Props) {
   const { t } = useI18n();
+  const spoken = arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction;
+
+  // Android announces changes of this text through accessibilityLiveRegion below; iOS has no live
+  // regions, so announce the new instruction explicitly (only when a screen reader is on, and only
+  // when the instruction itself changes — not on every distance tick).
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !visible) return;
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then(on => {
+        if (on) AccessibilityInfo.announceForAccessibility(spoken);
+      })
+      .catch(() => {});
+  }, [visible, spoken]);
+
   if (!visible) return null;
 
   // Rounded once and reused below (the badge's displayed digits and its
@@ -69,10 +83,10 @@ export default function NavigationBar({
   return (
     <>
       <View style={styles.topBanner}>
-        <Text style={styles.icon}>{arrived ? '🏁' : maneuverIcon(icon)}</Text>
+        <Text style={styles.icon} importantForAccessibility="no" accessibilityElementsHidden>{arrived ? '🏁' : maneuverIcon(icon)}</Text>
         <View style={styles.instructionText}>
-          <Text style={styles.instruction} numberOfLines={2}>
-            {arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction}
+          <Text style={styles.instruction} numberOfLines={2} accessibilityLiveRegion="polite">
+            {spoken}
           </Text>
           {!arrived && !rerouting && (
             <Text style={styles.distance}>

@@ -54,6 +54,7 @@ export default function MeetupResultsSheet({
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Fairest places to meet')}</Text>
             <Pressable
+              hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"

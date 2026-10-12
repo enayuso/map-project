@@ -82,9 +82,9 @@ export default function ListsManagerPanel({
             {mode === 'menu' ? '📋 Shared lists' : 'Choose places'}
           </Text>
           <Pressable
+            hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={mode === 'select' ? () => setMode('menu') : onClose}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={mode === 'select' ? 'Back' : 'Close'}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{mode === 'select' ? '‹' : '✕'}</Text>

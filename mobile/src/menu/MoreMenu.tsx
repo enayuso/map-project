@@ -54,9 +54,9 @@ export default function MoreMenu({ visible, onClose, items }: Props) {
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t('More')}</Text>
           <Pressable
+            hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>

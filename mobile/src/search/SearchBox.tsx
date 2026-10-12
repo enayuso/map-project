@@ -365,6 +365,8 @@ export default function SearchBox({
           ref={inputRef}
           style={[styles.input, { color: colors.textPrimary }]}
           placeholder={t(placeholder)}
+          maxFontSizeMultiplier={1.3}
+          numberOfLines={1}
           placeholderTextColor={colors.textSecondary}
           value={query}
           onChangeText={text => {
@@ -423,7 +425,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 10,
     paddingHorizontal: 14,
-    height: 46,
+    minHeight: 48,
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 6,
