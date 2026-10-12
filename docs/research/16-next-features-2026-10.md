@@ -42,3 +42,12 @@ Fresh pass after the Android work, deliberately checking what Kakao Map and Nave
 
 ## Sources
 Kakao Map App Store listing (apps.apple.com id304608425); Korea Times, "Naver, Kakao bet on agentic AI to defend map stronghold" (2026-03-10); Sisa/Bizwatch coverage of Naver Map updates (2025-03-14, 2026-06-19); APKMirror KakaoMap release notes; Wikipedia, Languages of Belize (2022 census); NEMO shelter list reporting (The Reporter, Channel 5); Google open-location-code (Apache-2.0).
+
+
+## Addendum — what was built, and one correction (2026-10-12)
+
+Everything in the ranked list was built (see PLAN.md, "Next-feature build"), plus the "bigger than any feature" items that were buildable without your server: opt-in anonymous error reporting and deployment artifacts (`deploy/`).
+
+**Correction on voice.** An earlier message said OpenRouter has no free text-to-speech and called it unsuited to speech. Checked properly: OpenRouter *does* expose `/api/v1/audio/speech` (OpenAI-compatible; models such as `openai/gpt-4o-mini-tts-2025-12-15` at ~$0.60/M characters, `mistralai/voxtral-mini-tts-2603`, a Gemini TTS preview) — but every listing found was paid, and no free TTS tier was found. OmniRoute is a real MIT-licensed, self-hosted OpenAI-compatible gateway over many providers' free LLM tiers; whether it routes speech models was not verified. Design consequence: on-device speech stays the default (free, instant, offline — a network round trip per turn would be slow and fail without signal), and the cloud voice is an optional engine behind a console toggle, proxied through the backend so no key ships in the app.
+
+**Not done / still yours:** actually deploying (needs a server and domain — `deploy/README.md`), a native-speaker review of the Spanish strings, translating the curated backend content, and a real-device check of Spanish voice (the emulator's TTS has no Spanish voice data).

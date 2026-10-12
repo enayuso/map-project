@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { useTextPrompt } from '../modals/useTextPrompt';
 
 export type MeasureMode = 'distance' | 'area';
 
@@ -13,6 +14,10 @@ type Props = {
   onUndo: () => void;
   onClear: () => void;
   onClose: () => void;
+  /** GPX: share the current path / import one pasted as text. Hidden when the feature is off. */
+  gpxEnabled?: boolean;
+  onShareGpx?: () => void;
+  onImportGpx?: (text: string) => void;
 };
 
 export default function MeasureBar({
@@ -23,11 +28,16 @@ export default function MeasureBar({
   onUndo,
   onClear,
   onClose,
+  gpxEnabled = false,
+  onShareGpx,
+  onImportGpx,
 }: Props) {
   const { t } = useI18n();
+  const { prompt, dialog } = useTextPrompt();
   const { colors } = useTheme();
   return (
     <View style={styles.container}>
+      {dialog}
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.topRow}>
           <View style={[styles.modeToggle, { backgroundColor: colors.divider }]}>
@@ -85,9 +95,9 @@ export default function MeasureBar({
         <View style={styles.bottomRow}>
           <Text style={[styles.total, { color: colors.accent }]}>
             {pointCount === 0
-              ? 'Tap the map to start'
+              ? t('Tap the map to start')
               : mode === 'area' && pointCount < 3
-                ? `${totalLabel} — add ${3 - pointCount} more point${3 - pointCount > 1 ? 's' : ''}`
+                ? t('{total} — add {n} more', { total: totalLabel, n: 3 - pointCount })
                 : totalLabel}
           </Text>
           <View style={styles.actions}>
@@ -134,12 +144,53 @@ export default function MeasureBar({
             </Pressable>
           </View>
         </View>
+        {gpxEnabled && (
+          <View style={styles.gpxRow}>
+            <Pressable
+              style={styles.smallButton}
+              onPress={onShareGpx}
+              disabled={mode !== 'distance' || pointCount < 2}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t('Share path as GPX')}>
+              <Text
+                style={[
+                  styles.smallButtonLabel,
+                  { color: colors.textPrimary },
+                  (mode !== 'distance' || pointCount < 2) && styles.smallButtonLabelDisabled,
+                ]}>
+                {t('⬆ Share GPX')}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={styles.smallButton}
+              onPress={() =>
+                prompt(
+                  t('Import GPX'),
+                  t('Paste the contents of a .gpx file (e.g. copied from an email or notes app).'),
+                  text => onImportGpx?.(text),
+                  { multiline: true },
+                )
+              }
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t('Import a GPX track')}>
+              <Text style={[styles.smallButtonLabel, { color: colors.textPrimary }]}>{t('⬇ Paste GPX')}</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  gpxRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 4,
+    marginTop: 6,
+  },
   container: {
     position: 'absolute',
     top: 60,

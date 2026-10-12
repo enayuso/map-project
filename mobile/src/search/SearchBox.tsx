@@ -14,6 +14,8 @@ import { searchAll, type SearchResult } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useCoordinatedModal } from '../modals/useModalCoordinator';
 import { useI18n } from '../i18n/I18nContext';
+import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
+import { useHomeWork } from '../places/homeWork';
 
 // VoiceOver labels describe what a row does in words — strip the leading
 // emoji glyph callers put in visible labels (extraShortcuts, section
@@ -95,6 +97,8 @@ export default function SearchBox({
   value,
 }: Props) {
   const { t } = useI18n();
+  const { features } = useRemoteConfig();
+  const homeWork = useHomeWork();
   const { colors } = useTheme();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -278,6 +282,24 @@ export default function SearchBox({
                       <Text style={[styles.resultName, { color: colors.textPrimary }]}>{shortcut.label}</Text>
                     </Pressable>
                   ))}
+                  {features.homeWork &&
+                    (['home', 'work'] as const).map(slot =>
+                      homeWork[slot] ? (
+                        <Pressable
+                          key={slot}
+                          style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                          onPress={() => handleSelect(homeWork[slot]!)}
+                          accessibilityRole="button"
+                          accessibilityLabel={slot === 'home' ? t('Home') : t('Work')}>
+                          <Text style={[styles.resultName, { color: colors.textPrimary }]}>
+                            {slot === 'home' ? t('🏠 Home') : t('💼 Work')}
+                          </Text>
+                          <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                            {homeWork[slot]!.name}
+                          </Text>
+                        </Pressable>
+                      ) : null,
+                    )}
                   {favorites.length > 0 && (
                     <>
                       <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>

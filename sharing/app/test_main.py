@@ -303,6 +303,37 @@ class TestAdminModeration:
         finally:
             conn.close()
 
+    def test_hours_corrections_are_accepted_and_auto_applied_to_the_index(self):
+        # 'hours' is a new auto-applied field: approving it must PATCH the real Typesense
+        # doc and only then mark the correction approved. Uses a real indexed POI and restores
+        # its original hours afterwards so the shared dev index is left exactly as found.
+        import requests as rq
+
+        ts = {"X-TYPESENSE-API-KEY": main.TYPESENSE_API_KEY}
+        base = f"{main.TYPESENSE_URL}/collections/pois/documents"
+        poi = rq.get(f"{base}/search", params={"q": "*", "query_by": "name", "per_page": 1}, headers=ts, timeout=5).json()["hits"][0]["document"]
+        original = poi.get("hours")
+        resp = client.post(
+            "/poi-corrections",
+            json={"poi_id": poi["id"], "poi_name": poi["name"], "field": "hours", "suggested_value": "Mo-Sa 08:00-17:00"},
+        )
+        assert resp.status_code == 200
+        correction_id = resp.json()["id"]
+        try:
+            approved = client.post(f"/admin/poi-corrections/{correction_id}/approve", headers=self._headers())
+            assert approved.status_code == 200
+            after = rq.get(f"{base}/{poi['id']}", headers=ts, timeout=5).json()
+            assert after["hours"] == "Mo-Sa 08:00-17:00"
+        finally:
+            rq.patch(f"{base}/{poi['id']}", json={"hours": original or ""}, headers=ts, timeout=5)
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM poi_corrections WHERE id = %s", (correction_id,))
+                    conn.commit()
+            finally:
+                conn.close()
+
     def test_correction_approve_manual_field_marks_reviewed_without_mutating_typesense(self):
         resp = client.post(
             "/poi-corrections",
@@ -753,3 +784,105 @@ class TestRemoteConfig:
         body = client.get("/admin/config", headers=self.H).json()
         assert "properties" in body["schema"] and "$defs" in body["schema"]
         assert body["defaults"]["voice"]["rate"] == 1.0
+
+
+class TestClientErrors:
+    H = {"X-Admin-Token": "pytest-admin-token"}
+
+    @pytest.fixture(autouse=True)
+    def admin_token(self, monkeypatch):
+        monkeypatch.setattr(main, "ADMIN_TOKEN", "pytest-admin-token")
+        yield
+        client.delete("/admin/client-errors", headers=self.H)
+
+    def test_accepts_a_minimal_report_and_groups_repeats_for_the_admin(self):
+        client.delete("/admin/client-errors", headers=self.H)
+        body = {"scope": "hazards:refresh", "message": "Network request failed", "platform": "android", "language": "es", "appVersion": "0.0.1"}
+        assert client.post("/client-errors", json=body).status_code == 204
+        assert client.post("/client-errors", json=body).status_code == 204
+        rows = client.get("/admin/client-errors", headers=self.H).json()["errors"]
+        assert len(rows) == 1 and rows[0]["count"] == 2 and rows[0]["platform"] == "android"
+
+    def test_rejects_oversized_unknown_or_mistyped_fields(self):
+        base = {"scope": "s", "message": "m"}
+        assert client.post("/client-errors", json={**base, "message": "x" * 301}).status_code == 422
+        assert client.post("/client-errors", json={**base, "stack": "x" * 1501}).status_code == 422
+        assert client.post("/client-errors", json={**base, "platform": "windows"}).status_code == 422
+        assert client.post("/client-errors", json={"scope": "s"}).status_code == 422
+
+    def test_stores_no_location_or_identity_even_if_a_client_sends_it(self):
+        # Extra keys are ignored by the model (never persisted) — verify at the DB level.
+        client.delete("/admin/client-errors", headers=self.H)
+        client.post("/client-errors", json={"scope": "s", "message": "m", "lat": 17.5, "lon": -88.2, "email": "a@b.c"})
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT column_name FROM information_schema.columns WHERE table_name = 'client_errors'")
+                cols = {r[0] for r in cur.fetchall()}
+        finally:
+            conn.close()
+        assert not ({"lat", "lon", "email", "ip", "user_id"} & cols)
+
+    def test_admin_routes_require_the_token(self):
+        assert client.get("/admin/client-errors").status_code == 401
+        assert client.delete("/admin/client-errors").status_code == 401
+
+
+class TestCloudTts:
+    H = {"X-Admin-Token": "pytest-admin-token"}
+
+    @pytest.fixture(autouse=True)
+    def setup(self, monkeypatch):
+        monkeypatch.setattr(main, "ADMIN_TOKEN", "pytest-admin-token")
+        yield
+        client.post("/admin/config/reset", headers=self.H)
+
+    def _use_cloud(self):
+        cfg = client.get("/admin/config", headers=self.H).json()["config"]
+        cfg["voice"]["engine"] = "cloud"
+        assert client.put("/admin/config", json=cfg, headers=self.H).status_code == 200
+
+    def test_disabled_by_default(self):
+        client.post("/admin/config/reset", headers=self.H)
+        assert client.post("/tts", json={"text": "Turn left"}).status_code == 404
+
+    def test_needs_a_server_side_key_even_when_cloud_is_selected(self, monkeypatch):
+        self._use_cloud()
+        monkeypatch.setattr(main, "TTS_API_KEY", "")
+        assert client.post("/tts", json={"text": "Turn left"}).status_code == 503
+
+    def test_forwards_to_the_provider_with_the_configured_model_and_never_a_client_chosen_one(self, monkeypatch):
+        self._use_cloud()
+        monkeypatch.setattr(main, "TTS_API_KEY", "sk-test")
+        seen = {}
+
+        class Resp:
+            status_code = 200
+            content = b"ID3fake-mp3"
+
+        def fake_post(url, headers=None, json=None, timeout=None):
+            seen.update(url=url, headers=headers, json=json)
+            return Resp()
+
+        monkeypatch.setattr(main.requests, "post", fake_post)
+        resp = client.post("/tts", json={"text": "Turn left", "model": "attacker/expensive-model"})
+        assert resp.status_code == 200
+        assert resp.headers["content-type"] == "audio/mpeg"
+        assert resp.content == b"ID3fake-mp3"
+        assert seen["url"].endswith("/audio/speech")
+        assert seen["headers"]["Authorization"] == "Bearer sk-test"
+        assert seen["json"]["model"] == "openai/gpt-4o-mini-tts-2025-12-15"  # from config, not the request
+        assert seen["json"]["input"] == "Turn left"
+
+    def test_provider_failures_become_502_and_oversized_text_is_rejected(self, monkeypatch):
+        self._use_cloud()
+        monkeypatch.setattr(main, "TTS_API_KEY", "sk-test")
+
+        class Bad:
+            status_code = 500
+            content = b""
+
+        monkeypatch.setattr(main.requests, "post", lambda *a, **k: Bad())
+        assert client.post("/tts", json={"text": "Turn left"}).status_code == 502
+        assert client.post("/tts", json={"text": "x" * 301}).status_code == 422
+        assert client.post("/tts", json={"text": ""}).status_code == 422

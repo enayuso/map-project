@@ -99,6 +99,17 @@
   <p class="status-msg" id="cfg-status"></p>
   <div id="cfg-form"></div>
 
+  <h2>
+    Client errors
+    <span class="toolbar">
+      <button id="refresh-errors">Refresh</button>
+      <button id="clear-errors" class="danger">Clear all</button>
+    </span>
+  </h2>
+  <p class="muted">Anonymous error reports from the app — empty unless "Send anonymous crash/error reports" is switched on above. Grouped by identical error; no location or user data is ever sent.</p>
+  <p class="status-msg" id="errors-status"></p>
+  <div id="errors-list"></div>
+
   <h2>Flagged hazard reports <button id="refresh-hazards">Refresh</button></h2>
   <p class="status-msg" id="hazards-status"></p>
   <div id="hazards-list"></div>
@@ -138,6 +149,7 @@
     lockEl.style.display = 'none';
     appEl.style.display = 'block';
     loadConfig();
+    loadErrors();
     loadHazards();
     loadCorrections();
   }
@@ -314,6 +326,36 @@
     var btn = this;
     armConfirm(btn, 'Click again to reset', function () {
       authedFetch('/admin/config/reset', { method: 'POST' }).then(function () { loadConfig(); btn.dataset.armed = ''; btn.textContent = 'Reset to defaults'; });
+    });
+  });
+
+  // --- Client errors ----------------------------------------------------
+
+  function loadErrors() {
+    setStatus('errors-status', 'Loading…');
+    authedFetch('/admin/client-errors')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var list = document.getElementById('errors-list');
+        var errors = data.errors || [];
+        setStatus('errors-status', errors.length ? '' : 'No reports.');
+        list.innerHTML = errors.map(function (e) {
+          return '<div class="card"><div class="card-row"><div>' +
+            '<strong>' + escapeHtml(e.scope) + '</strong> <span class="pill">×' + e.count + '</span>' +
+            '<span class="pill">' + escapeHtml(e.platform || '?') + ' · ' + escapeHtml(e.language || '?') + ' · v' + escapeHtml(e.appVersion || '?') + '</span>' +
+            '<div>' + escapeHtml(e.message) + '</div>' +
+            '<div class="muted">last seen ' + new Date(e.lastSeen).toLocaleString() + '</div>' +
+            (e.stack ? '<details><summary class="muted">stack</summary><pre style="white-space:pre-wrap;font-size:0.75rem;">' + escapeHtml(e.stack) + '</pre></details>' : '') +
+            '</div></div></div>';
+        }).join('');
+      })
+      .catch(function (err) { if (err.message !== 'unauthorized') setStatus('errors-status', 'Failed to load: ' + err.message, 'error'); });
+  }
+  document.getElementById('refresh-errors').addEventListener('click', loadErrors);
+  document.getElementById('clear-errors').addEventListener('click', function () {
+    var btn = this;
+    armConfirm(btn, 'Click again to clear', function () {
+      authedFetch('/admin/client-errors', { method: 'DELETE' }).then(function () { btn.dataset.armed = ''; btn.textContent = 'Clear all'; loadErrors(); });
     });
   });
 

@@ -13,6 +13,7 @@ const FIELD_LABELS: Record<CorrectionField, string> = {
   name: '✏️ Wrong name',
   category: '🏷️ Wrong category',
   closed: '🚫 Permanently closed',
+  hours: '🕐 Wrong hours',
   other: '💬 Something else',
 };
 
@@ -22,6 +23,7 @@ const FIELD_ACCESSIBILITY_LABELS: Record<CorrectionField, string> = {
   name: 'Wrong name',
   category: 'Wrong category',
   closed: 'Permanently closed',
+  hours: 'Wrong hours',
   other: 'Something else',
 };
 
@@ -50,12 +52,14 @@ export default function ReportCorrectionSheet({
   const { t } = useI18n();
   const { colors } = useTheme();
   const [field, setField] = useState<CorrectionField>('name');
+  const [hoursInput, setHoursInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [categoryKey, setCategoryKey] = useState<string | null>(null);
   const [note, setNote] = useState('');
 
   const reset = () => {
     setField('name');
+    setHoursInput('');
     setNameInput('');
     setCategoryKey(null);
     setNote('');
@@ -67,10 +71,17 @@ export default function ReportCorrectionSheet({
   };
 
   const canSubmit =
-    field === 'name' ? nameInput.trim().length > 0 : field === 'category' ? !!categoryKey : true;
+    field === 'name'
+      ? nameInput.trim().length > 0
+      : field === 'category'
+        ? !!categoryKey
+        : field === 'hours'
+          ? hoursInput.trim().length > 0
+          : true;
 
   const handleSubmit = () => {
-    const suggestedValue = field === 'name' ? nameInput.trim() : field === 'category' ? categoryKey! : '';
+    const suggestedValue =
+      field === 'name' ? nameInput.trim() : field === 'category' ? categoryKey! : field === 'hours' ? hoursInput.trim() : '';
     onSubmit(field, suggestedValue, note.trim());
     reset();
   };
@@ -138,6 +149,18 @@ export default function ReportCorrectionSheet({
               value={nameInput}
               onChangeText={setNameInput}
               maxLength={200}
+            />
+          )}
+
+          {field === 'hours' && (
+            <TextInput
+              style={[styles.textInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
+              placeholder={t('Opening hours, e.g. Mo-Sa 08:00-17:00')}
+              placeholderTextColor={colors.textSecondary}
+              value={hoursInput}
+              onChangeText={setHoursInput}
+              autoCapitalize="none"
+              maxLength={120}
             />
           )}
 

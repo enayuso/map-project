@@ -18,6 +18,13 @@ const STATUS_LABEL: Record<SeasonStatus, string> = {
   'off-season': 'Not in season',
 };
 
+// Festivals are events, not seasons — "in season" would read oddly.
+const FESTIVAL_STATUS_LABEL: Record<SeasonStatus, string> = {
+  active: 'Happening now',
+  upcoming: 'Coming up',
+  'off-season': 'Not happening now',
+};
+
 function statusColor(status: SeasonStatus, colors: ReturnType<typeof useTheme>['colors']): string {
   if (status === 'active') return '#2f9e44';
   if (status === 'upcoming') return '#d9a441';
@@ -59,7 +66,7 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🌴 Seasonal highlights')}</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🌴 Seasons & festivals')}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
@@ -70,7 +77,7 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            {t('Curated from official and conservation sources, not a live feed — see each entry\'s own source and confidence before relying on it (especially conch, which can close earlier than shown).')}
+            {t('Curated from official, conservation and event sources, not a live feed — see each entry\'s own source and confidence before relying on it (festival dates especially: only public holidays are firm).')}
           </Text>
 
           {loading && (
@@ -92,7 +99,7 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
                         {h.emoji} {h.name}
                       </Text>
                       <View style={[styles.statusBadge, { backgroundColor: statusColor(status, colors) }]}>
-                        <Text style={styles.statusBadgeText}>{STATUS_LABEL[status]}</Text>
+                        <Text style={styles.statusBadgeText}>{t(h.kind === 'festival' ? FESTIVAL_STATUS_LABEL[status] : STATUS_LABEL[status])}</Text>
                       </View>
                     </View>
 

@@ -13,6 +13,12 @@ type Props = {
   remainingDurationMin: number;
   /** Travel mode, for the icon next to the remaining time. */
   modeIcon?: string;
+  /** Voice guidance: whether it's on, whether to show the toggle at all, and the toggle. */
+  /** Posted limit (mph) for the current road when known, shown as a sign beside the speedometer. */
+  speedLimitMph?: number | null;
+  voiceOn?: boolean;
+  voiceAvailable?: boolean;
+  onToggleVoice?: () => void;
   // The device's own GPS-derived speed in mph (see navigation.ts's
   // gpsSpeedToMph for why mph, not km/h, and why null means "no current
   // reading" rather than "stationary"), or null while one isn't available
@@ -41,6 +47,10 @@ export default function NavigationBar({
   speedMph,
   onEnd,
   modeIcon = '🚗',
+  speedLimitMph = null,
+  voiceOn = false,
+  voiceAvailable = false,
+  onToggleVoice,
 }: Props) {
   const { t } = useI18n();
   if (!visible) return null;
@@ -56,7 +66,7 @@ export default function NavigationBar({
         <Text style={styles.icon}>{arrived ? '🏁' : maneuverIcon(icon)}</Text>
         <View style={styles.instructionText}>
           <Text style={styles.instruction} numberOfLines={2}>
-            {arrived ? "You've arrived" : instruction}
+            {arrived ? t("You've arrived") : instruction}
           </Text>
           {!arrived && (
             <Text style={styles.distance}>
@@ -80,9 +90,18 @@ export default function NavigationBar({
        * guess.
        */}
       {roundedSpeedMph !== null && (
-        <View style={styles.speedBadge} accessibilityLabel={t('Current speed {mph} miles per hour', { mph: roundedSpeedMph })}>
+        <View
+          style={[styles.speedBadge, speedLimitMph !== null && roundedSpeedMph > speedLimitMph + 4 && styles.speedBadgeOver]}
+          accessibilityLabel={t('Current speed {mph} miles per hour', { mph: roundedSpeedMph })}>
           <Text style={styles.speedValue}>{roundedSpeedMph}</Text>
           <Text style={styles.speedUnit}>{t('mph')}</Text>
+        </View>
+      )}
+
+      {speedLimitMph !== null && (
+        <View style={styles.limitSign} accessibilityLabel={t('Speed limit {mph} miles per hour', { mph: speedLimitMph })}>
+          <Text style={styles.limitValue}>{speedLimitMph}</Text>
+          <Text style={styles.limitUnit}>{t('LIMIT')}</Text>
         </View>
       )}
 
@@ -92,6 +111,16 @@ export default function NavigationBar({
             ? t('Trip complete')
             : `${modeIcon} ${t('{min} min · {km} km remaining', { min: Math.round(remainingDurationMin), km: remainingDistanceKm.toFixed(1) })}`}
         </Text>
+        {voiceAvailable && (
+          <Pressable
+            style={styles.voiceButton}
+            onPress={onToggleVoice}
+            accessibilityRole="button"
+            accessibilityState={{ selected: voiceOn }}
+            accessibilityLabel={voiceOn ? t('Mute voice guidance') : t('Unmute voice guidance')}>
+            <Text style={styles.voiceLabel}>{voiceOn ? '🔊' : '🔇'}</Text>
+          </Pressable>
+        )}
         <Pressable
           style={styles.endButton}
           onPress={onEnd}
@@ -162,6 +191,34 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 5,
   },
+  speedBadgeOver: {
+    borderColor: '#c0392b',
+  },
+  limitSign: {
+    position: 'absolute',
+    bottom: 84,
+    left: 82,
+    zIndex: 9,
+    width: 52,
+    height: 62,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 3,
+    borderColor: '#111111',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 5,
+  },
+  limitValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#111111',
+  },
+  limitUnit: {
+    fontSize: 8,
+    fontWeight: '700',
+    color: '#111111',
+  },
   speedValue: {
     fontSize: 22,
     fontWeight: '800',
@@ -173,6 +230,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#8a8578',
     marginTop: -2,
+  },
+  voiceButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 4,
+  },
+  voiceLabel: {
+    fontSize: 18,
   },
   bottomBar: {
     position: 'absolute',

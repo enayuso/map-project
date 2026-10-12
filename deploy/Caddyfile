@@ -1,0 +1,34 @@
+# Single public origin with automatic HTTPS (Let's Encrypt) in front of the
+# five services, which otherwise only listen on loopback. The mobile app talks
+# to https://{$DOMAIN}/<prefix> once mobile/src/config.ts has PRODUCTION_ORIGIN
+# set (see deploy/README.md). Paths are stripped before proxying, so the
+# services see the same URLs they see in local dev.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Vector/raster tiles, fonts and style JSON (Martin)
+	handle_path /martin/* {
+		reverse_proxy belize-martin:3000
+	}
+	# Routing (Valhalla)
+	handle_path /valhalla/* {
+		reverse_proxy belize-valhalla:8002
+	}
+	# Geocoding (Nominatim; the container listens on 8080 internally)
+	handle_path /nominatim/* {
+		reverse_proxy belize-nominatim:8080
+	}
+	# POI search (Typesense) — clients must use a SEARCH-ONLY scoped key, not the admin key
+	handle_path /typesense/* {
+		reverse_proxy belize-typesense:8108
+	}
+	# Sharing / hazards / lists / profiles / config / admin console (FastAPI)
+	handle_path /api/* {
+		reverse_proxy belize-sharing:8090
+	}
+
+	# Everything else: nothing to see here (the app is not a website).
+	handle {
+		respond "BelizeMap API" 200
+	}
+}

@@ -26,6 +26,11 @@ services:
       # unlike DB_PASSWORD above: failing closed is the right default for
       # something that guards a delete, not a shared dev-only credential.
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # Optional cloud voice (see main.py's /tts). All unset = the endpoint stays disabled.
+      # TTS_BASE_URL can point at OpenRouter (default) or a self-hosted OpenAI-compatible gateway.
+      TTS_API_KEY: ${TTS_API_KEY:-}
+      TTS_BASE_URL: ${TTS_BASE_URL:-https://openrouter.ai/api/v1}
+      TTS_VOICE: ${TTS_VOICE:-alloy}
     ports:
       # Bound to loopback only — see backend/docker-compose.yml's own
       # comment on this; same reasoning applies to every service's ports.

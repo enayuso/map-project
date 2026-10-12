@@ -14,7 +14,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
+import { Alert, BackHandler, Linking, PermissionsAndroid, Platform, Share, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Map,
@@ -47,7 +47,6 @@ import {
   getRemainingTrip,
   getUpcomingManeuver,
   gpsSpeedToMph,
-  MANEUVER_ARRIVAL_THRESHOLD_KM,
 } from './src/routing/navigation';
 import { useLiveActivity } from './src/routing/useLiveActivity';
 import PlaceCard, { type TravelPreview } from './src/places/PlaceCard';
@@ -113,6 +112,13 @@ import { useErrorLog } from './src/errors/useErrorLog';
 import { useTheme } from './src/theme/ThemeContext';
 import { formatTemp } from './src/weather/api';
 import { useI18n } from './src/i18n/I18nContext';
+import { parseGpx, toGpx } from './src/gpx/gpx';
+import { fetchSpeedLimits, limitAtShapeIndex, nearestShapeIndex, type SpeedSegment } from './src/routing/speedLimits';
+import { setErrorReportingEnabled } from './src/errors/remoteReporter';
+import { useVoiceGuidance } from './src/voice/useVoiceGuidance';
+import { languageTag } from './src/voice/speech';
+import { setSearchReference } from './src/search/searchReference';
+import { withBackendHost } from './src/config';
 import { useRemoteConfig } from './src/remoteConfig/RemoteConfigContext';
 import RemoteBanner from './src/banner/RemoteBanner';
 import { translate } from './src/i18n/translate';
@@ -208,10 +214,20 @@ function placeFromFeature(feature: GeoJSON.Feature): SearchResult | null {
   };
 }
 
+// Public-origin rewrite for production builds (a no-op in dev) — see src/config.ts.
+const STYLES = {
+  basic: withBackendHost(basicStyle),
+  dark: withBackendHost(basicDarkStyle),
+  hybrid: withBackendHost(hybridStyle),
+};
+
 function App(): React.JSX.Element {
-  const { t, preference: languagePreference, cyclePreference: cycleLanguage } = useI18n();
+  const { t, lang, preference: languagePreference, cyclePreference: cycleLanguage } = useI18n();
   const remoteConfig = useRemoteConfig();
   const { features } = remoteConfig;
+  useEffect(() => {
+    setErrorReportingEnabled(features.errorReporting);
+  }, [features.errorReporting]);
   const MIN_ZOOM = remoteConfig.map.minZoom;
   const MAX_ZOOM = remoteConfig.map.maxZoom;
   // Android draws edge-to-edge under the gesture/nav bar (targetSdk 36), so
@@ -447,6 +463,7 @@ function App(): React.JSX.Element {
   const handleRegionDidChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     setCurrentZoom(e.nativeEvent.zoom);
     hazards.notifyRegionChanged();
+    setSearchReference({ lat: e.nativeEvent.center[1], lon: e.nativeEvent.center[0] });
 
     if (!pickingMapPointFor) return;
     if (pickDebounceRef.current) clearTimeout(pickDebounceRef.current);
@@ -469,7 +486,7 @@ function App(): React.JSX.Element {
     if (!origin || !destination) return;
     setRouteLoading(true);
     setRouteError(null);
-    fetchRoute(origin, destination, costing, { preferPaved })
+    fetchRoute(origin, destination, costing, { preferPaved, language: languageTag(lang) })
       .then(result => {
         setRoute(result);
         // Fit the whole route in view — up to now the camera's just wherever
@@ -487,7 +504,7 @@ function App(): React.JSX.Element {
         setRouteError(e.message === 'Valhalla 400' ? 'No route found between these points.' : 'Could not fetch route.');
       })
       .finally(() => setRouteLoading(false));
-  }, [origin, destination, costing, preferPaved]);
+  }, [origin, destination, costing, preferPaved, lang]);
 
   // --- Search along route ---
   // Per docs/research/10-remaining-feature-gaps.md: no new backend, just
@@ -520,7 +537,46 @@ function App(): React.JSX.Element {
           lon: currentPosition.coords.longitude,
         })
       : null;
-  const navigationArrived = navigationActive && !upcomingManeuver;
+  // Arrived only once we actually have a position to compare — before the first GPS fix
+  // upcomingManeuver is null too, which must not read as "trip complete".
+  const navigationArrived = navigationActive && !!currentPosition && !!route && !upcomingManeuver;
+  // Posted speed limit for the current stretch — one Valhalla lookup per route when
+  // navigation starts, then local math per GPS fix (see src/routing/speedLimits.ts).
+  const [speedSegments, setSpeedSegments] = useState<SpeedSegment[]>([]);
+  useEffect(() => {
+    if (!navigationActive || !route || !features.speedLimit) {
+      setSpeedSegments([]);
+      return;
+    }
+    let cancelled = false;
+    fetchSpeedLimits(route.encodedShape).then(segs => {
+      if (!cancelled) setSpeedSegments(segs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [navigationActive, route, features.speedLimit]);
+  const speedLimitMph =
+    navigationActive && route && currentPosition && upcomingManeuver && speedSegments.length > 0
+      ? limitAtShapeIndex(
+          speedSegments,
+          nearestShapeIndex(
+            route.geometry.coordinates as [number, number][],
+            { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude },
+            route.maneuvers[upcomingManeuver.index - 1]?.beginShapeIndex ?? 0,
+            upcomingManeuver.maneuver.beginShapeIndex,
+          ),
+        )
+      : null;
+  const voice = useVoiceGuidance({
+    active: navigationActive,
+    arrived: navigationArrived,
+    route,
+    upcoming: upcomingManeuver,
+    costing,
+    lang,
+    config: remoteConfig,
+  });
   // The live speedometer during navigation — see gpsSpeedToMph's own doc
   // comment for why mph (matches Belize's actual road-sign convention) and
   // why a negative reading means "unavailable," not "reverse."
@@ -528,10 +584,25 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (!upcomingManeuver) return;
-    if (upcomingManeuver.distanceToManeuverKm <= MANEUVER_ARRIVAL_THRESHOLD_KM) {
+    if (upcomingManeuver.distanceToManeuverKm <= remoteConfig.navigation.maneuverAdvanceM / 1000) {
       setCurrentManeuverIndex(upcomingManeuver.index);
     }
-  }, [upcomingManeuver]);
+  }, [upcomingManeuver, remoteConfig.navigation.maneuverAdvanceM]);
+
+  // --- GPX share/import (see src/gpx/gpx.ts) ---
+  const shareGpx = (name: string, coordinates: [number, number][]) => {
+    if (coordinates.length < 2) return;
+    Share.share({ title: name, message: toGpx(name, coordinates) }).catch(e => logError('gpx:share', e));
+  };
+  const importGpxText = (text: string) => {
+    const parsed = parseGpx(text);
+    if (!parsed || parsed.coordinates.length < 2) {
+      Alert.alert(translate("That doesn't look like a GPX track"), translate('Paste the full text of a .gpx file that contains a track or route.'));
+      return;
+    }
+    measure.setTrack(parsed.coordinates.map(([lon, lat]) => ({ lat, lon })));
+    cameraRef.current?.fitBounds(boundsFromRouteCoordinates(parsed.coordinates), { padding: ROUTE_FIT_PADDING, duration: 800 });
+  };
 
   const handleStartNavigation = () => {
     if (!locationEnabled) setLocationEnabled(true);
@@ -752,6 +823,8 @@ function App(): React.JSX.Element {
   // docs/research/13-belize-seasonal-highlights-sourcing.md) — same
   // "curated, no live feed exists" situation as ferries/dive sites above.
   const seasonal = useSeasonalHighlights(closeUtilityPanels);
+  // Console switches: seasons and festivals are separate kinds in one feed.
+  const visibleHighlights = seasonal.highlights.filter(h => (h.kind === 'festival' ? features.festivals : features.seasonal));
 
   // --- Profile (2026-09-15) ---
   // Sign in with Apple + a nickname/avatar, not a Naver/Kakao-style
@@ -1021,7 +1094,7 @@ function App(): React.JSX.Element {
     hazards: features.hazards,
     ferry: features.ferries,
     dive: features.diveSites,
-    seasonal: features.seasonal,
+    seasonal: features.seasonal || features.festivals,
   };
 
   const moreMenuItems: MoreMenuItem[] = [
@@ -1059,7 +1132,7 @@ function App(): React.JSX.Element {
       onPress: diveSites.toggle,
       active: diveSites.active,
     },
-    { key: 'seasonal', icon: '🌴', label: translate('Seasonal highlights'), onPress: seasonal.toggle },
+    { key: 'seasonal', icon: '🌴', label: translate('Seasons & festivals'), onPress: seasonal.toggle },
     { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
     { key: 'contact', icon: '✉️', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
     { key: 'errorLog', icon: '🐞', label: translate('Error log'), onPress: errorLog.toggle },
@@ -1075,7 +1148,7 @@ function App(): React.JSX.Element {
           // photography doesn't change with system dark mode in any map
           // app (Google/Apple/Naver's satellite views don't either), so
           // only the vector "basic" style swaps for scheme.
-          (showSatellite ? hybridStyle : scheme === 'dark' ? basicDarkStyle : basicStyle) as any
+          (showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic) as any
         }
         onPress={handleMapPress}
         onRegionDidChange={handleRegionDidChange}
@@ -1245,7 +1318,7 @@ function App(): React.JSX.Element {
         ))}
 
         {seasonal.visible &&
-          seasonal.highlights
+          visibleHighlights
             .filter((h): h is typeof h & { location: NonNullable<(typeof h)['location']> } => !!h.location)
             .map(h => (
               <Marker key={h.id} lngLat={[h.location.lon, h.location.lat]}>
@@ -1305,6 +1378,9 @@ function App(): React.JSX.Element {
           onUndo={measure.undo}
           onClear={measure.clear}
           onClose={toggleMeasure}
+          gpxEnabled={features.gpx}
+          onShareGpx={() => shareGpx(t('Measured path'), measure.points.map(p => [p.lon, p.lat] as [number, number]))}
+          onImportGpx={importGpxText}
         />
       )}
 
@@ -1382,6 +1458,10 @@ function App(): React.JSX.Element {
         remainingDistanceKm={remainingTrip?.distanceKm ?? 0}
         remainingDurationMin={remainingTrip?.durationMin ?? 0}
         speedMph={navigationSpeedMph}
+        speedLimitMph={speedLimitMph}
+        voiceOn={voice.voiceOn}
+        voiceAvailable={voice.voiceAvailable}
+        onToggleVoice={voice.toggleVoice}
         modeIcon={costing === 'pedestrian' ? '🚶' : costing === 'bicycle' ? '🚲' : '🚗'}
         onEnd={handleEndNavigation}
       />
@@ -1605,6 +1685,8 @@ function App(): React.JSX.Element {
         }}
         onStartNavigation={handleStartNavigation}
         onSearchAlongRoute={alongRoute.open}
+        gpxEnabled={features.gpx}
+        onShareGpx={() => route && shareGpx(`${origin?.name ?? ''} → ${destination?.name ?? ''}`.trim(), route.geometry.coordinates as [number, number][])}
         onDismiss={modals.routePanel.onDismiss}
       />
 
@@ -1675,7 +1757,7 @@ function App(): React.JSX.Element {
         visible={modals.seasonalHighlights.visible}
         loading={seasonal.loading}
         error={seasonal.error}
-        highlights={seasonal.highlights}
+        highlights={visibleHighlights}
         onClose={seasonal.close}
         onDismiss={modals.seasonalHighlights.onDismiss}
       />

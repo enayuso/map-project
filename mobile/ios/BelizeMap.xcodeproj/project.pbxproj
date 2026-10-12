@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D4E5F60718293A4B5E /* SpeechModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */; };
+		A1B2C3D4E5F60718293A4B5F /* SpeechModule.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */; };
 		0C80B921A6F3F58F76C31292 /* libPods-BelizeMap.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-BelizeMap.a */; };
 		0F0317AA7AD408B39DC7ACAC /* NavigationActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC313B147EA8B4D7CE6BF5E4 /* NavigationActivityAttributes.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
@@ -54,6 +56,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpeechModule.swift; path = BelizeMap/SpeechModule.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SpeechModule.m; path = BelizeMap/SpeechModule.m; sourceTree = "<group>"; };
 		11D92A45C999D7EEACB6D7EB /* SpotlightModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SpotlightModule.m; path = BelizeMap/SpotlightModule.m; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* BelizeMap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BelizeMap.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = BelizeMap/Images.xcassets; sourceTree = "<group>"; };
@@ -111,6 +115,8 @@
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				64D253E962D6FD973FC27BF3 /* SpotlightModule.swift */,
+				A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */,
+				A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */,
 				11D92A45C999D7EEACB6D7EB /* SpotlightModule.m */,
 				CC313B147EA8B4D7CE6BF5E4 /* NavigationActivityAttributes.swift */,
 				D39E6E3B11687BD51B8BBC6F /* LiveActivityModule.swift */,
@@ -397,6 +403,8 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				7AC42E385B417E9972EC4CCB /* SpotlightModule.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5E /* SpeechModule.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5F /* SpeechModule.m in Sources */,
 				948BC23BC3B4232BA3571F77 /* SpotlightModule.m in Sources */,
 				0F0317AA7AD408B39DC7ACAC /* NavigationActivityAttributes.swift in Sources */,
 				AC74A75281261EDFCE268DCC /* LiveActivityModule.swift in Sources */,

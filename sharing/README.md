@@ -201,3 +201,24 @@ docker exec belize-sharing pytest -v
 
 **Verified**: rebuilt/restarted the container, ran the full suite (58 passed, up from 49 — 9 new tests covering `require_admin`'s token check, the fail-closed-when-unset case, all four new mutation routes, and the auto-applied-vs-manual approve branches). Then tested live: set a real `ADMIN_TOKEN` in `sharing/.env`, confirmed `/admin/hazard-reports` 401s with no/wrong token; created and flagged a real hazard report via curl, loaded `/admin` in the Browser tool, unlocked with the token, confirmed the flagged report appeared, dismissed it (flag cleared, report stayed live), created another and removed it outright (gone from `GET /hazards` after). Approved a real pending `closed`-field correction through the page — confirmed it returned the manual Typesense-delete instructions in the new inline banner (not `alert()`) and the row moved to the `approved` filter; rejected another through the two-click inline confirm (verified via direct DOM event dispatch, since this session's own browser automation's coordinate/ref clicking couldn't reliably land a second click on a button that visually widens between clicks — a testing-tool limitation, not a page bug, confirmed by triggering the same click handler directly and watching the request/response/re-render all happen correctly). Also caught and fixed a real CSS bug while doing this: the dark-mode `@media` block was written before the base light-theme rules it was meant to override, so — same specificity, later source wins — the base rules won and cards rendered light-on-dark; moved dark-mode overrides after the base rules they override, confirmed correct in the Browser tool afterward. Cleaned up 25 leftover `pytest-poi` pending-correction rows (accumulated across many earlier test-suite runs across this whole project, predating this change) through the page itself and a direct SQL pass — none were real data.
 `test_main.py` and `requirements-dev.txt` are mounted read-only by `docker-compose.yml` (same pattern as `scripts/`'s own mount) — editing a test needs no image rebuild.
+
+## Remote config console (2026-10-12)
+
+`GET /config` (public) returns one typed document — `app/app_config.py`'s `AppConfig`: feature switches, voice, navigation announcement distances, map limits, a top-of-app banner and a default language. The closed schema (bounds, enums, `extra="forbid"`) means a typo in the console is a 422, not a broken app, and it can carry **no URLs or secrets by design**. It lives in one `app_config` row, created lazily; an empty table means "defaults". The console is the "App configuration" section of `/admin` (same `ADMIN_TOKEN` as moderation): the form is generated from the model's JSON schema, highlights unsaved changes and has a two-click Reset. Routes: `GET/PUT /admin/config`, `POST /admin/config/reset`. The app bundles the same defaults and caches the last fetched config, so it works with this service down.
+
+## Client error reports (2026-10-12)
+
+`POST /client-errors` (anonymous, 10/min, off unless the console's `errorReporting` flag is on): scope, message (300), stack (1500), app version, platform, language — never location, identity, search text or IP. Capped at 5,000 rows (pruned to 4,000). The console lists them grouped by identical error. See the Privacy Policy's "Anonymous diagnostics" and docs/research/15 §8.
+
+## Optional cloud voice proxy (2026-10-12)
+
+`POST /tts {text}` forwards to an OpenAI-compatible `/audio/speech` endpoint (OpenRouter by default, or e.g. a self-hosted OmniRoute via `TTS_BASE_URL`) using the server-side `TTS_API_KEY`. 404 unless the console's voice engine is `cloud`; 503 without a key; the model is taken from the stored config, never the request; text ≤ 300 chars; 30/min; any failure makes the app fall back to the phone's own voice. Verified end to end against a local stub standing in for the paid provider.
+
+## Festivals & opening hours (2026-10-12)
+
+`data/seasonal_highlights.json` entries now carry `kind` (`season` | `festival`); festivals include per-entry sources and honest confidence (only public holidays are firm; Lobster Fest / Costa Maya / Carnival dates are approximate). `poi_corrections` accepts a new `hours` field that is auto-applied to the Typesense `hours` field on approve (no schema change needed — the column is plain text).
+
+## Tests
+
+73 pytest tests (`docker compose exec sharing python -m pytest -q test_main.py`; `docker compose up -d --build` after editing `main.py`/`app_config.py`).
+

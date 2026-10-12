@@ -18,7 +18,10 @@ echo "==> Exporting named POI points from PostGIS..."
 "$ROOT_DIR/scripts/db_exec.sh" psql -A -F',' -c "
 COPY (
   SELECT osm_id, COALESCE(name,''), COALESCE(amenity,''), COALESCE(shop,''), COALESCE(tourism,''),
-         ST_Y(ST_Transform(way,4326)), ST_X(ST_Transform(way,4326))
+         ST_Y(ST_Transform(way,4326)), ST_X(ST_Transform(way,4326)),
+         -- OSM's own opening_hours text (only ~6% of POIs carry it) — shown
+         -- as-is on the place card; people can also suggest hours in-app.
+         COALESCE(replace(tags->'opening_hours', ',', ';'), '')
   FROM planet_osm_point
   WHERE (amenity IS NOT NULL OR shop IS NOT NULL OR tourism IS NOT NULL)
     AND name IS NOT NULL AND name <> ''

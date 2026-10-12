@@ -12,6 +12,8 @@ import { SHARING_URL } from '../config';
 
 export type SeasonalHighlight = {
   id: string;
+  /** 'season' (fishery/wildlife windows, the original content) or 'festival' (annual events). */
+  kind?: 'season' | 'festival';
   name: string;
   emoji: string;
   activeWindow: SeasonWindow;

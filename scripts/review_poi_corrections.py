@@ -48,7 +48,7 @@ DB_PASSWORD = os.environ.get("DB_PASSWORD", "devpass123")
 TYPESENSE_URL = os.environ.get("TYPESENSE_URL", "http://typesense:8108")
 TYPESENSE_API_KEY = "typesense_dev_local_only"
 
-AUTO_APPLIED_FIELDS = {"name", "category"}
+AUTO_APPLIED_FIELDS = {"name", "category", "hours"}
 
 
 def get_conn():

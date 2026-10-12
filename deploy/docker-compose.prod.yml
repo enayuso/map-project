@@ -1,0 +1,43 @@
+# Public edge for the existing service stacks. Does NOT replace them: start
+# backend/, geocoding/, search/, routing/ and sharing/ as usual (their ports stay
+# bound to loopback), then add this. Caddy joins each stack's network by name so
+# it can reach the containers, and is the only thing exposed to the internet.
+#
+#   cp deploy/.env.example deploy/.env   # then edit
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
+services:
+  edge:
+    image: caddy:2
+    container_name: belize-edge
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - backend_default
+      - routing_default
+      - geocoding_default
+      - search_default
+      - sharing_default
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  backend_default:
+    external: true
+  routing_default:
+    external: true
+  geocoding_default:
+    external: true
+  search_default:
+    external: true
+  sharing_default:
+    external: true

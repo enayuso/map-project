@@ -1,5 +1,9 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { setHome, setWork, useHomeWork } from './homeWork';
+import { openStatus } from './openingHours';
+import { encodePlusCode } from '../pluscodes/pluscodes';
+import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -44,6 +48,14 @@ export default function PlaceCard({
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
+  const { features } = useRemoteConfig();
+  const homeWork = useHomeWork();
+  const plusCode = place ? encodePlusCode(place.lat, place.lon) : '';
+  // Open/closed is only claimed for hours we can parse (see openingHours.ts); the arrival
+  // check reuses the travel-time preview so it reflects when *you* would get there.
+  const nowStatus = openStatus(place?.hours);
+  const arrivalStatus =
+    travelPreview.status === 'ready' ? openStatus(place?.hours, new Date(Date.now() + travelPreview.durationMin * 60000)) : null;
   // Corrections only make sense for our own Typesense-backed POIs (see
   // docs/research/11-kakao-naver-poi-data-sourcing.md) — not Nominatim
   // addresses, a dropped pin, "my location," or a meetup candidate, none
@@ -96,6 +108,55 @@ export default function PlaceCard({
             )}
             {travelPreview.status === 'unavailable' && (
               <Text style={[styles.travelHint, { color: colors.textSecondary }]}>{t('Tap 📍 to enable location for travel-time previews')}</Text>
+            )}
+
+            {place.hours ? (
+              <View style={styles.hoursBlock}>
+                <Text style={[styles.hoursText, { color: colors.textSecondary }]}>🕐 {place.hours}</Text>
+                {nowStatus && (
+                  <Text style={[styles.hoursBadge, { color: nowStatus === 'open' ? '#2f9e44' : '#c0392b' }]}>
+                    {nowStatus === 'open' ? t('Open now') : t('Closed now')}
+                  </Text>
+                )}
+                {nowStatus === 'open' && arrivalStatus === 'closed' && (
+                  <Text style={[styles.hoursWarn, { color: '#b3261e' }]}>{t('⚠️ May be closed by the time you arrive')}</Text>
+                )}
+                {nowStatus === 'closed' && arrivalStatus === 'open' && (
+                  <Text style={[styles.hoursWarn, { color: '#2f9e44' }]}>{t('Should be open by the time you arrive')}</Text>
+                )}
+              </View>
+            ) : null}
+
+            {features.plusCodes && (
+              <Pressable
+                onPress={() => Share.share({ message: plusCode })}
+                accessibilityRole="button"
+                accessibilityLabel={t('Share Plus Code {code}', { code: plusCode })}>
+                <Text style={[styles.plusCode, { color: colors.textSecondary }]}>
+                  {t('Plus Code: {code}  ·  Share', { code: plusCode })}
+                </Text>
+              </Pressable>
+            )}
+
+            {features.homeWork && (
+              <View style={styles.homeWorkRow}>
+                {(['home', 'work'] as const).map(slot => {
+                  const isSet = homeWork[slot]?.id === place.id;
+                  return (
+                    <Pressable
+                      key={slot}
+                      style={[styles.homeWorkChip, { backgroundColor: isSet ? colors.textPrimary : colors.divider }]}
+                      onPress={() => (slot === 'home' ? setHome(isSet ? null : place) : setWork(isSet ? null : place))}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSet }}
+                      accessibilityLabel={slot === 'home' ? t('Set as Home') : t('Set as Work')}>
+                      <Text style={{ color: isSet ? colors.onTextPrimary : colors.textPrimary, fontSize: 13 }}>
+                        {isSet ? (slot === 'home' ? t('✓ Home') : t('✓ Work')) : slot === 'home' ? t('🏠 Set as Home') : t('💼 Set as Work')}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             )}
 
             <Pressable
@@ -189,6 +250,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#2b6cb0',
     fontWeight: '600',
+  },
+  hoursBlock: {
+    marginTop: 10,
+  },
+  hoursText: {
+    fontSize: 12,
+  },
+  hoursBadge: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  hoursWarn: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  homeWorkRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  homeWorkChip: {
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  plusCode: {
+    marginTop: 10,
+    fontSize: 12,
+    letterSpacing: 0.3,
   },
   travelHint: {
     marginTop: 12,

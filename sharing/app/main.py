@@ -580,7 +580,7 @@ class SubmitCorrectionBody(BaseModel):
     # is exactly these four values with no extensibility fallback, so
     # rejecting anything else here is the correct behavior, not just
     # incidental hardening.
-    field: Literal["name", "category", "closed", "other"]
+    field: Literal["name", "category", "closed", "hours", "other"]
     current_value: str | None = Field(default=None, max_length=200)
     suggested_value: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=200)
@@ -665,7 +665,7 @@ TYPESENSE_API_KEY = "typesense_dev_local_only"
 # two run in different processes (this app vs. a stdlib-only CLI script)
 # and duplicating one small literal set is cheaper than wiring a shared
 # import path between app/ and scripts/ for it.
-AUTO_APPLIED_FIELDS = {"name", "category"}
+AUTO_APPLIED_FIELDS = {"name", "category", "hours"}
 
 # Deliberately NOT the profile/bcrypt system used elsewhere in this file —
 # there's no such thing as an "admin profile" in this schema, and building
@@ -792,6 +792,159 @@ def admin_reset_config(request: Request, _admin: None = Depends(require_admin)):
         return {"ok": True}
     finally:
         conn.close()
+
+
+# --- Anonymous client error reports (added 2026-10-12) -------------------
+#
+# Off by default (the `errorReporting` console flag gates the app side). Own
+# endpoint instead of a third-party SDK: no new data processor, no DSN, and
+# the payload is deliberately minimal — an error scope + message + short
+# stack, the app version/platform/language. NO location, user id, email,
+# search text or other context (the app strips logError()'s `context` before
+# sending), and no IP is stored. Rows are capped and pruned so a buggy or
+# hostile client can't fill the database. See privacy_policy.html's
+# "Diagnostics" paragraph and docs/research/15 §8.
+_client_errors_ready = False
+CLIENT_ERROR_MAX_ROWS = 5000
+CLIENT_ERROR_PRUNE_TO = 4000
+
+
+def _ensure_client_errors_table(conn) -> None:
+    global _client_errors_ready
+    if _client_errors_ready:
+        return
+    with conn, conn.cursor() as cur:
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS client_errors ("
+            "id SERIAL PRIMARY KEY, "
+            "received_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+            "scope TEXT NOT NULL, message TEXT NOT NULL, stack TEXT, "
+            "app_version TEXT, platform TEXT, language TEXT)"
+        )
+    _client_errors_ready = True
+
+
+class ClientErrorBody(BaseModel):
+    scope: str = Field(max_length=60)
+    message: str = Field(max_length=300)
+    stack: str | None = Field(default=None, max_length=1500)
+    appVersion: str | None = Field(default=None, max_length=20)
+    platform: Literal["ios", "android"] | None = None
+    language: Literal["en", "es"] | None = None
+
+
+@app.post("/client-errors", status_code=204)
+@limiter.limit("10/minute")
+def submit_client_error(request: Request, body: ClientErrorBody):
+    conn = get_conn()
+    try:
+        _ensure_client_errors_table(conn)
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO client_errors (scope, message, stack, app_version, platform, language) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (body.scope, body.message, body.stack, body.appVersion, body.platform, body.language),
+            )
+            cur.execute("SELECT count(*) FROM client_errors")
+            if cur.fetchone()[0] > CLIENT_ERROR_MAX_ROWS:
+                cur.execute(
+                    "DELETE FROM client_errors WHERE id NOT IN "
+                    "(SELECT id FROM client_errors ORDER BY id DESC LIMIT %s)",
+                    (CLIENT_ERROR_PRUNE_TO,),
+                )
+    finally:
+        conn.close()
+
+
+@app.get("/admin/client-errors")
+@limiter.limit(POLL_LIMIT)
+def admin_list_client_errors(request: Request, _admin: None = Depends(require_admin)):
+    conn = get_conn()
+    try:
+        _ensure_client_errors_table(conn)
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT scope, message, platform, language, app_version, count(*) AS n, max(received_at) AS last_seen, "
+                "(array_agg(stack ORDER BY id DESC))[1] AS stack "
+                "FROM client_errors GROUP BY scope, message, platform, language, app_version "
+                "ORDER BY max(received_at) DESC LIMIT 100"
+            )
+            rows = cur.fetchall()
+        return {
+            "errors": [
+                {
+                    "scope": r["scope"],
+                    "message": r["message"],
+                    "platform": r["platform"],
+                    "language": r["language"],
+                    "appVersion": r["app_version"],
+                    "count": r["n"],
+                    "lastSeen": r["last_seen"].isoformat(),
+                    "stack": r["stack"],
+                }
+                for r in rows
+            ]
+        }
+    finally:
+        conn.close()
+
+
+@app.delete("/admin/client-errors")
+@limiter.limit(MUTATE_LIMIT)
+def admin_clear_client_errors(request: Request, _admin: None = Depends(require_admin)):
+    conn = get_conn()
+    try:
+        _ensure_client_errors_table(conn)
+        with conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM client_errors")
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+# --- Optional cloud text-to-speech proxy (added 2026-10-12) --------------
+#
+# The default navigation voice is the phone's own TTS (free, instant,
+# offline). This endpoint backs the *optional* "cloud" engine selectable in
+# the /admin console: it forwards a short instruction to an OpenAI-compatible
+# /audio/speech endpoint — OpenRouter, or a self-hosted gateway such as
+# OmniRoute — so the API key lives only here, never in the app bundle. Locked
+# down on purpose: disabled unless the console selects the cloud engine AND
+# TTS_API_KEY is set; the model comes from the stored config (the client can't
+# choose one); text is capped; rate-limited; and the app falls back to the
+# device voice on any failure. OpenRouter's TTS models are paid (no free TTS
+# tier was found) — see docs/research/16-next-features-2026-10.md.
+TTS_API_KEY = os.environ.get("TTS_API_KEY", "")
+TTS_BASE_URL = os.environ.get("TTS_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
+TTS_VOICE = os.environ.get("TTS_VOICE", "alloy")
+
+
+class TtsBody(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+@app.post("/tts")
+@limiter.limit("30/minute")
+def cloud_tts(request: Request, body: TtsBody):
+    cfg, _ = _load_config()
+    if cfg.voice.engine != "cloud":
+        raise HTTPException(404, "Cloud voice is not enabled")
+    if not TTS_API_KEY:
+        raise HTTPException(503, "Cloud voice is not configured on the server")
+    try:
+        upstream = requests.post(
+            f"{TTS_BASE_URL}/audio/speech",
+            headers={"Authorization": f"Bearer {TTS_API_KEY}"},
+            json={"model": cfg.voice.cloudModel, "input": body.text, "voice": TTS_VOICE, "response_format": "mp3"},
+            timeout=10,
+        )
+    except requests.RequestException:
+        raise HTTPException(502, "Voice provider unreachable")
+    if upstream.status_code != 200 or not upstream.content:
+        raise HTTPException(502, "Voice provider error")
+    if len(upstream.content) > 1_000_000:
+        raise HTTPException(502, "Voice provider returned an unexpectedly large response")
+    return Response(content=upstream.content, media_type="audio/mpeg")
 
 
 @app.get("/admin/hazard-reports")

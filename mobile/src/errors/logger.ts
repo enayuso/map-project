@@ -20,6 +20,7 @@
  * native crash-reporting SDK, to capture.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { reportError } from './remoteReporter';
 
 const LOG_KEY = 'belizemap:error-log';
 const MAX_ENTRIES = 100;
@@ -72,6 +73,7 @@ export function logError(scope: string, error: unknown, extra?: Record<string, u
   const message = error instanceof Error ? error.message : String(error);
   const stack = error instanceof Error ? error.stack : undefined;
   console.error(`[${scope}]`, message, extra ?? '');
+  reportError(scope, message, stack);
 
   const entry: LoggedError = { timestamp: new Date().toISOString(), scope, message, stack, extra };
   readLog()

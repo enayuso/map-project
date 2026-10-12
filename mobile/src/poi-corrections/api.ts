@@ -15,7 +15,7 @@
 import { SHARING_URL } from '../config';
 
 
-export type CorrectionField = 'name' | 'category' | 'closed' | 'other';
+export type CorrectionField = 'name' | 'category' | 'closed' | 'hours' | 'other';
 
 export async function submitPOICorrection(params: {
   poiId: string;

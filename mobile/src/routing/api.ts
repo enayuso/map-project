@@ -25,6 +25,12 @@ export type RouteManeuver = {
    * "distance to the next turn" for live navigation (src/routing/
    * navigation.ts). */
   beginShapeIndex: number;
+  /** Valhalla's speech-ready wording (localized when the route was requested with a
+   * `language`): an early heads-up, the line to say just before the turn, and what to
+   * say once past it. Absent on some maneuvers (e.g. no alert for the first one). */
+  verbalAlert?: string;
+  verbalPre?: string;
+  verbalPost?: string;
 };
 
 export type RouteResult = {
@@ -33,6 +39,9 @@ export type RouteResult = {
   hasFerry: boolean;
   geometry: GeoJSON.LineString;
   maneuvers: RouteManeuver[];
+  /** Valhalla's encoded polyline6 for this route — kept so speed limits can be looked up
+   * along exactly the same path (see speedLimits.ts). */
+  encodedShape: string;
 };
 
 /**
@@ -87,6 +96,9 @@ export type RouteOptions = {
    * walking/biking, so this is never sent for those costings.
    */
   preferPaved?: boolean;
+  /** Valhalla `directions_options.language` (BCP-47, e.g. 'es-ES') — localizes both the
+   * on-screen turn list and the spoken wording. Unknown tags fall back to English. */
+  language?: string;
 };
 
 export async function fetchRoute(
@@ -104,6 +116,7 @@ export async function fetchRoute(
         { lat: destination.lat, lon: destination.lon },
       ],
       costing,
+      ...(options?.language ? { directions_options: { language: options.language } } : {}),
       ...(costing === 'auto' && options?.preferPaved
         ? { costing_options: { auto: { exclude_unpaved: true } } }
         : {}),
@@ -127,6 +140,9 @@ export async function fetchRoute(
     durationSec: m.time as number,
     type: m.type as number,
     beginShapeIndex: m.begin_shape_index as number,
+    verbalAlert: m.verbal_transition_alert_instruction ?? undefined,
+    verbalPre: m.verbal_pre_transition_instruction ?? undefined,
+    verbalPost: m.verbal_post_transition_instruction ?? undefined,
   }));
 
   return {
@@ -135,5 +151,6 @@ export async function fetchRoute(
     hasFerry: !!trip.summary.has_ferry,
     geometry,
     maneuvers,
+    encodedShape: leg.shape as string,
   };
 }

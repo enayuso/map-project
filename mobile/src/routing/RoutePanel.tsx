@@ -58,6 +58,9 @@ type Props = {
   onClear: () => void;
   onStartNavigation: () => void;
   onSearchAlongRoute: () => void;
+  /** Share the route as GPX text; omitted/false hides the button (console feature flag). */
+  gpxEnabled?: boolean;
+  onShareGpx?: () => void;
   // Fires once this Modal's own dismiss animation has actually finished —
   // see useAlongRoute.ts's header comment for why AlongRouteSheet's own
   // Modal needs to wait for that, not just for `visible` to flip.
@@ -76,6 +79,8 @@ export default function RoutePanel({
   onClear,
   onStartNavigation,
   onSearchAlongRoute,
+  gpxEnabled = false,
+  onShareGpx,
   onDismiss,
 }: Props) {
   const { t } = useI18n();
@@ -249,6 +254,15 @@ export default function RoutePanel({
                     accessibilityLabel={t('Search along route')}>
                     <Text style={styles.alongRouteLabel}>🔍</Text>
                   </Pressable>
+                  {gpxEnabled && (
+                    <Pressable
+                      style={[styles.alongRouteButton, { backgroundColor: colors.divider }]}
+                      onPress={onShareGpx}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('Share route as GPX')}>
+                      <Text style={styles.alongRouteLabel}>📤</Text>
+                    </Pressable>
+                  )}
                 </View>
                 <Pressable onPress={() => snapTo(isExpandedRef.current ? PEEK_HEIGHT : expandedHeight)}>
                   <Text style={[styles.dragHint, { color: colors.textSecondary }]}>{t('▲ Tap or drag up for full directions')}</Text>

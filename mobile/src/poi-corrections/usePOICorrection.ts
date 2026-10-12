@@ -42,7 +42,7 @@ export function usePOICorrection(): UsePOICorrection {
         poiId: target.id.replace(/^poi-/, ''),
         poiName: target.name,
         field,
-        currentValue: field === 'name' ? target.name : undefined,
+        currentValue: field === 'name' ? target.name : field === 'hours' ? target.hours : undefined,
         suggestedValue: suggestedValue || undefined,
         note: note || undefined,
       });

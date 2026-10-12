@@ -99,6 +99,10 @@ def ensure_collection():
             # becoming indistinguishable. See docs/research/
             # 08-comparative-data-sourcing-landscape.md for why Overture.
             {"name": "source", "type": "string", "facet": True},
+            # Free-text opening hours (OSM `opening_hours`, or a reviewed in-app
+            # suggestion — see scripts/review_poi_corrections.py). Optional and
+            # not searchable: it is only ever displayed.
+            {"name": "hours", "type": "string", "optional": True, "index": False},
         ],
     }
     status, body = typesense_request("POST", "/collections", json.dumps(schema).encode())
@@ -114,7 +118,8 @@ def load_documents(csv_path: str):
         reader = csv.reader(f)
         header = next(reader)
         for row in reader:
-            osm_id, name, amenity, shop, tourism, lat, lon = row
+            osm_id, name, amenity, shop, tourism, lat, lon, *rest = row
+            hours = (rest[0] if rest else "").strip()
             category, osm_tag = categorize(amenity, shop, tourism)
             docs.append({
                 "id": osm_id,
@@ -123,6 +128,7 @@ def load_documents(csv_path: str):
                 "osm_tag": osm_tag,
                 "source": "osm",
                 "location": [float(lat), float(lon)],
+                **({"hours": hours} if hours else {}),
             })
 
     jsonl = "\n".join(json.dumps(d) for d in docs).encode()

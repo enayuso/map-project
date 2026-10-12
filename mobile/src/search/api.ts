@@ -11,6 +11,10 @@
 
 import { NOMINATIM_URL, TYPESENSE_URL } from '../config';
 
+import { parsePlusCodeQuery } from '../pluscodes/pluscodes';
+import { getSearchReference } from './searchReference';
+import { getActiveLanguage } from '../i18n/translate';
+
 const TYPESENSE_API_KEY = 'typesense_dev_local_only';
 
 export type SearchResult = {
@@ -20,6 +24,8 @@ export type SearchResult = {
   lat: number;
   lon: number;
   kind: 'place' | 'poi';
+  /** Free-text opening hours (OSM syntax where known) — only for our own POIs. */
+  hours?: string;
 };
 
 type NominatimHit = {
@@ -37,6 +43,7 @@ type TypesenseHit = {
     name: string;
     category: string;
     location: [number, number]; // [lat, lon]
+    hours?: string;
   };
 };
 
@@ -44,7 +51,7 @@ async function searchPlaces(query: string): Promise<SearchResult[]> {
   const url = `${NOMINATIM_URL}/search?q=${encodeURIComponent(
     query,
   )}&format=json&limit=5&countrycodes=bz`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: { 'Accept-Language': getActiveLanguage() === 'es' ? 'es,en;q=0.5' : 'en' } });
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
   const hits: NominatimHit[] = await res.json();
   return hits.map(h => ({
@@ -73,6 +80,7 @@ async function searchPOIs(query: string): Promise<SearchResult[]> {
     lat: h.document.location[0],
     lon: h.document.location[1],
     kind: 'poi' as const,
+    hours: h.document.hours,
   }));
 }
 
@@ -110,6 +118,22 @@ export async function reverseGeocode(lat: number, lon: number): Promise<SearchRe
  * service down) without losing the other's results.
  */
 export async function searchAll(query: string): Promise<SearchResult[]> {
+  // A pasted Plus Code is an exact location, not a text query — answer it
+  // locally (offline, instant) instead of sending it to Nominatim, which
+  // would just fuzzy-match it against place names.
+  const plus = parsePlusCodeQuery(query, getSearchReference());
+  if (plus) {
+    return [
+      {
+        id: `pluscode:${plus.code}`,
+        name: `📍 ${plus.code}`,
+        subtitle: 'Plus Code',
+        lat: plus.lat,
+        lon: plus.lon,
+        kind: 'place',
+      },
+    ];
+  }
   const [places, pois] = await Promise.allSettled([
     searchPlaces(query),
     searchPOIs(query),
@@ -152,5 +176,6 @@ export async function searchNearby(
     lat: h.document.location[0],
     lon: h.document.location[1],
     kind: 'poi' as const,
+    hours: h.document.hours,
   }));
 }

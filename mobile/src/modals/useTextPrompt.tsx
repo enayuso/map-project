@@ -11,7 +11,7 @@ import { Alert, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } 
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
-type Pending = { title: string; message?: string; onSubmit: (text: string) => void };
+type Pending = { title: string; message?: string; onSubmit: (text: string) => void; multiline?: boolean };
 
 export function useTextPrompt() {
   const { colors } = useTheme();
@@ -19,13 +19,13 @@ export function useTextPrompt() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [text, setText] = useState('');
 
-  const prompt = useCallback((title: string, message: string | undefined, onSubmit: (text: string) => void) => {
+  const prompt = useCallback((title: string, message: string | undefined, onSubmit: (text: string) => void, options?: { multiline?: boolean }) => {
     if (Platform.OS === 'ios') {
       Alert.prompt(title, message, onSubmit);
       return;
     }
     setText('');
-    setPending({ title, message, onSubmit });
+    setPending({ title, message, onSubmit, multiline: options?.multiline });
   }, []);
 
   const close = () => setPending(null);
@@ -47,8 +47,10 @@ export function useTextPrompt() {
             onChangeText={setText}
             autoFocus
             autoCapitalize="none"
-            returnKeyType="done"
-            onSubmitEditing={submit}
+            multiline={pending?.multiline}
+            numberOfLines={pending?.multiline ? 6 : 1}
+            returnKeyType={pending?.multiline ? 'default' : 'done'}
+            onSubmitEditing={pending?.multiline ? undefined : submit}
           />
           <View style={styles.actions}>
             <Pressable onPress={close} style={styles.action} accessibilityRole="button" accessibilityLabel={t('Cancel')}>
@@ -71,7 +73,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 14, padding: 20 },
   title: { fontSize: 17, fontWeight: '700', marginBottom: 6 },
   message: { fontSize: 14, marginBottom: 12 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
+  input: { maxHeight: 180, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 },
   action: { paddingHorizontal: 16, paddingVertical: 10 },
   actionLabel: { fontSize: 16, fontWeight: '600' },

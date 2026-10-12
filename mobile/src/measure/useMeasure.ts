@@ -30,6 +30,8 @@ export type UseMeasure = {
   addPoint: (lat: number, lon: number) => void;
   undo: () => void;
   clear: () => void;
+  /** Replaces the path with an imported track (switches to distance mode). */
+  setTrack: (points: LatLon[]) => void;
   totalLabel: string;
 };
 
@@ -71,6 +73,10 @@ export function useMeasure(): UseMeasure {
     addPoint,
     undo: () => setPoints(prev => prev.slice(0, -1)),
     clear: () => setPoints([]),
+    setTrack: (track: LatLon[]) => {
+      setMode('distance');
+      setPoints(track);
+    },
     totalLabel,
   };
 }
