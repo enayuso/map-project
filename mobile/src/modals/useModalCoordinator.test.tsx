@@ -8,6 +8,7 @@
  * singleton panels happen to call it, but isn't the only supported shape).
  */
 import React from 'react';
+import { Platform } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { modalCoordinatorStore, useCoordinatedModal, type ModalSlot } from './useModalCoordinator';
 
@@ -143,5 +144,21 @@ describe('useCoordinatedModal', () => {
     // same as an explicit close, releasing the floor for `a`.
     state = h.setDesired({ a: true });
     expect(state.a.visible).toBe(true);
+  });
+
+  it('on Android (no Modal onDismiss event) frees the floor as soon as a slot closes', () => {
+    const original = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      const h = renderSlots({ a: true, b: false });
+      expect(h.get().a.visible).toBe(true);
+      // a closes and never gets an onDismiss callback, as on Android...
+      h.setDesired({ a: false, b: false });
+      // ...yet b must still be presentable afterwards.
+      const after = h.setDesired({ a: false, b: true });
+      expect(after.b.visible).toBe(true);
+    } finally {
+      Platform.OS = original;
+    }
   });
 });

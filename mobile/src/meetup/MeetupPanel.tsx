@@ -1,5 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTextPrompt } from '../modals/useTextPrompt';
 import SearchBox from '../search/SearchBox';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
@@ -66,6 +67,7 @@ export default function MeetupPanel({
   favorites,
 }: Props) {
   const { colors } = useTheme();
+  const { prompt, dialog } = useTextPrompt();
   const filledCount = participants.filter(Boolean).length;
   const canFind = filledCount >= MIN_PARTICIPANTS && !finding;
 
@@ -91,7 +93,7 @@ export default function MeetupPanel({
   // this action now lives on its own row button, called directly, with no
   // dependency on SearchBox's dropdown or its Modal at all.
   const promptForSharedLocation = (index: number) => {
-    Alert.prompt('Enter their share code', "Ask them to open Live Location Sharing and read you their code", code => {
+    prompt('Enter their share code', "Ask them to open Live Location Sharing and read you their code", code => {
       const trimmed = (code || '').trim();
       if (trimmed) onUseSharedLocation(index, trimmed);
     });
@@ -99,6 +101,7 @@ export default function MeetupPanel({
 
   return (
     <View style={styles.container}>
+      {dialog}
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>🤝 Find a meeting point</Text>

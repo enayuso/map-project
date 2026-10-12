@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CATEGORIES } from '../categories/categories';
 import type { CorrectionField } from './api';
 import { useTheme } from '../theme/ThemeContext';
@@ -75,7 +75,13 @@ export default function ReportCorrectionSheet({
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={handleClose} onDismiss={onDismiss}>
-      <View style={styles.backdrop} pointerEvents="box-none">
+      {/* On Android a Modal's window doesn't resize for the keyboard, so the
+        * bottom-anchored sheet (and its inputs) would sit underneath it. */}
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior="padding"
+        enabled={Platform.OS === 'android'}
+        pointerEvents="box-none">
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
@@ -191,7 +197,7 @@ export default function ReportCorrectionSheet({
           </Pressable>
           {error && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

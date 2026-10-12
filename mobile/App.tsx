@@ -14,7 +14,8 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
+import { Alert, BackHandler, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Map,
   Camera,
@@ -32,7 +33,6 @@ import {
 import basicStyle from './src/styles/basic.json';
 import basicDarkStyle from './src/styles/basic-dark.json';
 import hybridStyle from './src/styles/hybrid.json';
-import { withBackendHost } from './src/config';
 import SearchBox from './src/search/SearchBox';
 import { reverseGeocode, searchNearby, type SearchResult } from './src/search/api';
 import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
@@ -206,14 +206,12 @@ function placeFromFeature(feature: GeoJSON.Feature): SearchResult | null {
   };
 }
 
-// Host-rewritten once at module load (no-op on iOS) — see src/config.ts.
-const STYLES = {
-  basic: withBackendHost(basicStyle),
-  dark: withBackendHost(basicDarkStyle),
-  hybrid: withBackendHost(hybridStyle),
-};
-
 function App(): React.JSX.Element {
+  // Android draws edge-to-edge under the gesture/nav bar (targetSdk 36), so
+  // bottom-anchored controls need to lift by its height. iOS's layout was
+  // tuned without this and is left untouched (offset 0).
+  const insets = useSafeAreaInsets();
+  const bottomInset = Platform.OS === 'android' ? insets.bottom : 0;
   const { colors, scheme, preference, cyclePreference } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
@@ -324,7 +322,34 @@ function App(): React.JSX.Element {
   // Deferred until the user actually taps "locate me", so we don't prompt
   // for location permission before it's needed.
   const [locationEnabled, setLocationEnabled] = useState(false);
-  const currentPosition = useCurrentPosition({ enabled: locationEnabled });
+  // iOS prompts by itself the first time location is used (Info.plist purpose
+  // string). Android does not — MapLibre's hook just silently gets nothing —
+  // so ask for the runtime permission ourselves the first time anything turns
+  // location on, and only start tracking once it's granted.
+  const [locationPermitted, setLocationPermitted] = useState(Platform.OS !== 'android');
+  useEffect(() => {
+    if (!locationEnabled || locationPermitted) return;
+    let cancelled = false;
+    PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+      PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+    ]).then(results => {
+      if (cancelled) return;
+      const granted =
+        results[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] === 'granted' ||
+        results[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === 'granted';
+      if (granted) {
+        setLocationPermitted(true);
+      } else {
+        setLocationEnabled(false);
+        Alert.alert('Location is off', 'Allow location access in Settings to see your position and use directions from here.');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [locationEnabled, locationPermitted]);
+  const currentPosition = useCurrentPosition({ enabled: locationEnabled && locationPermitted });
   const [flyToLocationPending, setFlyToLocationPending] = useState(false);
 
   useEffect(() => {
@@ -945,6 +970,28 @@ function App(): React.JSX.Element {
     moreMenu.visible ||
     errorLog.visible;
 
+  // Android hardware/gesture Back: close the top-most thing the user opened,
+  // innermost first, instead of letting Back exit the app. (Full-screen
+  // <Modal> sheets handle their own Back via onRequestClose before this ever
+  // fires; this covers the non-Modal panels and the top-level modes.) The
+  // handler is re-registered every render so it always sees current state.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (pickingMapPointFor) setPickingMapPointFor(null);
+      else if (navigationActive) handleEndNavigation();
+      else if (anyUtilityPanelOpen) closeUtilityPanels();
+      else if (routingActive) toggleRouting();
+      else if (meetup.active) toggleMeetup();
+      else if (measure.active) toggleMeasure();
+      else if (selectedPlace) setSelectedPlace(null);
+      else if (activeCategory) closeCategoryBrowsing();
+      else return false; // nothing open — let Back do its normal thing
+      return true;
+    });
+    return () => sub.remove();
+  });
+
   const appearanceLabel = preference === 'system' ? 'System' : preference === 'light' ? 'Light' : 'Dark';
 
   // One row for both documents rather than two near-identical rows for a
@@ -1001,7 +1048,7 @@ function App(): React.JSX.Element {
           // photography doesn't change with system dark mode in any map
           // app (Google/Apple/Naver's satellite views don't either), so
           // only the vector "basic" style swaps for scheme.
-          (showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic) as any
+          (showSatellite ? hybridStyle : scheme === 'dark' ? basicDarkStyle : basicStyle) as any
         }
         onPress={handleMapPress}
         onRegionDidChange={handleRegionDidChange}
@@ -1014,6 +1061,7 @@ function App(): React.JSX.Element {
         compass
         compassHiddenFacingNorth
         compassPosition={{ top: 60, right: 12 }}
+        logoPosition={Platform.OS === 'android' ? { bottom: 8 + bottomInset, left: 8 } : undefined}
         // Using our own AttributionFooter (below) instead of MapLibre
         // Native's built-in attribution button — see that component's own
         // comment for why (a documented history of native-side crashes
@@ -1033,7 +1081,7 @@ function App(): React.JSX.Element {
           trackUserLocation={navigationActive ? 'course' : undefined}
         />
 
-        {locationEnabled && <NativeUserLocation mode={navigationActive ? 'course' : 'heading'} />}
+        {locationEnabled && locationPermitted && <NativeUserLocation mode={navigationActive ? 'course' : 'heading'} />}
 
         {selectedPlace && !routingActive && (
           <Marker lngLat={[selectedPlace.lon, selectedPlace.lat]}>
@@ -1181,7 +1229,7 @@ function App(): React.JSX.Element {
             ))}
       </Map>
 
-      <AttributionFooter showSatelliteCredit={showSatellite} />
+      <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
 
       {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
         <SearchBox id="main" onSelect={handleSelect} recentSearches={recentSearches} favorites={favorites} />
@@ -1299,6 +1347,7 @@ function App(): React.JSX.Element {
         remainingDistanceKm={remainingTrip?.distanceKm ?? 0}
         remainingDurationMin={remainingTrip?.durationMin ?? 0}
         speedMph={navigationSpeedMph}
+        modeIcon={costing === 'pedestrian' ? '🚶' : costing === 'bicycle' ? '🚲' : '🚗'}
         onEnd={handleEndNavigation}
       />
 
@@ -1310,7 +1359,7 @@ function App(): React.JSX.Element {
        * alongside gestures, not a replacement for them.
        */}
       {!pickingMapPointFor && (
-        <View style={[styles.zoomControl, { backgroundColor: colors.card }]}>
+        <View style={[styles.zoomControl, { backgroundColor: colors.card, bottom: styles.zoomControl.bottom + bottomInset }]}>
           <Pressable
             style={[styles.zoomButton, currentZoom >= MAX_ZOOM && styles.zoomButtonDisabled]}
             onPress={handleZoomIn}
@@ -1333,7 +1382,7 @@ function App(): React.JSX.Element {
 
       {!pickingMapPointFor && (
         <Pressable
-          style={[styles.locateButton, { backgroundColor: colors.card }]}
+          style={[styles.locateButton, { backgroundColor: colors.card, bottom: styles.locateButton.bottom + bottomInset }]}
           onPress={handleLocateMe}
           accessibilityRole="button"
           accessibilityLabel="Show my location">
@@ -1350,7 +1399,7 @@ function App(): React.JSX.Element {
        */}
       {!pickingMapPointFor && (
         <Pressable
-          style={[styles.satelliteButton, { backgroundColor: colors.card }]}
+          style={[styles.satelliteButton, { backgroundColor: colors.card, bottom: styles.satelliteButton.bottom + bottomInset }]}
           onPress={() => setShowSatellite(v => !v)}
           accessibilityRole="button"
           accessibilityLabel={showSatellite ? 'Switch to map view' : 'Switch to satellite view'}
@@ -1371,7 +1420,7 @@ function App(): React.JSX.Element {
         <Pressable
           style={[
             styles.moreButton,
-            { backgroundColor: colors.card },
+            { backgroundColor: colors.card, bottom: styles.moreButton.bottom + bottomInset },
             (hazards.layerVisible || diveSites.active) && styles.moreButtonActive,
           ]}
           onPress={moreMenu.toggle}
@@ -1388,7 +1437,7 @@ function App(): React.JSX.Element {
         !navigationActive &&
         !meetup.active &&
         !measure.active && (
-          <View style={styles.reportHazardPillWrap} pointerEvents="box-none">
+          <View style={[styles.reportHazardPillWrap, { bottom: styles.reportHazardPillWrap.bottom + bottomInset }]} pointerEvents="box-none">
             <Pressable
               style={styles.reportHazardPill}
               onPress={hazards.openReport}

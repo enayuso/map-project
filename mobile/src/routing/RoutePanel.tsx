@@ -142,14 +142,22 @@ export default function RoutePanel({
     // hides this Modal first and waits for onDismiss (this callback) before
     // presenting AlongRouteSheet's own Modal, rather than guessing at a
     // delay long enough for the slide-out animation to finish.
-    <Modal transparent visible={visible} animationType="slide" onDismiss={onDismiss}>
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClear} onDismiss={onDismiss}>
       <View style={styles.backdrop} pointerEvents="box-none">
         <Animated.View style={[styles.panel, { backgroundColor: colors.card, height: heightAnim }]}>
           {/* Drag handle + header are the only pan-responder surface — the
            * scrollable maneuver list below keeps its own native scroll
            * gesture once expanded, rather than fighting this one. */}
           <View {...panResponder.panHandlers}>
-            <View style={[styles.dragHandle, { backgroundColor: colors.dividerStrong }]} />
+            {/* Tap works everywhere; dragging is unreliable on Android (the
+              * gesture isn't claimed there), so the handle doubles as a toggle. */}
+            <Pressable
+              onPress={() => snapTo(isExpandedRef.current ? PEEK_HEIGHT : expandedHeight)}
+              hitSlop={{ top: 8, bottom: 8, left: 60, right: 60 }}
+              accessibilityRole="button"
+              accessibilityLabel={isExpandedRef.current ? 'Collapse directions' : 'Expand directions'}>
+              <View style={[styles.dragHandle, { backgroundColor: colors.dividerStrong }]} />
+            </Pressable>
             <View style={styles.costingRow}>
               {(Object.keys(COSTING_LABELS) as Costing[]).map(c => (
                 <Pressable
@@ -240,7 +248,9 @@ export default function RoutePanel({
                     <Text style={styles.alongRouteLabel}>🔍</Text>
                   </Pressable>
                 </View>
-                <Text style={[styles.dragHint, { color: colors.textSecondary }]}>▲ Drag up for full directions</Text>
+                <Pressable onPress={() => snapTo(isExpandedRef.current ? PEEK_HEIGHT : expandedHeight)}>
+                  <Text style={[styles.dragHint, { color: colors.textSecondary }]}>▲ Tap or drag up for full directions</Text>
+                </Pressable>
               </>
             )}
           </View>

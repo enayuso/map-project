@@ -9,6 +9,8 @@ type Props = {
   /** Only true while the satellite/hybrid basemap is showing — Sentinel
    * imagery isn't on screen otherwise, so its credit doesn't apply. */
   showSatelliteCredit: boolean;
+  /** Extra lift above the screen's bottom edge (Android nav-bar inset). */
+  bottomInset?: number;
 };
 
 /**
@@ -29,10 +31,10 @@ type Props = {
  * text and links are ordinary RN code we can read, test, and reason about
  * directly, not opaque native HTML parsing.
  */
-export default function AttributionFooter({ showSatelliteCredit }: Props) {
+export default function AttributionFooter({ showSatelliteCredit, bottomInset = 0 }: Props) {
   const { colors } = useTheme();
   return (
-    <View style={styles.container} pointerEvents="box-none">
+    <View style={[styles.container, { bottom: styles.container.bottom + bottomInset }]} pointerEvents="box-none">
       <Pressable
         onPress={() => Linking.openURL(OSM_COPYRIGHT_URL)}
         accessibilityRole="button"

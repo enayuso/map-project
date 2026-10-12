@@ -63,7 +63,7 @@ export default function DirectionsSearchPanel({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.fieldsColumn}>
-          <View style={[styles.fieldRow, activeField === 'origin' && styles.fieldRowActive]}>
+          <View style={[styles.fieldRow, activeField === 'origin' && { backgroundColor: colors.background }]}>
             <View style={[styles.dot, styles.originDot]} />
             <SearchBox
               id="directions:origin"
@@ -95,7 +95,7 @@ export default function DirectionsSearchPanel({
 
           <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
 
-          <View style={[styles.fieldRow, activeField === 'destination' && styles.fieldRowActive]}>
+          <View style={[styles.fieldRow, activeField === 'destination' && { backgroundColor: colors.background }]}>
             <View style={[styles.dot, styles.destinationDot]} />
             <SearchBox
               id="directions:destination"
@@ -134,7 +134,7 @@ export default function DirectionsSearchPanel({
       </View>
 
       <Pressable
-        style={styles.closeButton}
+        style={[styles.closeButton, { backgroundColor: colors.card + 'dd' }]}
         onPress={onClose}
         hitSlop={8}
         accessibilityRole="button"
@@ -144,7 +144,7 @@ export default function DirectionsSearchPanel({
 
       {/* Both fields' dropdowns share this hint about the other input method — shown only while genuinely useful, i.e. something's still unset. */}
       {(!origin || !destination) && (
-        <Text style={[styles.hint, { color: colors.textPrimary }]}>You can also tap a point directly on the map</Text>
+        <Text style={[styles.hint, { color: colors.textPrimary, backgroundColor: colors.card + 'dd' }]}>You can also tap a point directly on the map</Text>
       )}
     </View>
   );

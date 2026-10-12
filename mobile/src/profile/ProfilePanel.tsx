@@ -357,20 +357,23 @@ export default function ProfilePanel({
 
             {error && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
 
-            <View style={styles.dividerRow}>
-              <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
-              <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
-              <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
-            </View>
-
+            {/* The "or" divider only makes sense above the Apple button, which
+              * doesn't exist on Android — don't leave it dangling there. */}
             {appleAuth.isSupported && (
-              <AppleButton
-                buttonType={AppleButton.Type.SIGN_IN}
-                buttonStyle={scheme === 'dark' ? AppleButton.Style.WHITE : AppleButton.Style.BLACK}
-                cornerRadius={20}
-                style={styles.appleButton}
-                onPress={() => onSignInWithApple(termsAccepted)}
-              />
+              <>
+                <View style={styles.dividerRow}>
+                  <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
+                  <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
+                  <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
+                </View>
+                <AppleButton
+                  buttonType={AppleButton.Type.SIGN_IN}
+                  buttonStyle={scheme === 'dark' ? AppleButton.Style.WHITE : AppleButton.Style.BLACK}
+                  cornerRadius={20}
+                  style={styles.appleButton}
+                  onPress={() => onSignInWithApple(termsAccepted)}
+                />
+              </>
             )}
           </ScrollView>
         )}

@@ -73,6 +73,7 @@
  * once, solving two unrelated things.
  */
 import { useEffect, useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 export type ModalSlot = {
   visible: boolean;
@@ -116,6 +117,12 @@ class ModalCoordinatorStore {
     } else {
       this.stack = this.stack.filter(existing => existing !== id);
     }
+    // <Modal onDismiss> exists only on iOS — Android never calls it, so waiting
+    // for it there would leave this id "active" forever and starve every later
+    // modal (a search result's place card never appeared). Android has no
+    // "can't present while another is mid-dismiss" restriction anyway, so
+    // release the slot as soon as the modal stops being wanted.
+    if (!desired && Platform.OS === 'android' && this.activeId === id) this.activeId = null;
     this.tryPromote();
     this.notify();
   };

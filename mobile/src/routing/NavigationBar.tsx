@@ -10,6 +10,8 @@ type Props = {
   distanceToManeuverKm: number;
   remainingDistanceKm: number;
   remainingDurationMin: number;
+  /** Travel mode, for the icon next to the remaining time. */
+  modeIcon?: string;
   // The device's own GPS-derived speed in mph (see navigation.ts's
   // gpsSpeedToMph for why mph, not km/h, and why null means "no current
   // reading" rather than "stationary"), or null while one isn't available
@@ -37,6 +39,7 @@ export default function NavigationBar({
   remainingDurationMin,
   speedMph,
   onEnd,
+  modeIcon = '🚗',
 }: Props) {
   if (!visible) return null;
 
@@ -85,7 +88,7 @@ export default function NavigationBar({
         <Text style={styles.summary}>
           {arrived
             ? 'Trip complete'
-            : `🚗 ${Math.round(remainingDurationMin)} min · ${remainingDistanceKm.toFixed(1)} km remaining`}
+            : `${modeIcon} ${Math.round(remainingDurationMin)} min · ${remainingDistanceKm.toFixed(1)} km remaining`}
         </Text>
         <Pressable
           style={styles.endButton}

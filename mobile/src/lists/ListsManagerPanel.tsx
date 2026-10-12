@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useTextPrompt } from '../modals/useTextPrompt';
 import type { SearchResult } from '../search/api';
 import type { LocalList } from './localLists';
 import { useTheme } from '../theme/ThemeContext';
@@ -43,6 +44,7 @@ export default function ListsManagerPanel({
   viewingError,
 }: Props) {
   const { colors } = useTheme();
+  const { prompt, dialog } = useTextPrompt();
   const [mode, setMode] = useState<Mode>('menu');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -61,7 +63,7 @@ export default function ListsManagerPanel({
     // Alert.prompt is iOS-only (this app is iOS-first/iOS-only for now) —
     // a native text-input dialog, so this doesn't need its own inline
     // name-input UI just for this one step.
-    Alert.prompt('Name this list', undefined, name => {
+    prompt('Name this list', undefined, name => {
       const label = (name || '').trim();
       if (!label) return;
       onCreateList(label, selectedIds);
@@ -71,6 +73,7 @@ export default function ListsManagerPanel({
 
   return (
     <View style={styles.container}>
+      {dialog}
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
