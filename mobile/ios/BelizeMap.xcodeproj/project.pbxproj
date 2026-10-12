@@ -20,6 +20,8 @@
 		855090E0D8CC807D22E0D71B /* LiveActivityModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 815A5BE1C80ABD1F7E3AE2AE /* LiveActivityModule.m */; };
 		87AE020B425A9895E1DD114E /* BelizeMapHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A35797D9531DB0BB1437484 /* BelizeMapHomeWidget.swift */; };
 		948BC23BC3B4232BA3571F77 /* SpotlightModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 11D92A45C999D7EEACB6D7EB /* SpotlightModule.m */; };
+		B1C2D3E4F5A60718293A4B01 /* BackgroundLocationModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B03 /* BackgroundLocationModule.swift */; };
+		B1C2D3E4F5A60718293A4B02 /* BackgroundLocationModule.m in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B04 /* BackgroundLocationModule.m */; };
 		A1B2C3D4E5F60718293A4B5E /* SpeechModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */; };
 		A1B2C3D4E5F60718293A4B5F /* SpeechModule.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */; };
 		A72ACA8BD3639F92C00AB292 /* WidgetDataModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46D567286E5F43620BBF1385 /* WidgetDataModule.swift */; };
@@ -77,6 +79,8 @@
 		815A5BE1C80ABD1F7E3AE2AE /* LiveActivityModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = LiveActivityModule.m; path = BelizeMap/LiveActivityModule.m; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = BelizeMap/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		9C33F583237B75DEFEEB6D33 /* WidgetDataModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = WidgetDataModule.m; path = BelizeMap/WidgetDataModule.m; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B03 /* BackgroundLocationModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BackgroundLocationModule.swift; path = BelizeMap/BackgroundLocationModule.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B04 /* BackgroundLocationModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = BackgroundLocationModule.m; path = BelizeMap/BackgroundLocationModule.m; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpeechModule.swift; path = BelizeMap/SpeechModule.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SpeechModule.m; path = BelizeMap/SpeechModule.m; sourceTree = "<group>"; };
 		B30C7B6A992DB0C2CD2DB7EB /* WidgetSharedData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetSharedData.swift; path = BelizeMap/WidgetSharedData.swift; sourceTree = "<group>"; };
@@ -115,6 +119,8 @@
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				64D253E962D6FD973FC27BF3 /* SpotlightModule.swift */,
+				B1C2D3E4F5A60718293A4B03 /* BackgroundLocationModule.swift */,
+				B1C2D3E4F5A60718293A4B04 /* BackgroundLocationModule.m */,
 				A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */,
 				A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */,
 				11D92A45C999D7EEACB6D7EB /* SpotlightModule.m */,
@@ -403,6 +409,8 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				7AC42E385B417E9972EC4CCB /* SpotlightModule.swift in Sources */,
+				B1C2D3E4F5A60718293A4B01 /* BackgroundLocationModule.swift in Sources */,
+				B1C2D3E4F5A60718293A4B02 /* BackgroundLocationModule.m in Sources */,
 				A1B2C3D4E5F60718293A4B5E /* SpeechModule.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5F /* SpeechModule.m in Sources */,
 				948BC23BC3B4232BA3571F77 /* SpotlightModule.m in Sources */,

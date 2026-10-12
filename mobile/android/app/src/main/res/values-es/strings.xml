@@ -1,0 +1,9 @@
+<resources>
+    <string name="stop_sharing">Dejar de compartir</string>
+    <string name="widget_description">El clima y tus lugares guardados de un vistazo</string>
+    <string name="widget_empty">Abre BelizeMap para cargar el clima y tus lugares guardados</string>
+    <string name="shortcut_search_short">Buscar</string>
+    <string name="shortcut_search_long">Buscar en Belice</string>
+    <string name="shortcut_directions_short">Cómo llegar</string>
+    <string name="shortcut_directions_long">Obtener indicaciones</string>
+</resources>

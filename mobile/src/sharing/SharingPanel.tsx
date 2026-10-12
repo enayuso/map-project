@@ -71,6 +71,9 @@ export default function SharingPanel({
               <Text style={[styles.code, { color: colors.textPrimary }]} selectable>
                 {myCode}
               </Text>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                {t('Your location keeps updating while the app is in the background, until you stop sharing.')}
+              </Text>
               <Pressable
                 style={[styles.stopButton, { backgroundColor: colors.divider }]}
                 onPress={onStopSharing}

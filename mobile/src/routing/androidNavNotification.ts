@@ -1,14 +1,27 @@
 /**
- * JS side of the Android ongoing-navigation notification + foreground service
- * (android/.../NavigationService.kt): keeps location and voice alive when the app
- * is in the background, and shows the next turn and ETA in the shade/lock screen.
- * Android counterpart of the iOS Live Activity (liveActivity.ts); a no-op elsewhere.
- * A pure one-way mirror of navigation state — never read back.
+ * JS side of background location, for turn-by-turn navigation and live location sharing.
+ *  - Android: the foreground service + ongoing notification (android/.../NavigationService.kt) keeps
+ *    location and voice alive in the background; for navigation it shows the next turn and ETA, for
+ *    sharing a "Sharing your location" notification with a Stop button.
+ *  - iOS: a background-location session (ios/BelizeMap/BackgroundLocationModule.swift); iOS shows its
+ *    own blue location indicator, and the Live Activity (liveActivity.ts) covers the trip card.
+ * Both deliver fixes as "NavLocation" events, which keep arriving with the app in the background
+ * (MapLibre's own location hook pauses there). Navigation state is a one-way mirror — never read back.
  */
-import { DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { DeviceEventEmitter, NativeEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { useEffect, useState } from 'react';
 
-const { NavigationNotificationModule } = NativeModules;
+const { NavigationNotificationModule, BackgroundLocationModule } = NativeModules;
+
+let iosEmitter: NativeEventEmitter | null = null;
+function locationEvents(): { addListener: (name: string, cb: (e: any) => void) => { remove: () => void } } | null {
+  if (Platform.OS === 'android') return NavigationNotificationModule ? DeviceEventEmitter : null;
+  if (Platform.OS === 'ios' && BackgroundLocationModule) {
+    iosEmitter ??= new NativeEventEmitter(BackgroundLocationModule);
+    return iosEmitter;
+  }
+  return null;
+}
 
 let running = false;
 // After the post-arrival grace period the service is stopped on purpose; don't restart it for the
@@ -32,6 +45,13 @@ async function ensureNotificationPermission(): Promise<void> {
 }
 
 export async function syncNavNotification(title: string, text: string): Promise<void> {
+  if (Platform.OS === 'ios') {
+    if (!running && !suppressed && BackgroundLocationModule) {
+      running = true;
+      BackgroundLocationModule.start('navigation');
+    }
+    return;
+  }
   if (Platform.OS !== 'android' || !NavigationNotificationModule || suppressed) return;
   const key = `${title}|${text}`;
   const now = Date.now();
@@ -71,6 +91,11 @@ export function stopNavNotificationAfterArrival(): void {
 export function endNavNotification(): void {
   suppressed = false; // a new trip may start the service again
   lastIntervalMs = 0;
+  if (Platform.OS === 'ios') {
+    if (running && BackgroundLocationModule) BackgroundLocationModule.stop('navigation');
+    running = false;
+    return;
+  }
   if (Platform.OS !== 'android' || !NavigationNotificationModule || !running) return;
   running = false;
   lastKey = '';
@@ -81,21 +106,71 @@ export function endNavNotification(): void {
   }
 }
 
+// ---- Live location sharing ---------------------------------------------------------------
+
+let sharingRunning = false;
+
+/** Keeps location (and the app process) alive while a share is active, with the app in the background. */
+export async function startSharingKeepAlive(title: string, text: string, shareUrl: string, stopLabel: string): Promise<void> {
+  if (sharingRunning) return;
+  if (Platform.OS === 'android' && NavigationNotificationModule) {
+    sharingRunning = true;
+    await ensureNotificationPermission();
+    try {
+      NavigationNotificationModule.startSharing(title, text, shareUrl, stopLabel);
+    } catch {
+      sharingRunning = false;
+    }
+  } else if (Platform.OS === 'ios' && BackgroundLocationModule) {
+    sharingRunning = true;
+    BackgroundLocationModule.startSharing(shareUrl);
+  }
+}
+
+export function stopSharingKeepAlive(): void {
+  if (!sharingRunning) return;
+  sharingRunning = false;
+  try {
+    if (Platform.OS === 'android') NavigationNotificationModule?.stopSharing();
+    else if (Platform.OS === 'ios') BackgroundLocationModule?.stopSharing();
+  } catch {
+    // nothing to recover
+  }
+}
+
+/**
+ * True where native code uploads the share's position itself (Android service, iOS location module): JS timers can pause in
+ * the background, so useSharing must not also push from JS (it would double the request rate).
+ */
+export const sharingPushesNatively =
+  (Platform.OS === 'android' && !!NavigationNotificationModule) || (Platform.OS === 'ios' && !!BackgroundLocationModule);
+
+/** Android: the user tapped "Stop sharing" in the notification, or the server ended the share. */
+export function onSharingStopRequested(cb: () => void): () => void {
+  const events = locationEvents();
+  if (!events) return () => {};
+  const sub = events.addListener('SharingStopRequested', () => {
+    sharingRunning = false;
+    cb();
+  });
+  return () => sub.remove();
+}
+
 export type NavLocation = { lat: number; lon: number; accuracyM: number | null; speedMps: number | null; bearing: number | null; timeMs: number };
 
 /**
- * Fixes from the native navigation location listener (Android only; null elsewhere or
- * before the first fix). It keeps delivering with the app in the background, unlike
+ * Fixes from the native background-location listener (null if unsupported or before the first fix). It keeps delivering with the app in the background, unlike
  * MapLibre's own hook, which pauses with the activity — see NavigationNotificationModule.kt.
  */
 export function useNavLocation(active: boolean): NavLocation | null {
   const [fix, setFix] = useState<NavLocation | null>(null);
   useEffect(() => {
-    if (Platform.OS !== 'android' || !NavigationNotificationModule || !active) {
+    const events = locationEvents();
+    if (!events || !active) {
       setFix(null);
       return;
     }
-    const sub = DeviceEventEmitter.addListener('NavLocation', (e: any) =>
+    const sub = events.addListener('NavLocation', (e: any) =>
       setFix({
         lat: e.lat,
         lon: e.lon,

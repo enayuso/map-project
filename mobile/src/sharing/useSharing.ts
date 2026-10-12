@@ -12,7 +12,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { useCurrentPosition } from '@maplibre/maplibre-react-native';
 import { createShare, getSharedPosition, SharingHttpError, stopShare, updateShare, type SharedPosition } from './api';
+import { SHARING_URL } from '../config';
 import { logError } from '../errors/logger';
+import { onSharingStopRequested, sharingPushesNatively, startSharingKeepAlive, stopSharingKeepAlive, useNavLocation } from '../routing/androidNavNotification';
 import { translate } from '../i18n/translate';
 
 type CurrentPosition = ReturnType<typeof useCurrentPosition>;
@@ -59,12 +61,42 @@ export function useSharing(
     currentPositionRef.current = currentPosition;
   }, [currentPosition]);
 
+  // While a share is active, the OS-level background location session (Android foreground service /
+  // iOS background location) feeds fixes that keep arriving with the app in the background — MapLibre's
+  // own position pauses there. The push below uses whichever fix is newer. This is how Kakao Map and
+  // Naver Map keep sharing alive too: a visible "sharing your location" indicator, not silent tracking.
+  const bgFix = useNavLocation(!!myCode);
+  const bgFixRef = useRef(bgFix);
+  useEffect(() => {
+    bgFixRef.current = bgFix;
+  }, [bgFix]);
+
   useEffect(() => {
     if (!myCode) return;
+    startSharingKeepAlive(translate('Sharing your location'), translate('Tap to open BelizeMap'), `${SHARING_URL}/shares/${myCode}`, translate('Stop sharing'));
+    const offStop = onSharingStopRequested(() => {
+      stopShare(myCode).catch(() => {});
+      setMyCode(null);
+    });
+    return () => {
+      offStop();
+      stopSharingKeepAlive();
+    };
+  }, [myCode]);
+
+  useEffect(() => {
+    // Where native code uploads the position itself (Android service, iOS location module; JS timers
+    // can pause in the background) this JS push stays off; it remains only as a fallback.
+    if (!myCode || sharingPushesNatively) return;
     const interval = setInterval(() => {
       const pos = currentPositionRef.current;
-      if (!pos) return;
-      updateShare(myCode, pos.coords.latitude, pos.coords.longitude).catch(e => {
+      const bg = bgFixRef.current;
+      // Newest of the two sources (MapLibre's foreground position vs. the background session's).
+      const useBg = bg && (!pos || bg.timeMs > pos.timestamp);
+      const lat = useBg ? bg.lat : pos?.coords.latitude;
+      const lon = useBg ? bg.lon : pos?.coords.longitude;
+      if (lat === undefined || lon === undefined) return;
+      updateShare(myCode, lat, lon).catch(e => {
         // A 429 means this device's shared rate-limit budget (see
         // useMeetup.ts's LIVE_SHARE_POLL_MS comment — this push interval
         // hits the identical per-IP-limited endpoint) was hit this tick,
@@ -113,16 +145,15 @@ export function useSharing(
     }
   };
 
-  const startSharing = async () => {
-    if (!locationEnabled) setLocationEnabled(true);
-    if (!currentPosition) {
-      setError(translate('Waiting for a GPS fix — try again in a moment.'));
-      return;
-    }
+  // Starting a share needs a first fix. If there is none yet (location was off), turn it on and
+  // start automatically as soon as one arrives, instead of making the user tap twice.
+  const [pendingStart, setPendingStart] = useState(false);
+
+  const beginShare = async (lat: number, lon: number) => {
     setBusy(true);
     setError(null);
     try {
-      const { code } = await createShare(currentPosition.coords.latitude, currentPosition.coords.longitude);
+      const { code } = await createShare(lat, lon);
       setMyCode(code);
     } catch (e) {
       logError('sharing:start', e);
@@ -130,6 +161,31 @@ export function useSharing(
     } finally {
       setBusy(false);
     }
+  };
+
+  useEffect(() => {
+    if (!pendingStart) return;
+    if (currentPosition) {
+      setPendingStart(false);
+      beginShare(currentPosition.coords.latitude, currentPosition.coords.longitude);
+      return;
+    }
+    const timeout = setTimeout(() => {
+      setPendingStart(false);
+      setError(translate('Waiting for a GPS fix — try again in a moment.'));
+    }, 20000);
+    return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingStart, currentPosition]);
+
+  const startSharing = async () => {
+    if (!locationEnabled) setLocationEnabled(true);
+    if (!currentPosition) {
+      setError(null);
+      setPendingStart(true);
+      return;
+    }
+    await beginShare(currentPosition.coords.latitude, currentPosition.coords.longitude);
   };
 
   const stopSharing = () => {
@@ -165,7 +221,7 @@ export function useSharing(
     toggle,
     close: () => setPanelVisible(false),
     myCode,
-    busy,
+    busy: busy || pendingStart,
     error,
     startSharing,
     stopSharing,

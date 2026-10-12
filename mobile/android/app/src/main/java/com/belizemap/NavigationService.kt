@@ -12,7 +12,9 @@ import android.os.Build
 import android.os.IBinder
 
 /**
- * Foreground service that exists only while turn-by-turn navigation is running.
+ * Foreground service that exists only while something needs location with the app out of sight:
+ * turn-by-turn navigation and/or live location sharing (the same approach Kakao Map and Naver Map
+ * use: a persistent "sharing your location" notification instead of silent background tracking).
  *
  * Why: measured on the emulator — once the app leaves the foreground, Android marks its
  * location request inactive ("(inactive)", no new fixes) and spoken guidance goes silent.
@@ -27,11 +29,18 @@ class NavigationService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent?.action == ACTION_STOP_SHARING) {
+      // The "Stop sharing" notification button: the module ends the share and tells JS.
+      onStopSharingHook?.invoke()
+      return START_NOT_STICKY
+    }
     val title = intent?.getStringExtra(EXTRA_TITLE) ?: lastTitle
     val text = intent?.getStringExtra(EXTRA_TEXT) ?: lastText
     lastTitle = title; lastText = text
     ensureChannel(this)
-    val notification = build(this, title, text)
+    val sharingOnly = intent?.getBooleanExtra(EXTRA_SHARING, false) ?: lastSharingOnly
+    lastSharingOnly = sharingOnly
+    val notification = build(this, title, text, sharingOnly)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
     } else {
@@ -58,8 +67,14 @@ class NavigationService : Service() {
     const val NOTIFICATION_ID = 4201
     const val EXTRA_TITLE = "title"
     const val EXTRA_TEXT = "text"
+    const val EXTRA_SHARING = "sharing"
+    const val ACTION_STOP_SHARING = "com.belizemap.STOP_SHARING"
     @Volatile var running = false
     @Volatile var onTaskRemovedHook: (() -> Unit)? = null
+    @Volatile var onStopSharingHook: (() -> Unit)? = null
+    /** Localized by JS (the app language can differ from the device language). */
+    @Volatile var stopLabel: String? = null
+    private var lastSharingOnly = false
     private var lastTitle = ""
     private var lastText = ""
 
@@ -75,27 +90,33 @@ class NavigationService : Service() {
       }
     }
 
-    fun build(context: Context, title: String, text: String): Notification {
+    fun build(context: Context, title: String, text: String, sharingOnly: Boolean = false): Notification {
       val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
       val pending = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
       val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL_ID) else Notification.Builder(context)
+      if (sharingOnly) {
+        // Sharing has no turn to show, so give the user the control that matters: stop, right here.
+        val stop = Intent(context, NavigationService::class.java).setAction(ACTION_STOP_SHARING)
+        val stopPending = PendingIntent.getService(context, 1, stop, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        builder.addAction(Notification.Action.Builder(null, stopLabel ?: context.getString(R.string.stop_sharing), stopPending).build())
+      }
       return builder
-        .setSmallIcon(android.R.drawable.ic_menu_directions)
+        .setSmallIcon(if (sharingOnly) android.R.drawable.ic_menu_mylocation else android.R.drawable.ic_menu_directions)
         .setContentTitle(title)
         .setContentText(text)
         .setContentIntent(pending)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
-        .setCategory(Notification.CATEGORY_NAVIGATION)
+        .setCategory(if (sharingOnly) Notification.CATEGORY_SERVICE else Notification.CATEGORY_NAVIGATION)
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .build()
     }
 
-    fun update(context: Context, title: String, text: String) {
-      lastTitle = title; lastText = text
+    fun update(context: Context, title: String, text: String, sharingOnly: Boolean = false) {
+      lastTitle = title; lastText = text; lastSharingOnly = sharingOnly
       if (!running) return
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      nm.notify(NOTIFICATION_ID, build(context, title, text))
+      nm.notify(NOTIFICATION_ID, build(context, title, text, sharingOnly))
     }
   }
 }
