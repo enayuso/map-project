@@ -813,6 +813,32 @@ function App(): React.JSX.Element {
   const seasonal = useSeasonalHighlights(closeUtilityPanels);
   const emergency = useEmergency(closeUtilityPanels);
 
+  // --- Navigation camera: follow / overview / recenter (Kakao and Naver both have a Recenter button
+  // and an auto-return to the car after a few idle seconds) ---
+  const [navFollowing, setNavFollowing] = useState(true);
+  const [navOverview, setNavOverview] = useState(false);
+  useEffect(() => {
+    // Every trip starts in follow mode.
+    setNavFollowing(true);
+    setNavOverview(false);
+  }, [navigationActive]);
+  useEffect(() => {
+    // After the user pans away, return to the car on its own — except in the deliberate overview.
+    if (!navigationActive || navFollowing || navOverview) return;
+    const timer = setTimeout(() => setNavFollowing(true), 10000);
+    return () => clearTimeout(timer);
+  }, [navigationActive, navFollowing, navOverview]);
+  const toggleNavOverview = () => {
+    if (navFollowing && !navOverview && route) {
+      setNavOverview(true);
+      setNavFollowing(false);
+      cameraRef.current?.fitBounds(boundsFromRouteCoordinates(route.geometry.coordinates), { padding: ROUTE_FIT_PADDING, duration: 800 });
+    } else {
+      setNavOverview(false);
+      setNavFollowing(true);
+    }
+  };
+
   // --- "I parked here" (src/parking) ---
   const [parkedSpot, setParkedSpot] = useState<ParkedSpot | null>(null);
   useEffect(() => {
@@ -1264,7 +1290,12 @@ function App(): React.JSX.Element {
           // travel — rather than the compass, which is noisier in a moving
           // vehicle). Undefined the rest of the time, leaving the camera
           // fully manual as usual.
-          trackUserLocation={navigationActive ? 'course' : undefined}
+          trackUserLocation={navigationActive && navFollowing ? 'course' : undefined}
+          // Dragging the map (or the overview button) ends follow mode natively; remember it so a
+          // Recenter button can bring it back, and so we don't fight the user's gesture.
+          onTrackUserLocationChange={e => {
+            if (navigationActive && e.nativeEvent.trackUserLocation == null) setNavFollowing(false);
+          }}
         />
 
         {locationEnabled && locationPermitted && <NativeUserLocation mode={navigationActive ? 'course' : 'heading'} />}
@@ -1556,6 +1587,18 @@ function App(): React.JSX.Element {
           </Pressable>
           )}
         </View>
+      )}
+
+      {navigationActive && !navigationArrived && (
+        <Pressable
+          style={[styles.navViewButton, { backgroundColor: colors.card, bottom: styles.navViewButton.bottom + bottomInset }]}
+          onPress={toggleNavOverview}
+          accessibilityRole="button"
+          accessibilityLabel={navFollowing && !navOverview ? t('Show the whole route') : t('Recenter on my position')}>
+          <Text style={[styles.navViewLabel, { color: colors.textPrimary }]}>
+            {navFollowing && !navOverview ? t('🗺 Overview') : t('◎ Recenter')}
+          </Text>
+        </Pressable>
       )}
 
       <NavigationBar
@@ -2104,6 +2147,25 @@ const styles = StyleSheet.create({
   zoomDivider: {
     height: 1,
     backgroundColor: '#f0ede4',
+  },
+  navViewButton: {
+    position: 'absolute',
+    bottom: 110,
+    left: 12,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+    zIndex: 9,
+  },
+  navViewLabel: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   locateButton: {
     position: 'absolute',
