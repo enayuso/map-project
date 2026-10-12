@@ -12,6 +12,7 @@
 import { NOMINATIM_URL, TYPESENSE_URL, TYPESENSE_SEARCH_KEY } from '../config';
 
 import { parsePlusCodeQuery } from '../pluscodes/pluscodes';
+import { parseCoordinateQuery } from './coordinates';
 import { getSearchReference } from './searchReference';
 import { getActiveLanguage } from '../i18n/translate';
 
@@ -120,6 +121,19 @@ export async function searchAll(query: string): Promise<SearchResult[]> {
   // A pasted Plus Code is an exact location, not a text query — answer it
   // locally (offline, instant) instead of sending it to Nominatim, which
   // would just fuzzy-match it against place names.
+  const coords = parseCoordinateQuery(query);
+  if (coords) {
+    return [
+      {
+        id: `coords:${coords.lat.toFixed(5)},${coords.lon.toFixed(5)}`,
+        name: `📍 ${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`,
+        subtitle: 'Coordinates',
+        lat: coords.lat,
+        lon: coords.lon,
+        kind: 'place',
+      },
+    ];
+  }
   const plus = parsePlusCodeQuery(query, getSearchReference());
   if (plus) {
     return [
