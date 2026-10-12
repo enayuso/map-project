@@ -492,6 +492,8 @@ The last open Phase 1 item. A full pass over the implemented features on the And
 
 **Verified working on the emulator:** map/tiles, search, place card, directions (drive/walk), route panel expand, live navigation along a mock-GPS walk through "You've arrived", location dot + fly-to, category chips with ~50 native markers, satellite/hybrid, dark mode, Measure, Meet Up (including a live share code), Weather, Saved lists, Offline maps (download 5MB, then with Martin unreachable the downloaded area still renders), Share my location, Ferry schedules, Seasonal highlights, Profile form, Dive sites toggle.
 
+**Release build (`./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`, ~2.5 min warm, 32MB APK, debug-signed):** cold start 1.2s to a rendered map; panning/zooming ~40% CPU, ~5% idle, ~280MB RSS on the emulator; menus respond normally. `dumpsys gfxinfo` reports no frames because MapLibre draws on its own surface, so there is no frame-time number — only an emulator-level impression, not a real-device benchmark. No performance changes were made.
+
 **Not testable on the emulator / not checked:** Apple sign-in, Live Activity, the home-screen widget and Spotlight (iOS-only, correctly inert on Android); hazard report flow and dive/ferry markers; Sentinel satellite tile seams; speedometer and course-rotation (the mock GPS carries no speed/bearing). **iOS was not re-verified after these shared-code changes** (Back handler, modal coordinator, config, RoutePanel/Directions/Nav tweaks) — it needs a Simulator pass.
 
 ## Running it (iOS Simulator)
