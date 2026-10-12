@@ -494,6 +494,12 @@ The last open Phase 1 item. A full pass over the implemented features on the And
 
 **Release build (`./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`, ~2.5 min warm, 32MB APK, debug-signed):** cold start 1.2s to a rendered map; panning/zooming ~40% CPU, ~5% idle, ~280MB RSS on the emulator; menus respond normally. `dumpsys gfxinfo` reports no frames because MapLibre draws on its own surface, so there is no frame-time number — only an emulator-level impression, not a real-device benchmark. No performance changes were made.
 
+**Added in a second pass (same day):**
+- **Release builds blocked every JS `http://` request** ("Network request failed" — hazards, dive sites, etc. silently failed; map tiles still loaded because MapLibre's native HTTP stack ignores the policy). New `res/xml/network_security_config.xml` (referenced from the manifest) permits cleartext only for `127.0.0.1`/`localhost`/`10.0.2.2` and keeps everything else HTTPS-only. A real deployment should simply use `https://` backend URLs.
+- Verified on the release build: the hazard flow end to end (report → row on the backend → marker on the map → info card → "Remove my report"), and the dive-sites list/markers at San Pedro.
+- Reinstalling the APK resets the runtime location grant; the system permission dialog isn't captured by `screencap` (it shows up as a faint tinted frame over the app and swallows taps), so re-grant with `adb shell pm grant com.belizemap android.permission.ACCESS_FINE_LOCATION`.
+- `adb shell cmd location providers set-test-provider-location` has no speed/bearing options, so the speedometer and course-up camera rotation can't be exercised on the emulator.
+
 **Not testable on the emulator / not checked:** Apple sign-in, Live Activity, the home-screen widget and Spotlight (iOS-only, correctly inert on Android); hazard report flow and dive/ferry markers; Sentinel satellite tile seams; speedometer and course-rotation (the mock GPS carries no speed/bearing). **iOS was not re-verified after these shared-code changes** (Back handler, modal coordinator, config, RoutePanel/Directions/Nav tweaks) — it needs a Simulator pass.
 
 ## Running it (iOS Simulator)

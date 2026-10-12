@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext HTTP is allowed only for the dev backend reached over loopback
+     (127.0.0.1 via `adb reverse`, plus localhost / the emulator's 10.0.2.2
+     alias for Metro). Everything else must be HTTPS. Without this, release
+     builds block every JS-side http:// request (fetch fails with "Network
+     request failed"). Replace the backend host with an https:// URL for a
+     real deployment and this domain-config becomes unnecessary. -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">127.0.0.1</domain>
+    <domain includeSubdomains="false">localhost</domain>
+    <domain includeSubdomains="false">10.0.2.2</domain>
+  </domain-config>
+</network-security-config>
