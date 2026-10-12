@@ -26,6 +26,7 @@ import {
 } from './routeProgress';
 import { fetchSpeedLimits, limitAtShapeIndex, type SpeedSegment } from './speedLimits';
 import { logError } from '../errors/logger';
+import { useNavLocation } from './androidNavNotification';
 import type { RemoteConfig } from '../remoteConfig/types';
 import { useVoiceGuidance } from '../voice/useVoiceGuidance';
 
@@ -100,11 +101,15 @@ export function useNavigationSession({
     setProgress(INITIAL_PROGRESS);
   }, [route, active]);
 
-  const lat = currentPosition?.coords.latitude;
-  const lon = currentPosition?.coords.longitude;
-  const timestamp = currentPosition?.timestamp;
-  const accuracy = currentPosition?.coords.accuracy;
-  const speed = currentPosition?.coords.speed;
+  // Position source: on Android, a native listener that keeps running with the app in the
+  // background (MapLibre's pauses with the activity); the MapLibre fix everywhere else and
+  // until the first native fix arrives.
+  const navFix = useNavLocation(active);
+  const lat = navFix?.lat ?? currentPosition?.coords.latitude;
+  const lon = navFix?.lon ?? currentPosition?.coords.longitude;
+  const timestamp = navFix?.timeMs ?? currentPosition?.timestamp;
+  const accuracy = navFix ? navFix.accuracyM : currentPosition?.coords.accuracy;
+  const speed = navFix ? navFix.speedMps : currentPosition?.coords.speed;
 
   useEffect(() => {
     if (!active || !geometry || !route || lat == null || lon == null) return;
@@ -199,7 +204,7 @@ export function useNavigationSession({
 
   // The live speedometer — mph because that is what Belize's road signs use (see
   // gpsSpeedToMph); a negative reading means "unavailable", not "reverse".
-  const speedMph = active ? gpsSpeedToMph(currentPosition?.coords.speed) : null;
+  const speedMph = active ? gpsSpeedToMph(speed) : null;
 
   const start = () => {
     if (!locationEnabled) setLocationEnabled(true);

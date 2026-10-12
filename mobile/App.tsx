@@ -1003,7 +1003,7 @@ function App(): React.JSX.Element {
   };
 
   // --- Live Activity / Dynamic Island (iOS only) ---
-  useLiveActivity(navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing);
+  useLiveActivity(navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalTime);
 
   // Quick, dismissable utility overlays (sharing/offline/lists/weather) —
   // unlike Directions/Meet Up/Measure's full "modes," each has its own
