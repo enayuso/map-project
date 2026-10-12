@@ -1,20 +1,40 @@
 /**
- * Live turn-by-turn navigation session, extracted from App.tsx (which had grown to
- * ~2,000 lines): owns the "navigating" flag, which maneuver is next, arrival, the
- * posted speed limit, the speedometer and spoken guidance, and hands back plain values.
- * Behaviour is unchanged from when this lived inline — see navigation.ts for what the
- * current (straight-line, no map-matching) model does and doesn't do.
+ * Live turn-by-turn navigation session (extracted from App.tsx).
+ *
+ * Progress is measured *along the route* (see routeProgress.ts): the next turn and
+ * its distance, remaining distance/time, arrival and the posted speed limit all
+ * come from where the user is on the route polyline, and leaving the route is
+ * detected and — if the `rerouting` flag is on — answered with a fresh route from
+ * the current position. The reroute calls the routing API directly rather than
+ * going through App's origin/destination effect, so the camera does not jump to a
+ * "fit the whole route" view in the middle of a drive.
  */
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { CameraRef, useCurrentPosition } from '@maplibre/maplibre-react-native';
-import type { Costing, RouteResult } from './api';
-import { getRemainingTrip, getUpcomingManeuver, gpsSpeedToMph, type UpcomingManeuver } from './navigation';
-import { fetchSpeedLimits, limitAtShapeIndex, nearestShapeIndex, type SpeedSegment } from './speedLimits';
+import { fetchRoute, type Costing, type LatLon, type RouteResult } from './api';
+import { gpsSpeedToMph, type UpcomingManeuver } from './navigation';
+import {
+  bearingBetween,
+  buildRouteGeometry,
+  INITIAL_PROGRESS,
+  shapeIndexAtAlong,
+  stepProgress,
+  tripMetrics,
+  type LonLat,
+  type OffRouteParams,
+  type ProgressState,
+} from './routeProgress';
+import { fetchSpeedLimits, limitAtShapeIndex, type SpeedSegment } from './speedLimits';
+import { logError } from '../errors/logger';
 import type { RemoteConfig } from '../remoteConfig/types';
 import { useVoiceGuidance } from '../voice/useVoiceGuidance';
 
 type Args = {
   route: RouteResult | null;
+  /** Replaces the active route (used by rerouting). */
+  setRoute: (route: RouteResult) => void;
+  destination: LatLon | null;
+  preferPaved: boolean;
   currentPosition: ReturnType<typeof useCurrentPosition>;
   costing: Costing;
   lang: 'en' | 'es';
@@ -31,13 +51,31 @@ export type NavigationSession = {
   upcoming: UpcomingManeuver | null;
   arrived: boolean;
   remainingTrip: { distanceKm: number; durationMin: number } | null;
+  /** Wall-clock estimate for arrival, from the projected remaining time. */
+  arrivalTime: Date | null;
   speedMph: number | null;
   speedLimitMph: number | null;
+  /** True while a reroute request is in flight. */
+  rerouting: boolean;
+  /** Increments each time a new route replaced the old one because the user left it. */
+  rerouteCount: number;
   voice: ReturnType<typeof useVoiceGuidance>;
 };
 
+export function offRouteParams(costing: Costing, c: RemoteConfig['navigation']): OffRouteParams {
+  return {
+    toleranceM: costing === 'auto' ? c.offRouteDriveM : costing === 'bicycle' ? c.offRouteBikeM : c.offRouteWalkM,
+    misses: c.offRouteMisses,
+    minOffMs: c.offRouteMinSeconds * 1000,
+    arrivalM: costing === 'auto' ? c.arrivalDriveM : c.arrivalWalkM,
+  };
+}
+
 export function useNavigationSession({
   route,
+  setRoute,
+  destination,
+  preferPaved,
   currentPosition,
   costing,
   lang,
@@ -47,21 +85,97 @@ export function useNavigationSession({
   cameraRef,
 }: Args): NavigationSession {
   const [active, setActive] = useState(false);
-  const [currentManeuverIndex, setCurrentManeuverIndex] = useState(0);
+  const [progress, setProgress] = useState<ProgressState>(INITIAL_PROGRESS);
+  const progressRef = useRef<ProgressState>(INITIAL_PROGRESS);
+  const [rerouting, setRerouting] = useState(false);
+  const [rerouteCount, setRerouteCount] = useState(0);
+  const rerouteRef = useRef({ inFlight: false, lastAt: 0, failures: 0 });
+  const prevFixRef = useRef<{ lat: number; lon: number } | null>(null);
 
-  const upcoming =
-    active && route && currentPosition
-      ? getUpcomingManeuver(route, currentManeuverIndex, {
-          lat: currentPosition.coords.latitude,
-          lon: currentPosition.coords.longitude,
+  const geometry = useMemo(() => (route ? buildRouteGeometry(route.geometry.coordinates as LonLat[]) : null), [route]);
+
+  // A new trip or a new route (including a reroute) starts progress from the beginning.
+  useEffect(() => {
+    progressRef.current = INITIAL_PROGRESS;
+    setProgress(INITIAL_PROGRESS);
+  }, [route, active]);
+
+  const lat = currentPosition?.coords.latitude;
+  const lon = currentPosition?.coords.longitude;
+  const timestamp = currentPosition?.timestamp;
+  const accuracy = currentPosition?.coords.accuracy;
+  const speed = currentPosition?.coords.speed;
+
+  useEffect(() => {
+    if (!active || !geometry || !route || lat == null || lon == null) return;
+    const timeMs = timestamp ?? Date.now();
+    const result = stepProgress(
+      progressRef.current,
+      geometry,
+      { lat, lon, accuracyM: accuracy, speedMps: speed != null && speed >= 0 ? speed : null, timeMs },
+      offRouteParams(costing, config.navigation),
+    );
+    progressRef.current = result.state;
+    setProgress(result.state);
+
+    const prev = prevFixRef.current;
+    const heading = prev ? bearingBetween(prev, { lat, lon }) : null;
+    prevFixRef.current = { lat, lon };
+
+    if (result.needsReroute && config.features.rerouting && destination) {
+      const r = rerouteRef.current;
+      const backoff = 2 ** Math.min(r.failures, 3);
+      if (!r.inFlight && Date.now() - r.lastAt >= config.navigation.rerouteMinIntervalS * 1000 * backoff) {
+        r.inFlight = true;
+        r.lastAt = Date.now();
+        setRerouting(true);
+        fetchRoute({ lat, lon }, destination, costing, {
+          preferPaved,
+          language: lang === 'es' ? 'es-ES' : 'en-US',
+          ...(heading != null ? { heading } : {}),
         })
-      : null;
-  // Arrived only once we actually have a position to compare — before the first GPS fix
-  // `upcoming` is null too, which must not read as "trip complete".
-  const arrived = active && !!currentPosition && !!route && !upcoming;
+          .then(next => {
+            r.failures = 0;
+            setRoute(next);
+            setRerouteCount(n => n + 1);
+          })
+          .catch(e => {
+            r.failures += 1; // e.g. off the road network ("no path"): back off, keep the old route
+            logError('nav:reroute', e);
+          })
+          .finally(() => {
+            r.inFlight = false;
+            setRerouting(false);
+          });
+      }
+    }
+    // The position fix is what drives this; the rest are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, geometry, lat, lon, timestamp]);
 
-  // Posted speed limit for the current stretch — one Valhalla lookup per route when
-  // navigation starts, then local math per GPS fix (see speedLimits.ts).
+  const metrics = useMemo(
+    () =>
+      geometry && route
+        ? tripMetrics(geometry, route.maneuvers, progress.alongM, config.navigation.maneuverAdvanceM)
+        : null,
+    [geometry, route, progress.alongM, config.navigation.maneuverAdvanceM],
+  );
+
+  const hasFix = lat != null && lon != null;
+  const upcoming: UpcomingManeuver | null =
+    active && route && hasFix && metrics && metrics.upcomingIndex !== null && metrics.distanceToUpcomingM !== null
+      ? {
+          index: metrics.upcomingIndex,
+          maneuver: route.maneuvers[metrics.upcomingIndex],
+          distanceToManeuverKm: metrics.distanceToUpcomingM / 1000,
+        }
+      : null;
+
+  // Arrived = close to the end of the route (never before the first on-route fix).
+  const arrivalM = offRouteParams(costing, config.navigation).arrivalM;
+  const arrived = active && hasFix && !!route && !!metrics && progress.everOnRoute && metrics.remainingDistanceM <= arrivalM;
+
+  // Posted speed limit for the current stretch — one Valhalla lookup per route, then local lookups.
   const [speedSegments, setSpeedSegments] = useState<SpeedSegment[]>([]);
   useEffect(() => {
     if (!active || !route || !config.features.speedLimit) {
@@ -76,43 +190,32 @@ export function useNavigationSession({
       cancelled = true;
     };
   }, [active, route, config.features.speedLimit]);
-
   const speedLimitMph =
-    active && route && currentPosition && upcoming && speedSegments.length > 0
-      ? limitAtShapeIndex(
-          speedSegments,
-          nearestShapeIndex(
-            route.geometry.coordinates as [number, number][],
-            { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude },
-            route.maneuvers[upcoming.index - 1]?.beginShapeIndex ?? 0,
-            upcoming.maneuver.beginShapeIndex,
-          ),
-        )
+    active && geometry && hasFix && speedSegments.length > 0
+      ? limitAtShapeIndex(speedSegments, shapeIndexAtAlong(geometry, progress.alongM))
       : null;
 
-  const voice = useVoiceGuidance({ active, arrived, route, upcoming, costing, lang, config });
+  const voice = useVoiceGuidance({ active, arrived, route, upcoming, costing, lang, config, rerouteCount });
 
   // The live speedometer — mph because that is what Belize's road signs use (see
   // gpsSpeedToMph); a negative reading means "unavailable", not "reverse".
   const speedMph = active ? gpsSpeedToMph(currentPosition?.coords.speed) : null;
 
-  useEffect(() => {
-    if (!upcoming) return;
-    if (upcoming.distanceToManeuverKm <= config.navigation.maneuverAdvanceM / 1000) {
-      setCurrentManeuverIndex(upcoming.index);
-    }
-  }, [upcoming, config.navigation.maneuverAdvanceM]);
-
   const start = () => {
     if (!locationEnabled) setLocationEnabled(true);
-    setCurrentManeuverIndex(0);
+    prevFixRef.current = null;
+    rerouteRef.current = { inFlight: false, lastAt: 0, failures: 0 };
+    setRerouteCount(0);
     setActive(true);
     cameraRef.current?.zoomTo(17, { duration: 500 });
   };
 
   const end = () => setActive(false);
 
-  const remainingTrip = route ? getRemainingTrip(route, currentManeuverIndex) : null;
+  const remainingTrip = metrics
+    ? { distanceKm: metrics.remainingDistanceM / 1000, durationMin: metrics.remainingDurationSec / 60 }
+    : null;
+  const arrivalTime = remainingTrip && hasFix ? new Date(Date.now() + remainingTrip.durationMin * 60000) : null;
 
-  return { active, start, end, upcoming, arrived, remainingTrip, speedMph, speedLimitMph, voice };
+  return { active, start, end, upcoming, arrived, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
 }

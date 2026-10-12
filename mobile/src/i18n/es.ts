@@ -14,6 +14,10 @@
  * *.html and stays English until it is translated at the source.
  */
 export const ES: Record<string, string> = {
+  'My location': 'Mi ubicación',
+  'Rerouting…': 'Recalculando…',
+  'Rerouting.': 'Recalculando la ruta.',
+  'Arrive {time}': 'Llegada {time}',
   'Open now': 'Abierto ahora',
   'Closed now': 'Cerrado ahora',
   '⚠️ May be closed by the time you arrive': '⚠️ Puede estar cerrado cuando llegues',

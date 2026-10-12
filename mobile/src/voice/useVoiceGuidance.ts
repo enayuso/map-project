@@ -15,6 +15,8 @@ type Args = {
   costing: Costing;
   lang: 'en' | 'es';
   config: RemoteConfig;
+  /** Increments when the route was replaced because the user left it (not a new trip). */
+  rerouteCount?: number;
 };
 
 /**
@@ -23,12 +25,13 @@ type Args = {
  * `voiceGuidance` feature flag is on; each announcement is spoken at most once
  * per trip.
  */
-export function useVoiceGuidance({ active, arrived, route, upcoming, costing, lang, config }: Args) {
+export function useVoiceGuidance({ active, arrived, route, upcoming, costing, lang, config, rerouteCount = 0 }: Args) {
   const enabledFlag = config.features.voiceGuidance;
   const [voiceOn, setVoiceOn] = useState(config.voice.enabledByDefault);
   const spokenRef = useRef<Set<string>>(new Set());
   const routeRef = useRef<RouteResult | null>(null);
   const arrivedSpokenRef = useRef(false);
+  const lastRerouteCountRef = useRef(0);
 
   const say = (key: string, text: string) => {
     spokenRef.current.add(key);
@@ -51,10 +54,13 @@ export function useVoiceGuidance({ active, arrived, route, upcoming, costing, la
     routeRef.current = route;
     spokenRef.current = new Set();
     arrivedSpokenRef.current = false;
-    setVoiceOn(config.voice.enabledByDefault);
-    if (enabledFlag && config.voice.enabledByDefault) {
+    // A reroute is the same trip: keep the user's mute choice, and say so out loud.
+    const isReroute = rerouteCount !== lastRerouteCountRef.current;
+    lastRerouteCountRef.current = rerouteCount;
+    if (!isReroute) setVoiceOn(config.voice.enabledByDefault);
+    if (enabledFlag && (isReroute ? voiceOn : config.voice.enabledByDefault)) {
       const opening = openingAnnouncement(route.maneuvers);
-      if (opening) say(opening.key, opening.text);
+      if (opening) say(opening.key, isReroute ? `${translate('Rerouting.')} ${opening.text}` : opening.text);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, route]);

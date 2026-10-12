@@ -23,6 +23,8 @@ export type Features = {
   homeWork: boolean;
   gpx: boolean;
   voiceGuidance: boolean;
+  rerouting: boolean;
+  routeAlternatives: boolean;
   speedLimit: boolean;
   errorReporting: boolean;
 };
@@ -36,6 +38,14 @@ export type RemoteConfig = {
     walkAnnounceFarM: number;
     walkAnnounceNearM: number;
     maneuverAdvanceM: number;
+    offRouteDriveM: number;
+    offRouteBikeM: number;
+    offRouteWalkM: number;
+    offRouteMisses: number;
+    offRouteMinSeconds: number;
+    rerouteMinIntervalS: number;
+    arrivalDriveM: number;
+    arrivalWalkM: number;
   };
   map: { minZoom: number; maxZoom: number; categorySearchRadiusKm: number };
   banner: { enabled: boolean; level: 'info' | 'warning'; message: string; messageEs: string };
@@ -62,6 +72,8 @@ export const DEFAULT_CONFIG: RemoteConfig = {
     homeWork: true,
     gpx: true,
     voiceGuidance: true,
+    rerouting: true,
+    routeAlternatives: true,
     speedLimit: true,
     errorReporting: false,
   },
@@ -72,6 +84,14 @@ export const DEFAULT_CONFIG: RemoteConfig = {
     walkAnnounceFarM: 80,
     walkAnnounceNearM: 25,
     maneuverAdvanceM: 30,
+    offRouteDriveM: 50,
+    offRouteBikeM: 30,
+    offRouteWalkM: 20,
+    offRouteMisses: 10,
+    offRouteMinSeconds: 4,
+    rerouteMinIntervalS: 10,
+    arrivalDriveM: 20,
+    arrivalWalkM: 15,
   },
   map: { minZoom: 7, maxZoom: 19, categorySearchRadiusKm: 8 },
   banner: { enabled: false, level: 'info', message: '', messageEs: '' },

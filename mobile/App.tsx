@@ -478,7 +478,13 @@ function App(): React.JSX.Element {
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
 
+  // True while turn-by-turn is running; read inside the route-fetch effect below so that
+  // changing language (or anything else it depends on) mid-trip can't refit the camera or
+  // replace the route under the driver. Rerouting has its own path (useNavigationSession).
+  const navigationActiveRef = useRef(false);
+
   useEffect(() => {
+    if (navigationActiveRef.current) return;
     if (!origin || !destination) return;
     setRouteLoading(true);
     setRouteError(null);
@@ -521,6 +527,9 @@ function App(): React.JSX.Element {
   // --- Live turn-by-turn navigation (see src/routing/useNavigationSession.ts) ---
   const navigation = useNavigationSession({
     route,
+    setRoute,
+    destination,
+    preferPaved,
     currentPosition,
     costing,
     lang,
@@ -534,10 +543,19 @@ function App(): React.JSX.Element {
     arrived: navigationArrived,
     upcoming: upcomingManeuver,
     remainingTrip,
+    arrivalTime,
+    rerouting,
+    rerouteCount,
     speedMph: navigationSpeedMph,
     speedLimitMph,
     voice,
   } = navigation;
+  navigationActiveRef.current = navigationActive;
+  // A reroute replaces the route under any open search-along-route results.
+  useEffect(() => {
+    if (rerouteCount > 0) alongRoute.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rerouteCount]);
 
   // --- GPX share/import (see src/gpx/gpx.ts) ---
   const shareGpx = (name: string, coordinates: [number, number][]) => {
@@ -816,7 +834,7 @@ function App(): React.JSX.Element {
     if (!currentPosition) return; // permission/fix not ready yet — nothing to fill in with
     setOrigin({
       id: 'current-location',
-      name: 'My location',
+      name: translate('My location'),
       subtitle: translate('Current position'),
       lat: currentPosition.coords.latitude,
       lon: currentPosition.coords.longitude,
@@ -1400,6 +1418,8 @@ function App(): React.JSX.Element {
         distanceToManeuverKm={upcomingManeuver?.distanceToManeuverKm ?? 0}
         remainingDistanceKm={remainingTrip?.distanceKm ?? 0}
         remainingDurationMin={remainingTrip?.durationMin ?? 0}
+        arrivalTime={arrivalTime}
+        rerouting={rerouting}
         speedMph={navigationSpeedMph}
         speedLimitMph={speedLimitMph}
         voiceOn={voice.voiceOn}

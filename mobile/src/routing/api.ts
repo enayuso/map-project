@@ -99,35 +99,15 @@ export type RouteOptions = {
   /** Valhalla `directions_options.language` (BCP-47, e.g. 'es-ES') — localizes both the
    * on-screen turn list and the spoken wording. Unknown tags fall back to English. */
   language?: string;
+  /** Direction of travel (degrees clockwise from north) for the origin — used when rerouting
+   * so Valhalla doesn't send a moving vehicle straight back the way it came. */
+  heading?: number;
+  /** Ask Valhalla for up to this many alternative routes (it only supports this for exactly
+   * two locations, and often returns none — e.g. on long single-highway trips). */
+  alternates?: number;
 };
 
-export async function fetchRoute(
-  origin: LatLon,
-  destination: LatLon,
-  costing: Costing,
-  options?: RouteOptions,
-): Promise<RouteResult> {
-  const res = await fetch(`${VALHALLA_URL}/route`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      locations: [
-        { lat: origin.lat, lon: origin.lon },
-        { lat: destination.lat, lon: destination.lon },
-      ],
-      costing,
-      ...(options?.language ? { directions_options: { language: options.language } } : {}),
-      ...(costing === 'auto' && options?.preferPaved
-        ? { costing_options: { auto: { exclude_unpaved: true } } }
-        : {}),
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.trip) {
-    throw new Error(body.error || `Valhalla ${res.status}`);
-  }
-
-  const trip = body.trip;
+function parseTrip(trip: any): RouteResult {
   const leg = trip.legs[0];
   const geometry: GeoJSON.LineString = {
     type: 'LineString',
@@ -153,4 +133,51 @@ export async function fetchRoute(
     maneuvers,
     encodedShape: leg.shape as string,
   };
+}
+
+/**
+ * The best route first, then any alternatives Valhalla found (see `alternates` in
+ * RouteOptions). Alternatives share the main route's shape, so every consumer
+ * (navigation, GPX, speed limits, search-along-route) can use any of them.
+ */
+export async function fetchRoutes(
+  origin: LatLon,
+  destination: LatLon,
+  costing: Costing,
+  options?: RouteOptions,
+): Promise<RouteResult[]> {
+  const res = await fetch(`${VALHALLA_URL}/route`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      locations: [
+        {
+          lat: origin.lat,
+          lon: origin.lon,
+          ...(options?.heading != null ? { heading: Math.round(options.heading), heading_tolerance: 60 } : {}),
+        },
+        { lat: destination.lat, lon: destination.lon },
+      ],
+      costing,
+      ...(options?.language ? { directions_options: { language: options.language } } : {}),
+      ...(options?.alternates ? { alternates: options.alternates } : {}),
+      ...(costing === 'auto' && options?.preferPaved
+        ? { costing_options: { auto: { exclude_unpaved: true } } }
+        : {}),
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.trip) {
+    throw new Error(body.error || `Valhalla ${res.status}`);
+  }
+  return [parseTrip(body.trip), ...((body.alternates ?? []) as { trip: unknown }[]).map(a => parseTrip(a.trip))];
+}
+
+export async function fetchRoute(
+  origin: LatLon,
+  destination: LatLon,
+  costing: Costing,
+  options?: RouteOptions,
+): Promise<RouteResult> {
+  return (await fetchRoutes(origin, destination, costing, options))[0];
 }

@@ -277,7 +277,7 @@ export function useMeetup(
     if (!currentPosition) return;
     selectParticipant(index, {
       id: `current-location-${index}`,
-      name: 'My location',
+      name: translate('My location'),
       subtitle: translate('Current position'),
       lat: currentPosition.coords.latitude,
       lon: currentPosition.coords.longitude,

@@ -16,6 +16,10 @@ type Props = {
   /** Voice guidance: whether it's on, whether to show the toggle at all, and the toggle. */
   /** Posted limit (mph) for the current road when known, shown as a sign beside the speedometer. */
   speedLimitMph?: number | null;
+  /** Estimated wall-clock arrival (phone's local time, matching the status bar). */
+  arrivalTime?: Date | null;
+  /** A reroute is being calculated: the banner says so instead of the stale instruction. */
+  rerouting?: boolean;
   voiceOn?: boolean;
   voiceAvailable?: boolean;
   onToggleVoice?: () => void;
@@ -48,6 +52,8 @@ export default function NavigationBar({
   onEnd,
   modeIcon = '🚗',
   speedLimitMph = null,
+  arrivalTime = null,
+  rerouting = false,
   voiceOn = false,
   voiceAvailable = false,
   onToggleVoice,
@@ -66,9 +72,9 @@ export default function NavigationBar({
         <Text style={styles.icon}>{arrived ? '🏁' : maneuverIcon(icon)}</Text>
         <View style={styles.instructionText}>
           <Text style={styles.instruction} numberOfLines={2}>
-            {arrived ? t("You've arrived") : instruction}
+            {arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction}
           </Text>
-          {!arrived && (
+          {!arrived && !rerouting && (
             <Text style={styles.distance}>
               {distanceToManeuverKm < 1
                 ? `${Math.round(distanceToManeuverKm * 1000)} m`
@@ -106,11 +112,18 @@ export default function NavigationBar({
       )}
 
       <View style={styles.bottomBar}>
-        <Text style={styles.summary}>
-          {arrived
-            ? t('Trip complete')
-            : `${modeIcon} ${t('{min} min · {km} km remaining', { min: Math.round(remainingDurationMin), km: remainingDistanceKm.toFixed(1) })}`}
-        </Text>
+        <View style={styles.summaryBlock}>
+          <Text style={styles.summary}>
+            {arrived
+              ? t('Trip complete')
+              : `${modeIcon} ${t('{min} min · {km} km remaining', { min: Math.round(remainingDurationMin), km: remainingDistanceKm.toFixed(1) })}`}
+          </Text>
+          {!arrived && arrivalTime && (
+            <Text style={styles.arrival}>
+              {t('Arrive {time}', { time: arrivalTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) })}
+            </Text>
+          )}
+        </View>
         {voiceAvailable && (
           <Pressable
             style={styles.voiceButton}
@@ -257,8 +270,15 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 5,
   },
-  summary: {
+  summaryBlock: {
     flex: 1,
+  },
+  arrival: {
+    fontSize: 11,
+    color: '#7a7466',
+    marginTop: 1,
+  },
+  summary: {
     fontSize: 13,
     fontWeight: '600',
     color: '#3a3226',

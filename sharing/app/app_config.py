@@ -47,6 +47,8 @@ class Features(_Strict):
     homeWork: bool = Field(True, title="Home / Work shortcuts")
     gpx: bool = Field(True, title="GPX export/import")
     voiceGuidance: bool = Field(True, title="Voice guidance (spoken turns)")
+    rerouting: bool = Field(True, title="Automatic rerouting when you leave the route")
+    routeAlternatives: bool = Field(True, title="Offer alternative routes")
     speedLimit: bool = Field(True, title="Speed-limit display")
     errorReporting: bool = Field(False, title="Send anonymous crash/error reports")
 
@@ -75,6 +77,14 @@ class Navigation(_Strict):
     walkAnnounceFarM: int = Field(80, ge=20, le=400, title="Walking/cycling: first announcement (m)")
     walkAnnounceNearM: int = Field(25, ge=10, le=100, title="Walking/cycling: second announcement (m)")
     maneuverAdvanceM: int = Field(30, ge=10, le=100, title="Distance at which a turn counts as reached (m)")
+    offRouteDriveM: int = Field(50, ge=20, le=200, title="Off-route tolerance: driving (m)")
+    offRouteBikeM: int = Field(30, ge=15, le=150, title="Off-route tolerance: cycling (m)")
+    offRouteWalkM: int = Field(20, ge=10, le=100, title="Off-route tolerance: walking (m)")
+    offRouteMisses: int = Field(10, ge=3, le=30, title="Off-route fixes before rerouting (moving counts double)")
+    offRouteMinSeconds: int = Field(4, ge=1, le=30, title="Minimum seconds off route before rerouting")
+    rerouteMinIntervalS: int = Field(10, ge=3, le=120, title="Minimum seconds between reroutes")
+    arrivalDriveM: int = Field(20, ge=5, le=100, title="Arrival distance: driving (m)")
+    arrivalWalkM: int = Field(15, ge=5, le=100, title="Arrival distance: walking/cycling (m)")
 
 
 class MapSettings(_Strict):
