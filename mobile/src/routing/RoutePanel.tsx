@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { formatDistance } from '../units/units';
 import {
   ActivityIndicator,
   Animated,
@@ -221,7 +222,7 @@ export default function RoutePanel({
                     onPress={() => onSelectAlternative?.(i)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: i === selectedIndex }}
-                    accessibilityLabel={t('Route {n}: {min} min, {km} km', { n: i + 1, min: Math.round(alt.durationMin), km: alt.distanceKm.toFixed(1) })}>
+                    accessibilityLabel={t('Route {n}: {min} min, {dist}', { n: i + 1, min: Math.round(alt.durationMin), dist: formatDistance(alt.distanceKm) })}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: i === selectedIndex ? colors.onTextPrimary : colors.textPrimary }}>
                       {t('Route {n}', { n: i + 1 })} · {Math.round(alt.durationMin)} {t('min')}
                     </Text>
@@ -264,7 +265,7 @@ export default function RoutePanel({
               <>
                 <View style={styles.summaryRow}>
                   <Text style={[styles.summaryText, { color: colors.textPrimary }]}>
-                    {t('{km} km · {min} min', { km: route.distanceKm.toFixed(1), min: Math.round(route.durationMin) })}
+                    {t('{dist} · {min} min', { dist: formatDistance(route.distanceKm), min: Math.round(route.durationMin) })}
                   </Text>
                   {route.hasFerry && (
                     <Text style={[styles.ferryBadge, { color: colors.accent }]}>{t('⛴ includes ferry')}</Text>

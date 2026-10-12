@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 import Foundation
 import React
 
@@ -38,6 +39,12 @@ class BackgroundLocationModule: RCTEventEmitter, CLLocationManagerDelegate {
       self.reasons.insert(reason)
       self.apply()
     }
+  }
+
+  /// Keeps the screen on while navigating; released when navigation ends.
+  @objc(setKeepAwake:)
+  func setKeepAwake(_ on: Bool) {
+    DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
   }
 
   @objc(stop:)

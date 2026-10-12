@@ -16,7 +16,7 @@ describe('translate', () => {
 
   it('translates and interpolates in Spanish', () => {
     expect(translate('Directions', undefined, 'es')).toBe('Cómo llegar');
-    expect(translate('{km} km ahead', { km: 3 }, 'es')).toBe('a 3 km por delante');
+    expect(translate('{dist} ahead', { dist: '3 km' }, 'es')).toBe('a 3 km por delante');
   });
 
   it('leaves unknown placeholders alone', () => {

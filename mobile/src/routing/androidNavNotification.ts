@@ -106,6 +106,16 @@ export function endNavNotification(): void {
   }
 }
 
+/** Keeps the screen on while navigating (both platforms); pass false to release. */
+export function setKeepScreenOn(on: boolean): void {
+  try {
+    if (Platform.OS === 'android') NavigationNotificationModule?.setKeepAwake(on);
+    else if (Platform.OS === 'ios') BackgroundLocationModule?.setKeepAwake(on);
+  } catch {
+    // cosmetic convenience; never fail navigation over it
+  }
+}
+
 // ---- Live location sharing ---------------------------------------------------------------
 
 let sharingRunning = false;

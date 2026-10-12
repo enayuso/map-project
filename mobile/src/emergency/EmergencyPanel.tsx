@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDistance } from '../units/units';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { classificationLabel, type Storm } from './storms';
 import { useTheme } from '../theme/ThemeContext';
@@ -82,7 +83,7 @@ export default function EmergencyPanel({ visible, loading, unavailable, storms, 
                   {t(classificationLabel(s.classification))} {s.name}
                 </Text>
                 <Text style={[styles.body, { color: colors.textPrimary }]}>
-                  {t('Winds {mph} mph · about {km} km from Belize City', { mph: s.windMph, km: s.distanceKm })}
+                  {t('Winds {mph} mph · about {dist} from Belize City', { mph: s.windMph, dist: formatDistance(s.distanceKm) })}
                   {s.movementDir != null && s.movementMph != null
                     ? ' · ' + t('moving {dir} at {mph} mph', { dir: COMPASS[Math.round(s.movementDir / 45) % 8], mph: s.movementMph })
                     : ''}

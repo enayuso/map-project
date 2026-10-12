@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { maneuverIcon } from './navigation';
+import { formatDistance } from '../units/units';
 import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
@@ -29,6 +30,8 @@ type Props = {
   // yet (no fix, or the device hasn't reported one this tick).
   speedMph: number | null;
   onEnd: () => void;
+  /** Share "I'll arrive at …" through the system share sheet (shown while the trip is in progress). */
+  onShareEta?: () => void;
 };
 
 /**
@@ -50,6 +53,7 @@ export default function NavigationBar({
   remainingDurationMin,
   speedMph,
   onEnd,
+  onShareEta,
   modeIcon = '🚗',
   speedLimitMph = null,
   arrivalTime = null,
@@ -90,9 +94,7 @@ export default function NavigationBar({
           </Text>
           {!arrived && !rerouting && (
             <Text style={styles.distance}>
-              {distanceToManeuverKm < 1
-                ? `${Math.round(distanceToManeuverKm * 1000)} m`
-                : `${distanceToManeuverKm.toFixed(1)} km`}
+              {formatDistance(distanceToManeuverKm)}
             </Text>
           )}
         </View>
@@ -130,7 +132,7 @@ export default function NavigationBar({
           <Text style={styles.summary}>
             {arrived
               ? t('Trip complete')
-              : `${modeIcon} ${t('{min} min · {km} km remaining', { min: Math.round(remainingDurationMin), km: remainingDistanceKm.toFixed(1) })}`}
+              : `${modeIcon} ${t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}`}
           </Text>
           {!arrived && arrivalTime && (
             <Text style={styles.arrival}>
@@ -138,6 +140,15 @@ export default function NavigationBar({
             </Text>
           )}
         </View>
+        {onShareEta && !arrived && (
+          <Pressable
+            style={styles.voiceButton}
+            onPress={onShareEta}
+            accessibilityRole="button"
+            accessibilityLabel={t('Share my arrival time')}>
+            <Text style={styles.voiceLabel}>📤</Text>
+          </Pressable>
+        )}
         {voiceAvailable && (
           <Pressable
             style={styles.voiceButton}

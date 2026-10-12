@@ -11,6 +11,7 @@
  * nothing this hook itself needs to track.
  */
 import { useEffect } from 'react';
+import { formatDistance } from '../units/units';
 import { syncLiveActivity, endLiveActivity } from './liveActivity';
 import { syncNavNotification, endNavNotification } from './androidNavNotification';
 import { translate } from '../i18n/translate';
@@ -38,10 +39,10 @@ export function useLiveActivity(
       syncNavNotification(translate("You've arrived"), translate('Trip complete'));
     } else if (upcomingManeuver && remainingTrip) {
       const dist = upcomingManeuver.distanceToManeuverKm;
-      const distLabel = dist < 1 ? `${Math.round((dist * 1000) / 10) * 10} m` : `${dist.toFixed(1)} km`;
-      const summary = translate('{min} min · {km} km remaining', {
+      const distLabel = formatDistance(dist);
+      const summary = translate('{min} min · {dist} remaining', {
         min: Math.round(remainingTrip.durationMin),
-        km: remainingTrip.distanceKm.toFixed(1),
+        dist: formatDistance(remainingTrip.distanceKm),
       });
       const arrive = arrivalTime
         ? ` · ${translate('Arrive {time}', { time: arrivalTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) })}`

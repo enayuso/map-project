@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDistance } from '../units/units';
 import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { setHome, setWork, useHomeWork } from './homeWork';
 import { openStatus } from './openingHours';
@@ -104,7 +105,7 @@ export default function PlaceCard({
             )}
             {travelPreview.status === 'ready' && (
               <Text style={[styles.travelText, { color: colors.accent }]}>
-                {t('🚗 {min} min ({km} km) from you', { min: Math.round(travelPreview.durationMin), km: travelPreview.distanceKm.toFixed(1) })}
+                {t('🚗 {min} min ({dist}) from you', { min: Math.round(travelPreview.durationMin), dist: formatDistance(travelPreview.distanceKm) })}
               </Text>
             )}
             {travelPreview.status === 'unavailable' && (

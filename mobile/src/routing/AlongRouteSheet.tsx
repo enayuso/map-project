@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDistance, formatDistanceWhole } from '../units/units';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CATEGORIES } from '../categories/categories';
 import type { AlongRouteResult } from './searchAlongRoute';
@@ -114,7 +115,7 @@ export default function AlongRouteSheet({
                   accessibilityLabel={r.name}>
                   <Text style={[styles.name, { color: colors.textPrimary }]}>{r.name}</Text>
                   <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {t('{km} km ahead', { km: r.progressKm.toFixed(0) })} · {r.detourKm < 0.1 ? t('right on your route') : t('{km} km off route', { km: r.detourKm.toFixed(1) })}
+                    {t('{dist} ahead', { dist: formatDistanceWhole(r.progressKm) })} · {r.detourKm < 0.1 ? t('right on your route') : t('{dist} off route', { dist: formatDistance(r.detourKm) })}
                   </Text>
                 </Pressable>
               ))}

@@ -1,3 +1,4 @@
+import { formatDistance } from '../units/units';
 /**
  * Category quick-filter data for the Kakao/Naver-style browsing bar
  * (CategoryBar.tsx / CategoryResultsSheet.tsx).
@@ -56,6 +57,5 @@ export function haversineKm(
 
 /** "180 m" under 1km, "1.8 km" above — matches how Kakao/Naver show distance. */
 export function formatDistanceKm(km: number): string {
-  if (km < 1) return `${Math.round(km * 1000)} m`;
-  return `${km.toFixed(1)} km`;
+  return formatDistance(km);
 }

@@ -26,7 +26,7 @@ import {
 } from './routeProgress';
 import { fetchSpeedLimits, limitAtShapeIndex, type SpeedSegment } from './speedLimits';
 import { logError } from '../errors/logger';
-import { setNavLocationInterval, stopNavNotificationAfterArrival, useNavLocation } from './androidNavNotification';
+import { setKeepScreenOn, setNavLocationInterval, stopNavNotificationAfterArrival, useNavLocation } from './androidNavNotification';
 import { ARRIVAL_GRACE_MS, desiredIntervalMs, nextStationarySince } from './navPowerPolicy';
 import type { RemoteConfig } from '../remoteConfig/types';
 import { useVoiceGuidance } from '../voice/useVoiceGuidance';
@@ -101,6 +101,13 @@ export function useNavigationSession({
     progressRef.current = INITIAL_PROGRESS;
     setProgress(INITIAL_PROGRESS);
   }, [route, active]);
+
+  // Screen stays on for the whole trip (a dimming screen mid-navigation is a real hazard).
+  useEffect(() => {
+    if (!active) return;
+    setKeepScreenOn(true);
+    return () => setKeepScreenOn(false);
+  }, [active]);
 
   // Position source: on Android, a native listener that keeps running with the app in the
   // background (MapLibre's pauses with the activity); the MapLibre fix everywhere else and

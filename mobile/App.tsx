@@ -94,6 +94,8 @@ import BorderCrossingInfoCard from './src/border-crossings/BorderCrossingInfoCar
 import type { BorderCrossing } from './src/border-crossings/api';
 import { useBorderCrossings } from './src/border-crossings/useBorderCrossings';
 import SeasonalHighlightsPanel from './src/seasonal/SeasonalHighlightsPanel';
+import { clearParkedSpot, loadParkedSpot, parkedAge, saveParkedSpot, type ParkedSpot } from './src/parking/parking';
+import { useUnits } from './src/units/UnitsContext';
 import OnboardingOverlay from './src/onboarding/OnboardingOverlay';
 import { hasSeenOnboarding, markOnboardingSeen } from './src/onboarding/onboardingState';
 import EmergencyPanel from './src/emergency/EmergencyPanel';
@@ -228,6 +230,7 @@ const STYLES = {
 
 function App(): React.JSX.Element {
   const { t, lang, preference: languagePreference, cyclePreference: cycleLanguage } = useI18n();
+  const { units, toggleUnits } = useUnits();
   const remoteConfig = useRemoteConfig();
   const { features } = remoteConfig;
   useEffect(() => {
@@ -531,7 +534,7 @@ function App(): React.JSX.Element {
         setRouteError(e.message === 'Valhalla 400' ? 'No route found between these points.' : 'Could not fetch route.');
       })
       .finally(() => setRouteLoading(false));
-  }, [origin, destination, costing, preferPaved, lang, features.routeAlternatives, setRoute]);
+  }, [origin, destination, costing, preferPaved, lang, units, features.routeAlternatives, setRoute]);
 
   // --- Search along route ---
   // Per docs/research/10-remaining-feature-gaps.md: no new backend, just
@@ -809,6 +812,33 @@ function App(): React.JSX.Element {
   // "curated, no live feed exists" situation as ferries/dive sites above.
   const seasonal = useSeasonalHighlights(closeUtilityPanels);
   const emergency = useEmergency(closeUtilityPanels);
+
+  // --- "I parked here" (src/parking) ---
+  const [parkedSpot, setParkedSpot] = useState<ParkedSpot | null>(null);
+  useEffect(() => {
+    loadParkedSpot().then(setParkedSpot);
+  }, []);
+  const saveParking = () => {
+    moreMenu.close();
+    if (!currentPosition) {
+      Alert.alert(translate('Where are you?'), translate('Turn on your location (the 📍 button) and try again.'));
+      return;
+    }
+    const spot = { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude, savedAt: Date.now() };
+    setParkedSpot(spot);
+    saveParkedSpot(spot);
+    cameraRef.current?.flyTo({ center: [spot.lon, spot.lat], zoom: 17, duration: 800 });
+  };
+  const directionsToCar = () => {
+    if (!parkedSpot) return;
+    moreMenu.close();
+    startDirectionsTo({ id: 'parked-car', name: translate('My parked car'), subtitle: '', lat: parkedSpot.lat, lon: parkedSpot.lon, kind: 'poi' });
+  };
+  const forgetParking = () => {
+    moreMenu.close();
+    setParkedSpot(null);
+    clearParkedSpot();
+  };
 
   // --- First-run tour (src/onboarding) ---
   const [tourVisible, setTourVisible] = useState(false);
@@ -1119,6 +1149,11 @@ function App(): React.JSX.Element {
     emergency: features.emergency,
   };
 
+  const parkedAgeLabel = (savedAt: number) => {
+    const { key, n } = parkedAge(savedAt, Date.now());
+    return key === 'min' ? translate('{n} min ago', { n }) : key === 'hour' ? translate('{n} h ago', { n }) : translate('{n} days ago', { n });
+  };
+
   const moreMenuItems: MoreMenuItem[] = [
     {
       key: 'profile',
@@ -1150,6 +1185,7 @@ function App(): React.JSX.Element {
       }),
       onPress: cycleLanguage,
     },
+    { key: 'units', icon: '📏', label: translate('Units: {units}', { units: translate(units === 'km' ? 'Kilometers' : 'Miles') }), onPress: toggleUnits },
     { key: 'weather', icon: '🌤️', label: translate('Weather'), onPress: weatherFeature.toggle },
     { key: 'lists', icon: '📋', label: translate('Saved lists'), onPress: lists.toggleManager },
     { key: 'offline', icon: '⬇️', label: translate('Offline maps'), onPress: offlineMaps.toggle },
@@ -1170,6 +1206,17 @@ function App(): React.JSX.Element {
       active: diveSites.active,
     },
     { key: 'seasonal', icon: '🌴', label: translate('Seasons & festivals'), onPress: seasonal.toggle },
+    ...(parkedSpot
+      ? [
+          {
+            key: 'carRoute',
+            icon: '🚗',
+            label: translate('Directions to my car ({age})', { age: parkedAgeLabel(parkedSpot.savedAt) }),
+            onPress: directionsToCar,
+          },
+          { key: 'carClear', icon: '🅿️', label: translate('Forget parked spot'), onPress: forgetParking },
+        ]
+      : [{ key: 'carSave', icon: '🅿️', label: translate('I parked here'), onPress: saveParking }]),
     { key: 'tour', icon: '👋', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
     { key: 'emergency', icon: '🌀', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
     { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
@@ -1356,6 +1403,14 @@ function App(): React.JSX.Element {
             </Marker>
           ))}
 
+        {parkedSpot && (
+          <Marker lngLat={[parkedSpot.lon, parkedSpot.lat]} onPress={directionsToCar}>
+            <View style={styles.parkedPin} accessible accessibilityLabel={translate('My parked car')}>
+              <Text style={styles.divePinEmoji}>🅿️</Text>
+            </View>
+          </Marker>
+        )}
+
         {borderCrossings.crossings.map(crossing => (
           <Marker
             key={crossing.id}
@@ -1520,6 +1575,17 @@ function App(): React.JSX.Element {
         onToggleVoice={voice.toggleVoice}
         modeIcon={costing === 'pedestrian' ? '🚶' : costing === 'bicycle' ? '🚲' : '🚗'}
         onEnd={handleEndNavigation}
+        onShareEta={
+          arrivalTime && destination
+            ? () =>
+                Share.share({
+                  message: t("I'm on my way to {place} and should arrive around {time}. — sent from BelizeMap", {
+                    place: destination.name,
+                    time: arrivalTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+                  }),
+                }).catch(() => {})
+            : undefined
+        }
       />
 
       {/*
@@ -1922,6 +1988,16 @@ const styles = StyleSheet.create({
   },
   divePinEmoji: {
     fontSize: 13,
+  },
+  parkedPin: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: '#2b6cb0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   borderPin: {
     width: 26,

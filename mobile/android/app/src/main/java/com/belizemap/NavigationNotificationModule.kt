@@ -202,6 +202,16 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
     NavigationService.update(reactContext, title, text, false)
   }
 
+  /** Keeps the screen on while navigating (Kakao/Naver do the same); cleared when navigation ends. */
+  @ReactMethod
+  fun setKeepAwake(on: Boolean) {
+    val activity = reactContext.currentActivity ?: return
+    activity.runOnUiThread {
+      if (on) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      else activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+  }
+
   @ReactMethod
   fun stop() {
     navActive = false

@@ -7,6 +7,7 @@
  */
 
 import { VALHALLA_URL } from '../config';
+import { getActiveUnits, lengthToKm } from '../units/units';
 
 
 export type Costing = 'auto' | 'pedestrian' | 'bicycle';
@@ -109,6 +110,8 @@ export type RouteOptions = {
 
 function parseTrip(trip: any): RouteResult {
   const leg = trip.legs[0];
+  // Valhalla reports lengths in the unit we asked for (see fetchRoutes); everything internal is km.
+  const km = (n: number) => lengthToKm(n, trip.units);
   const geometry: GeoJSON.LineString = {
     type: 'LineString',
     coordinates: decodePolyline(leg.shape),
@@ -116,7 +119,7 @@ function parseTrip(trip: any): RouteResult {
 
   const maneuvers: RouteManeuver[] = leg.maneuvers.map((m: any) => ({
     instruction: m.instruction as string,
-    distanceKm: m.length as number,
+    distanceKm: km(m.length as number),
     durationSec: m.time as number,
     type: m.type as number,
     beginShapeIndex: m.begin_shape_index as number,
@@ -126,7 +129,7 @@ function parseTrip(trip: any): RouteResult {
   }));
 
   return {
-    distanceKm: trip.summary.length,
+    distanceKm: km(trip.summary.length),
     durationMin: trip.summary.time / 60,
     hasFerry: !!trip.summary.has_ferry,
     geometry,
@@ -159,7 +162,10 @@ export async function fetchRoutes(
         { lat: destination.lat, lon: destination.lon },
       ],
       costing,
-      ...(options?.language ? { directions_options: { language: options.language } } : {}),
+      directions_options: {
+        units: getActiveUnits() === 'mi' ? 'miles' : 'kilometers',
+        ...(options?.language ? { language: options.language } : {}),
+      },
       ...(options?.alternates ? { alternates: options.alternates } : {}),
       ...(costing === 'auto' && options?.preferPaved
         ? { costing_options: { auto: { exclude_unpaved: true } } }
