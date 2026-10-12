@@ -41,7 +41,7 @@ class SpeechModule: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
       let utterance = AVSpeechUtterance(string: text)
       utterance.voice = AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: "en-US")
       // AVSpeechUtterance.rate: 0.0...1.0 with ~0.5 as the default pace; map 1.0 -> default.
-      utterance.rate = Float(max(0.1, min(1.0, AVSpeechUtteranceDefaultSpeechRate * rate)))
+      utterance.rate = Float(max(0.1, min(1.0, Double(AVSpeechUtteranceDefaultSpeechRate) * rate)))
       self.pending[ObjectIdentifier(utterance)] = (resolve, reject)
       NSLog("Speech start")
       self.synthesizer.speak(utterance)

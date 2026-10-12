@@ -7,8 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A1B2C3D4E5F60718293A4B5E /* SpeechModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */; };
-		A1B2C3D4E5F60718293A4B5F /* SpeechModule.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */; };
 		0C80B921A6F3F58F76C31292 /* libPods-BelizeMap.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-BelizeMap.a */; };
 		0F0317AA7AD408B39DC7ACAC /* NavigationActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC313B147EA8B4D7CE6BF5E4 /* NavigationActivityAttributes.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
@@ -22,6 +20,8 @@
 		855090E0D8CC807D22E0D71B /* LiveActivityModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 815A5BE1C80ABD1F7E3AE2AE /* LiveActivityModule.m */; };
 		87AE020B425A9895E1DD114E /* BelizeMapHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A35797D9531DB0BB1437484 /* BelizeMapHomeWidget.swift */; };
 		948BC23BC3B4232BA3571F77 /* SpotlightModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 11D92A45C999D7EEACB6D7EB /* SpotlightModule.m */; };
+		A1B2C3D4E5F60718293A4B5E /* SpeechModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */; };
+		A1B2C3D4E5F60718293A4B5F /* SpeechModule.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */; };
 		A72ACA8BD3639F92C00AB292 /* WidgetDataModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46D567286E5F43620BBF1385 /* WidgetDataModule.swift */; };
 		AC74A75281261EDFCE268DCC /* LiveActivityModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D39E6E3B11687BD51B8BBC6F /* LiveActivityModule.swift */; };
 		AE9D795FB644861CE3E792EC /* BelizeMapWidgetsLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 195CB45579BC2CABE912D8EE /* BelizeMapWidgetsLiveActivity.swift */; };
@@ -56,8 +56,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpeechModule.swift; path = BelizeMap/SpeechModule.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SpeechModule.m; path = BelizeMap/SpeechModule.m; sourceTree = "<group>"; };
 		11D92A45C999D7EEACB6D7EB /* SpotlightModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SpotlightModule.m; path = BelizeMap/SpotlightModule.m; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* BelizeMap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BelizeMap.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = BelizeMap/Images.xcassets; sourceTree = "<group>"; };
@@ -79,6 +77,8 @@
 		815A5BE1C80ABD1F7E3AE2AE /* LiveActivityModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = LiveActivityModule.m; path = BelizeMap/LiveActivityModule.m; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = BelizeMap/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		9C33F583237B75DEFEEB6D33 /* WidgetDataModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = WidgetDataModule.m; path = BelizeMap/WidgetDataModule.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* SpeechModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpeechModule.swift; path = BelizeMap/SpeechModule.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* SpeechModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SpeechModule.m; path = BelizeMap/SpeechModule.m; sourceTree = "<group>"; };
 		B30C7B6A992DB0C2CD2DB7EB /* WidgetSharedData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetSharedData.swift; path = BelizeMap/WidgetSharedData.swift; sourceTree = "<group>"; };
 		CC313B147EA8B4D7CE6BF5E4 /* NavigationActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = NavigationActivityAttributes.swift; path = BelizeMap/NavigationActivityAttributes.swift; sourceTree = "<group>"; };
 		D39E6E3B11687BD51B8BBC6F /* LiveActivityModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LiveActivityModule.swift; path = BelizeMap/LiveActivityModule.swift; sourceTree = "<group>"; };
