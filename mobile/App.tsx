@@ -43,11 +43,6 @@ import DirectionsSearchPanel, {
 } from './src/routing/DirectionsSearchPanel';
 import MapPointPicker from './src/routing/MapPointPicker';
 import NavigationBar from './src/routing/NavigationBar';
-import {
-  getRemainingTrip,
-  getUpcomingManeuver,
-  gpsSpeedToMph,
-} from './src/routing/navigation';
 import { useLiveActivity } from './src/routing/useLiveActivity';
 import PlaceCard, { type TravelPreview } from './src/places/PlaceCard';
 import AttributionFooter from './src/attribution/AttributionFooter';
@@ -113,9 +108,8 @@ import { useTheme } from './src/theme/ThemeContext';
 import { formatTemp } from './src/weather/api';
 import { useI18n } from './src/i18n/I18nContext';
 import { parseGpx, toGpx } from './src/gpx/gpx';
-import { fetchSpeedLimits, limitAtShapeIndex, nearestShapeIndex, type SpeedSegment } from './src/routing/speedLimits';
 import { setErrorReportingEnabled } from './src/errors/remoteReporter';
-import { useVoiceGuidance } from './src/voice/useVoiceGuidance';
+import { useNavigationSession } from './src/routing/useNavigationSession';
 import { languageTag } from './src/voice/speech';
 import { setSearchReference } from './src/search/searchReference';
 import OverlayHost from './src/overlay/OverlayHost';
@@ -524,72 +518,26 @@ function App(): React.JSX.Element {
     recordRecentSearch(result);
   };
 
-  // --- Live turn-by-turn navigation ---
-  // No map-matching — distance-to-next-turn is straight-line from the live
-  // GPS fix to the upcoming maneuver's coordinate (see src/routing/
-  // navigation.ts for why, and what that trades away: real off-route
-  // detection would need actual path-projection, which this doesn't do).
-  const [navigationActive, setNavigationActive] = useState(false);
-  const [currentManeuverIndex, setCurrentManeuverIndex] = useState(0);
-
-  const upcomingManeuver =
-    navigationActive && route && currentPosition
-      ? getUpcomingManeuver(route, currentManeuverIndex, {
-          lat: currentPosition.coords.latitude,
-          lon: currentPosition.coords.longitude,
-        })
-      : null;
-  // Arrived only once we actually have a position to compare — before the first GPS fix
-  // upcomingManeuver is null too, which must not read as "trip complete".
-  const navigationArrived = navigationActive && !!currentPosition && !!route && !upcomingManeuver;
-  // Posted speed limit for the current stretch — one Valhalla lookup per route when
-  // navigation starts, then local math per GPS fix (see src/routing/speedLimits.ts).
-  const [speedSegments, setSpeedSegments] = useState<SpeedSegment[]>([]);
-  useEffect(() => {
-    if (!navigationActive || !route || !features.speedLimit) {
-      setSpeedSegments([]);
-      return;
-    }
-    let cancelled = false;
-    fetchSpeedLimits(route.encodedShape).then(segs => {
-      if (!cancelled) setSpeedSegments(segs);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [navigationActive, route, features.speedLimit]);
-  const speedLimitMph =
-    navigationActive && route && currentPosition && upcomingManeuver && speedSegments.length > 0
-      ? limitAtShapeIndex(
-          speedSegments,
-          nearestShapeIndex(
-            route.geometry.coordinates as [number, number][],
-            { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude },
-            route.maneuvers[upcomingManeuver.index - 1]?.beginShapeIndex ?? 0,
-            upcomingManeuver.maneuver.beginShapeIndex,
-          ),
-        )
-      : null;
-  const voice = useVoiceGuidance({
-    active: navigationActive,
-    arrived: navigationArrived,
+  // --- Live turn-by-turn navigation (see src/routing/useNavigationSession.ts) ---
+  const navigation = useNavigationSession({
     route,
-    upcoming: upcomingManeuver,
+    currentPosition,
     costing,
     lang,
     config: remoteConfig,
+    locationEnabled,
+    setLocationEnabled,
+    cameraRef,
   });
-  // The live speedometer during navigation — see gpsSpeedToMph's own doc
-  // comment for why mph (matches Belize's actual road-sign convention) and
-  // why a negative reading means "unavailable," not "reverse."
-  const navigationSpeedMph = navigationActive ? gpsSpeedToMph(currentPosition?.coords.speed) : null;
-
-  useEffect(() => {
-    if (!upcomingManeuver) return;
-    if (upcomingManeuver.distanceToManeuverKm <= remoteConfig.navigation.maneuverAdvanceM / 1000) {
-      setCurrentManeuverIndex(upcomingManeuver.index);
-    }
-  }, [upcomingManeuver, remoteConfig.navigation.maneuverAdvanceM]);
+  const {
+    active: navigationActive,
+    arrived: navigationArrived,
+    upcoming: upcomingManeuver,
+    remainingTrip,
+    speedMph: navigationSpeedMph,
+    speedLimitMph,
+    voice,
+  } = navigation;
 
   // --- GPX share/import (see src/gpx/gpx.ts) ---
   const shareGpx = (name: string, coordinates: [number, number][]) => {
@@ -606,16 +554,8 @@ function App(): React.JSX.Element {
     cameraRef.current?.fitBounds(boundsFromRouteCoordinates(parsed.coordinates), { padding: ROUTE_FIT_PADDING, duration: 800 });
   };
 
-  const handleStartNavigation = () => {
-    if (!locationEnabled) setLocationEnabled(true);
-    setCurrentManeuverIndex(0);
-    setNavigationActive(true);
-    cameraRef.current?.zoomTo(17, { duration: 500 });
-  };
-
-  const handleEndNavigation = () => {
-    setNavigationActive(false);
-  };
+  const handleStartNavigation = navigation.start;
+  const handleEndNavigation = navigation.end;
 
   // --- Place card travel-time preview ---
   // Kakao/Naver show "X min away" the moment you open a place card. We can
@@ -991,13 +931,12 @@ function App(): React.JSX.Element {
     setDestination(null);
     setRoute(null);
     setRouteError(null);
-    setNavigationActive(false);
+    navigation.end();
     alongRoute.close();
   };
 
   const showRoutePanel =
     routingActive && !navigationActive && !pickingMapPointFor && (routeLoading || !!route || !!routeError);
-  const remainingTrip = route ? getRemainingTrip(route, currentManeuverIndex) : null;
 
   // --- Modal coordinator ---
   // Every full-screen <Modal>-based panel App.tsx renders directly as a
