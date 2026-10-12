@@ -103,6 +103,8 @@ export const ES: Record<string, string> = {
   'Units: {units}': 'Unidades: {units}',
   'Kilometers': 'Kilómetros',
   'Miles': 'Millas',
+  'Follow my live location in BelizeMap: open More › Share my location and enter the code {code}': 'Sigue mi ubicación en vivo en BelizeMap: abre Más › Compartir mi ubicación e ingresa el código {code}',
+  'Send the code': 'Enviar el código',
   'Seasons & festivals': 'Temporadas y festivales',
   '🌴 Seasons & festivals': '🌴 Temporadas y festivales',
   'Happening now': 'Ocurriendo ahora',

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -74,6 +74,17 @@ export default function SharingPanel({
               <Text style={[styles.hint, { color: colors.textSecondary }]}>
                 {t('Your location keeps updating while the app is in the background, until you stop sharing.')}
               </Text>
+              <Pressable
+                style={[styles.stopButton, { backgroundColor: colors.textPrimary, marginBottom: 8 }]}
+                onPress={() =>
+                  Share.share({
+                    message: t('Follow my live location in BelizeMap: open More › Share my location and enter the code {code}', { code: myCode }),
+                  }).catch(() => {})
+                }
+                accessibilityRole="button"
+                accessibilityLabel={t('Send the code')}>
+                <Text style={[styles.stopLabel, { color: colors.onTextPrimary }]}>{t('Send the code')}</Text>
+              </Pressable>
               <Pressable
                 style={[styles.stopButton, { backgroundColor: colors.divider }]}
                 onPress={onStopSharing}

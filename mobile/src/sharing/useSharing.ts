@@ -10,12 +10,15 @@
  * needing a fix), not own its lifecycle.
  */
 import { useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { useCurrentPosition } from '@maplibre/maplibre-react-native';
 import { createShare, getSharedPosition, SharingHttpError, stopShare, updateShare, type SharedPosition } from './api';
 import { SHARING_URL } from '../config';
 import { logError } from '../errors/logger';
 import { onSharingStopRequested, sharingPushesNatively, startSharingKeepAlive, stopSharingKeepAlive, useNavLocation } from '../routing/androidNavNotification';
 import { translate } from '../i18n/translate';
+
+const ACTIVE_SHARE_KEY = 'belizemap:active-share';
 
 type CurrentPosition = ReturnType<typeof useCurrentPosition>;
 
@@ -49,6 +52,33 @@ export function useSharing(
   const [viewedPosition, setViewedPosition] = useState<SharedPosition | null>(null);
   const [viewingBusy, setViewingBusy] = useState(false);
   const [viewingError, setViewingError] = useState<string | null>(null);
+
+  // Remember an active share across app restarts: the share lives on the server for hours, so after
+  // a relaunch (or the OS reclaiming the app) the user keeps their code and updates resume — but only
+  // if the server still knows the share (it may have expired or been stopped elsewhere).
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    AsyncStorage.getItem(ACTIVE_SHARE_KEY)
+      .then(async code => {
+        if (!code) return;
+        try {
+          await getSharedPosition(code);
+          setMyCode(code);
+        } catch {
+          AsyncStorage.removeItem(ACTIVE_SHARE_KEY).catch(() => {});
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        restoredRef.current = true;
+      });
+  }, []);
+  useEffect(() => {
+    // Until the stored share has been checked, the initial null must not erase it.
+    if (!restoredRef.current && !myCode) return;
+    if (myCode) AsyncStorage.setItem(ACTIVE_SHARE_KEY, myCode).catch(() => {});
+    else AsyncStorage.removeItem(ACTIVE_SHARE_KEY).catch(() => {});
+  }, [myCode]);
 
   // A ref, not a direct effect dependency — currentPosition updates far more
   // often than the 15s push interval below should actually fire, and
