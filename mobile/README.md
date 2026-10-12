@@ -474,7 +474,10 @@ Code-side groundwork for the last open Phase 1 item; **no Android SDK is install
 - `AndroidManifest.xml` gained `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`. Cleartext HTTP is already allowed in debug by the RN Gradle plugin's `usesCleartextTraffic` placeholder.
 - Already safe on Android, no change: Spotlight/widget/Live Activity modules early-return unless `Platform.OS === 'ios'`; the Apple sign-in button is gated on `appleAuth.isSupported` (false without the native module).
 - **Known gap:** offline downloads pass Martin's `/style/<name>` URL to `OfflineManager`, and Martin serves those files verbatim with `127.0.0.1` baked in, so offline packs will fail on Android until that is solved (e.g. a host-aware style endpoint).
-- **Verified:** `tsc` clean; unit tests pass. Next step: install Android SDK/emulator, `npm run android`, and fix whatever the first real build surfaces.
+- **Verified:** `tsc` clean; 65/65 jest tests pass; eslint 0 errors.
+- **Built and run on Android (2026-10-12):** Android SDK via `brew install --cask android-commandlinetools` (SDK root `/opt/homebrew/share/android-commandlinetools`; installed `platforms;android-37.0`, `build-tools;37.0.0`, `ndk;27.1.12297006`, `platform-tools`, `emulator`, `system-images;android-36;google_apis;arm64-v8a`), AVD `belize_api36` (created without `-d`, since `avdmanager -d pixel_7` fails with a devices.xml error), and `android/local.properties` with `sdk.dir` (gitignored). First `./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a` succeeded with **zero code changes** (~21 min cold on this 8GB Mac; 54MB APK). Confirmed in the emulator: vector map of Belize City renders from Martin, search dropdown returns Nominatim/Typesense results.
+- **Run it:** start the docker backend, `emulator -avd belize_api36`, `npx react-native start`, `adb reverse tcp:8081 tcp:8081`, `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`, then `adb shell am start -n com.belizemap/.MainActivity`. First Metro bundle takes ~5 min here.
+- **Not yet checked on Android:** satellite toggle, directions/navigation, location button (permission is declared; the emulator needs a mocked location), dark mode, and the offline-download gap above.
 
 ## Running it (iOS Simulator)
 
