@@ -23,6 +23,7 @@ import { useState } from 'react';
 import type { RouteResult } from './api';
 import { searchAlongRoute, type AlongRouteResult } from './searchAlongRoute';
 import { logError } from '../errors/logger';
+import { translate } from '../i18n/translate';
 
 export type UseAlongRoute = {
   wantsOpen: boolean;
@@ -81,7 +82,7 @@ export function useAlongRoute(route: RouteResult | null): UseAlongRoute {
     } catch (e) {
       logError('alongRoute:search', e, { category: key });
       setResults([]);
-      setError('Could not search along this route.');
+      setError(translate('Could not search along this route.'));
     } finally {
       setLoading(false);
     }

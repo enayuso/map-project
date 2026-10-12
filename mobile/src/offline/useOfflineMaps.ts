@@ -11,6 +11,7 @@ import type { MapRef, OfflinePackStatus } from '@maplibre/maplibre-react-native'
 import { deleteOfflinePack, downloadArea, listOfflinePacks, type PackMetadata } from './api';
 import type { PackListItem } from './OfflineMapsPanel';
 import { logError } from '../errors/logger';
+import { translate } from '../i18n/translate';
 
 export type UseOfflineMaps = {
   visible: boolean;
@@ -75,7 +76,7 @@ export function useOfflineMaps(
   const downloadCurrentArea = async () => {
     const bounds = await mapRef.current?.getBounds();
     if (!bounds) {
-      setDownloadError('Could not read the current map view — try again.');
+      setDownloadError(translate('Could not read the current map view — try again.'));
       return;
     }
     const zoom = (await mapRef.current?.getZoom()) ?? initialZoom;

@@ -10,6 +10,7 @@ import React from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import type { LoggedError } from './logger';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   visible: boolean;
@@ -19,6 +20,7 @@ type Props = {
 };
 
 export default function ErrorLogPanel({ visible, onClose, entries, onClear }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   if (!visible) return null;
 
@@ -37,13 +39,13 @@ export default function ErrorLogPanel({ visible, onClose, entries, onClear }: Pr
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Error log</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Error log')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
@@ -80,15 +82,15 @@ export default function ErrorLogPanel({ visible, onClose, entries, onClear }: Pr
               style={[styles.actionButton, { backgroundColor: colors.textPrimary }]}
               onPress={handleShare}
               accessibilityRole="button"
-              accessibilityLabel="Share error log">
-              <Text style={[styles.actionButtonText, { color: colors.onTextPrimary }]}>Share log</Text>
+              accessibilityLabel={t('Share error log')}>
+              <Text style={[styles.actionButtonText, { color: colors.onTextPrimary }]}>{t('Share log')}</Text>
             </Pressable>
             <Pressable
               style={[styles.actionButton, { backgroundColor: colors.divider }]}
               onPress={onClear}
               accessibilityRole="button"
-              accessibilityLabel="Clear error log">
-              <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>Clear</Text>
+              accessibilityLabel={t('Clear error log')}>
+              <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>{t('Clear')}</Text>
             </Pressable>
           </View>
         )}

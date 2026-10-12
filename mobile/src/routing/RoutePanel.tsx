@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import type { Costing, RouteResult } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 export const COSTING_LABELS: Record<Costing, string> = {
   auto: '🚗 Drive',
@@ -77,6 +78,7 @@ export default function RoutePanel({
   onSearchAlongRoute,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const expandedHeight = Dimensions.get('window').height * EXPANDED_FRACTION;
   const midpoint = (PEEK_HEIGHT + expandedHeight) / 2;
@@ -170,7 +172,7 @@ export default function RoutePanel({
                   ]}
                   onPress={() => onChangeCosting(c)}
                   accessibilityRole="button"
-                  accessibilityLabel={COSTING_ACCESSIBILITY_LABELS[c]}
+                  accessibilityLabel={t(COSTING_ACCESSIBILITY_LABELS[c])}
                   accessibilityState={{ selected: costing === c }}>
                   <Text
                     style={[
@@ -179,7 +181,7 @@ export default function RoutePanel({
                       costing === c && styles.costingLabelActive,
                       costing === c && { color: colors.onTextPrimary },
                     ]}>
-                    {COSTING_LABELS[c]}
+                    {t(COSTING_LABELS[c])}
                   </Text>
                 </Pressable>
               ))}
@@ -187,7 +189,7 @@ export default function RoutePanel({
                 style={[styles.clearButton, { backgroundColor: colors.divider }]}
                 onPress={onClear}
                 accessibilityRole="button"
-                accessibilityLabel="Clear route">
+                accessibilityLabel={t('Clear route')}>
                 <Text style={[styles.clearLabel, { color: colors.textPrimary }]}>✕</Text>
               </Pressable>
             </View>
@@ -197,7 +199,7 @@ export default function RoutePanel({
                 style={styles.preferPavedRow}
                 onPress={onTogglePreferPaved}
                 accessibilityRole="switch"
-                accessibilityLabel="Prefer paved roads"
+                accessibilityLabel={t('Prefer paved roads')}
                 accessibilityState={{ checked: preferPaved }}>
                 <View
                   style={[
@@ -208,7 +210,7 @@ export default function RoutePanel({
                   {preferPaved && <Text style={styles.checkboxMark}>✓</Text>}
                 </View>
                 <Text style={[styles.preferPavedLabel, { color: colors.textSecondary }]}>
-                  🛣️ Prefer paved roads
+                  {t('🛣️ Prefer paved roads')}
                 </Text>
               </Pressable>
             )}
@@ -216,7 +218,7 @@ export default function RoutePanel({
             {loading && (
               <View style={styles.centerRow}>
                 <ActivityIndicator size="small" color={colors.textSecondary} />
-                <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Finding route…</Text>
+                <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Finding route…')}</Text>
               </View>
             )}
 
@@ -226,10 +228,10 @@ export default function RoutePanel({
               <>
                 <View style={styles.summaryRow}>
                   <Text style={[styles.summaryText, { color: colors.textPrimary }]}>
-                    {route.distanceKm.toFixed(1)} km · {Math.round(route.durationMin)} min
+                    {t('{km} km · {min} min', { km: route.distanceKm.toFixed(1), min: Math.round(route.durationMin) })}
                   </Text>
                   {route.hasFerry && (
-                    <Text style={[styles.ferryBadge, { color: colors.accent }]}>⛴ includes ferry</Text>
+                    <Text style={[styles.ferryBadge, { color: colors.accent }]}>{t('⛴ includes ferry')}</Text>
                   )}
                 </View>
                 <View style={styles.actionRow}>
@@ -237,19 +239,19 @@ export default function RoutePanel({
                     style={styles.startButton}
                     onPress={onStartNavigation}
                     accessibilityRole="button"
-                    accessibilityLabel="Start navigation">
-                    <Text style={styles.startLabel}>▶ Start</Text>
+                    accessibilityLabel={t('Start navigation')}>
+                    <Text style={styles.startLabel}>{t('▶ Start')}</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.alongRouteButton, { backgroundColor: colors.divider }]}
                     onPress={onSearchAlongRoute}
                     accessibilityRole="button"
-                    accessibilityLabel="Search along route">
+                    accessibilityLabel={t('Search along route')}>
                     <Text style={styles.alongRouteLabel}>🔍</Text>
                   </Pressable>
                 </View>
                 <Pressable onPress={() => snapTo(isExpandedRef.current ? PEEK_HEIGHT : expandedHeight)}>
-                  <Text style={[styles.dragHint, { color: colors.textSecondary }]}>▲ Tap or drag up for full directions</Text>
+                  <Text style={[styles.dragHint, { color: colors.textSecondary }]}>{t('▲ Tap or drag up for full directions')}</Text>
                 </Pressable>
               </>
             )}

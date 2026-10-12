@@ -15,6 +15,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { logError } from './logger';
+import { translate } from '../i18n/translate';
 
 type Props = { children: React.ReactNode };
 type State = { hasError: boolean };
@@ -44,17 +45,18 @@ export default class ErrorBoundary extends React.Component<Props, State> {
       return (
         <View style={styles.container}>
           <Text style={styles.emoji}>⚠️</Text>
-          <Text style={styles.title}>Something went wrong</Text>
+          <Text style={styles.title}>{translate('Something went wrong')}</Text>
           <Text style={styles.body}>
-            The app hit an unexpected error. Your saved places and settings are safe — try again,
-            or close and reopen the app if this keeps happening.
+            {translate(
+              'The app hit an unexpected error. Your saved places and settings are safe — try again, or close and reopen the app if this keeps happening.',
+            )}
           </Text>
           <Pressable
             style={styles.button}
             onPress={this.handleReset}
             accessibilityRole="button"
-            accessibilityLabel="Try again">
-            <Text style={styles.buttonText}>Try again</Text>
+            accessibilityLabel={translate('Try again')}>
+            <Text style={styles.buttonText}>{translate('Try again')}</Text>
           </Pressable>
         </View>
       );

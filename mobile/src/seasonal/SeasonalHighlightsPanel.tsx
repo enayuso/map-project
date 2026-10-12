@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import type { SeasonalHighlight } from './api';
 import { seasonStatus, type SeasonStatus } from './seasonalStatus';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Bottom-sheet Modal, same pattern as src/ferries/FerryPanel.tsx and
 // src/dive-sites/DiveSitesPanel.tsx. Belize's analog of Kakao Map's own
@@ -41,6 +42,7 @@ type Props = {
 };
 
 export default function SeasonalHighlightsPanel({ visible, loading, error, highlights, onClose, onDismiss }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const sorted = [...highlights].sort(
     (a, b) => STATUS_ORDER[seasonStatus(a.activeWindow)] - STATUS_ORDER[seasonStatus(b.activeWindow)],
@@ -53,29 +55,28 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>🌴 Seasonal highlights</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🌴 Seasonal highlights')}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            Curated from official and conservation sources, not a live feed — see each entry's own source and
-            confidence before relying on it (especially conch, which can close earlier than shown).
+            {t('Curated from official and conservation sources, not a live feed — see each entry\'s own source and confidence before relying on it (especially conch, which can close earlier than shown).')}
           </Text>
 
           {loading && (
             <View style={styles.centerRow}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading highlights…</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Loading highlights…')}</Text>
             </View>
           )}
           {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
@@ -96,9 +97,9 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
                     </View>
 
                     <Text style={[styles.description, { color: colors.textPrimary }]}>{h.description}</Text>
-                    <Text style={[styles.meta, { color: colors.textSecondary }]}>Source: {h.source}</Text>
-                    <Text style={[styles.meta, { color: colors.textSecondary }]}>Confidence: {h.confidence}</Text>
-                    <Text style={styles.lastVerified}>Last verified {h.lastVerifiedAt}</Text>
+                    <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('Source: {source}', { source: h.source })}</Text>
+                    <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('Confidence: {level}', { level: h.confidence })}</Text>
+                    <Text style={styles.lastVerified}>{t('Last verified {date}', { date: h.lastVerifiedAt })}</Text>
                   </View>
                 );
               })}

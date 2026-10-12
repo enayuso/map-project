@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Naver/Kakao both have live location sharing (Kakao's own "친구위치" just
 // had its time limit removed entirely, Nov 2025 — see docs/research/
@@ -41,6 +42,7 @@ export default function SharingPanel({
   onStartViewing,
   onStopViewing,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const [codeInput, setCodeInput] = useState('');
 
@@ -50,22 +52,22 @@ export default function SharingPanel({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>📡 Location sharing</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('📡 Location sharing')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Share my location</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Share my location')}</Text>
           {myCode ? (
             <>
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>Give this code to whoever should see you:</Text>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Give this code to whoever should see you:')}</Text>
               <Text style={[styles.code, { color: colors.textPrimary }]} selectable>
                 {myCode}
               </Text>
@@ -73,8 +75,8 @@ export default function SharingPanel({
                 style={[styles.stopButton, { backgroundColor: colors.divider }]}
                 onPress={onStopSharing}
                 accessibilityRole="button"
-                accessibilityLabel="Stop sharing">
-                <Text style={[styles.stopLabel, { color: colors.danger }]}>Stop sharing</Text>
+                accessibilityLabel={t('Stop sharing')}>
+                <Text style={[styles.stopLabel, { color: colors.danger }]}>{t('Stop sharing')}</Text>
               </Pressable>
             </>
           ) : (
@@ -84,11 +86,11 @@ export default function SharingPanel({
                 onPress={onStartSharing}
                 disabled={sharingBusy}
                 accessibilityRole="button"
-                accessibilityLabel="Start sharing">
+                accessibilityLabel={t('Start sharing')}>
                 {sharingBusy ? (
                   <ActivityIndicator size="small" color={colors.onTextPrimary} />
                 ) : (
-                  <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>Start sharing</Text>
+                  <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>{t('Start sharing')}</Text>
                 )}
               </Pressable>
               {sharingError && <Text style={[styles.errorText, { color: colors.danger }]}>{sharingError}</Text>}
@@ -99,16 +101,16 @@ export default function SharingPanel({
         <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>View someone's location</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('View someone\'s location')}</Text>
           {viewedLabel ? (
             <>
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>Now watching: {viewedLabel}</Text>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Now watching: {label}', { label: viewedLabel })}</Text>
               <Pressable
                 style={[styles.stopButton, { backgroundColor: colors.divider }]}
                 onPress={onStopViewing}
                 accessibilityRole="button"
-                accessibilityLabel="Stop viewing">
-                <Text style={[styles.stopLabel, { color: colors.danger }]}>Stop viewing</Text>
+                accessibilityLabel={t('Stop viewing')}>
+                <Text style={[styles.stopLabel, { color: colors.danger }]}>{t('Stop viewing')}</Text>
               </Pressable>
             </>
           ) : (
@@ -116,7 +118,7 @@ export default function SharingPanel({
               <View style={styles.codeInputRow}>
                 <TextInput
                   style={[styles.codeInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-                  placeholder="Enter code"
+                  placeholder={t('Enter code')}
                   placeholderTextColor={colors.textSecondary}
                   autoCapitalize="characters"
                   autoCorrect={false}
@@ -133,11 +135,11 @@ export default function SharingPanel({
                   onPress={() => onStartViewing(codeInput)}
                   disabled={!codeInput.trim() || viewingBusy}
                   accessibilityRole="button"
-                  accessibilityLabel="Start viewing location">
+                  accessibilityLabel={t('Start viewing location')}>
                   {viewingBusy ? (
                     <ActivityIndicator size="small" color={colors.onTextPrimary} />
                   ) : (
-                    <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>View</Text>
+                    <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>{t('View')}</Text>
                   )}
                 </Pressable>
               </View>

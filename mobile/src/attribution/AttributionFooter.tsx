@@ -1,6 +1,7 @@
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const COPERNICUS_URL = 'https://www.copernicus.eu/en';
@@ -32,22 +33,23 @@ type Props = {
  * directly, not opaque native HTML parsing.
  */
 export default function AttributionFooter({ showSatelliteCredit, bottomInset = 0 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     <View style={[styles.container, { bottom: styles.container.bottom + bottomInset }]} pointerEvents="box-none">
       <Pressable
         onPress={() => Linking.openURL(OSM_COPYRIGHT_URL)}
         accessibilityRole="button"
-        accessibilityLabel="Open OpenStreetMap copyright page">
-        <Text style={[styles.text, { color: colors.textPrimary }]}>© OpenStreetMap contributors</Text>
+        accessibilityLabel={t('Open OpenStreetMap copyright page')}>
+        <Text style={[styles.text, { color: colors.textPrimary }]}>{t('© OpenStreetMap contributors')}</Text>
       </Pressable>
       {showSatelliteCredit && (
         <Pressable
           onPress={() => Linking.openURL(COPERNICUS_URL)}
           accessibilityRole="button"
-          accessibilityLabel="Open Copernicus Sentinel data information page">
+          accessibilityLabel={t('Open Copernicus Sentinel data information page')}>
           <Text style={[styles.text, { color: colors.textPrimary }]}>
-            Contains modified Copernicus Sentinel data 2025-2026
+            {t('Contains modified Copernicus Sentinel data 2025-2026')}
           </Text>
         </Pressable>
       )}

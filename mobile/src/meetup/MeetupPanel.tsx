@@ -4,6 +4,8 @@ import { useTextPrompt } from '../modals/useTextPrompt';
 import SearchBox from '../search/SearchBox';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
+import { translate } from '../i18n/translate';
 
 // Input panel for the fair meeting-point calculator: 2-5 participant slots
 // (search, current-location shortcut, or a map tap — same input methods
@@ -66,6 +68,7 @@ export default function MeetupPanel({
   recentSearches,
   favorites,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const { prompt, dialog } = useTextPrompt();
   const filledCount = participants.filter(Boolean).length;
@@ -104,13 +107,13 @@ export default function MeetupPanel({
       {dialog}
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>🤝 Find a meeting point</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🤝 Find a meeting point')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
@@ -128,20 +131,20 @@ export default function MeetupPanel({
                 id={`meetup:${slotIds[index]}`}
                 embedded
                 clearOnSelect={false}
-                placeholder={`Person ${index + 1}`}
+                placeholder={t('Person {n}', { n: index + 1 })}
                 dropdownTop={DROPDOWN_TOP}
                 value={participant?.name ?? ''}
                 onFocus={() => onFocusParticipant(index)}
                 onSelect={result => onSelectParticipant(index, result)}
                 recentSearches={recentSearches}
                 favorites={favorites}
-                extraShortcuts={[{ label: '📍 Use current location', onPress: () => onUseCurrentLocation(index) }]}
+                extraShortcuts={[{ label: translate('📍 Use current location'), onPress: () => onUseCurrentLocation(index) }]}
               />
               {liveShareCodes[index] && (
                 <Text
                   style={[styles.liveBadge, { color: colors.accent }]}
-                  accessibilityLabel="Live shared location, updating automatically">
-                  🔴 live
+                  accessibilityLabel={t('Live shared location, updating automatically')}>
+                  {t('🔴 live')}
                 </Text>
               )}
               {/*
@@ -206,8 +209,8 @@ export default function MeetupPanel({
             style={styles.addRow}
             onPress={onAddParticipant}
             accessibilityRole="button"
-            accessibilityLabel="Add person">
-            <Text style={[styles.addLabel, { color: colors.accent }]}>+ Add person</Text>
+            accessibilityLabel={t('Add person')}>
+            <Text style={[styles.addLabel, { color: colors.accent }]}>{t('+ Add person')}</Text>
           </Pressable>
         )}
 
@@ -216,17 +219,17 @@ export default function MeetupPanel({
           onPress={onFindMeetupPoint}
           disabled={!canFind}
           accessibilityRole="button"
-          accessibilityLabel="Find a fair place to meet">
+          accessibilityLabel={t('Find a fair place to meet')}>
           {finding ? (
             <ActivityIndicator size="small" color={colors.onTextPrimary} />
           ) : (
-            <Text style={[styles.findLabel, { color: colors.onTextPrimary }]}>Find a fair place to meet</Text>
+            <Text style={[styles.findLabel, { color: colors.onTextPrimary }]}>{t('Find a fair place to meet')}</Text>
           )}
         </Pressable>
       </View>
 
       {filledCount < MIN_PARTICIPANTS && (
-        <Text style={[styles.hint, { color: colors.textPrimary }]}>Add at least 2 people — search, use current location, or tap the map</Text>
+        <Text style={[styles.hint, { color: colors.textPrimary }]}>{t('Add at least 2 people — search, use current location, or tap the map')}</Text>
       )}
     </View>
   );

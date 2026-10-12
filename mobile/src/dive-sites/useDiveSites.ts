@@ -9,6 +9,7 @@
  */
 import { useState } from 'react';
 import { fetchDiveSites, type DiveSite } from './api';
+import { translate } from '../i18n/translate';
 
 export type UseDiveSites = {
   active: boolean;
@@ -37,7 +38,7 @@ export function useDiveSites(closeUtilityPanels: () => void): UseDiveSites {
       setError(null);
       fetchDiveSites()
         .then(setSites)
-        .catch(() => setError('Could not load dive sites.'))
+        .catch(() => setError(translate('Could not load dive sites.')))
         .finally(() => setLoading(false));
     }
   };

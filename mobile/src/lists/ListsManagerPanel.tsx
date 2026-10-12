@@ -4,6 +4,7 @@ import { useTextPrompt } from '../modals/useTextPrompt';
 import type { SearchResult } from '../search/api';
 import type { LocalList } from './localLists';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Naver Map's own Dec 2022 favorites upgrade: named, shareable folders
 // instead of one flat list — see docs/research/09-kakao-naver-feature-
@@ -43,6 +44,7 @@ export default function ListsManagerPanel({
   viewingBusy,
   viewingError,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const { prompt, dialog } = useTextPrompt();
   const [mode, setMode] = useState<Mode>('menu');
@@ -92,15 +94,15 @@ export default function ListsManagerPanel({
         {mode === 'menu' ? (
           <>
             {favorites.length === 0 ? (
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>Save some places (★) first — a list is a named subset of those.</Text>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Save some places (★) first — a list is a named subset of those.')}</Text>
             ) : (
               <Pressable
                 style={[styles.actionButton, { backgroundColor: colors.textPrimary }]}
                 onPress={startSelecting}
                 disabled={creating}
                 accessibilityRole="button"
-                accessibilityLabel="Create list from favorites">
-                <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>+ Create list from favorites</Text>
+                accessibilityLabel={t('Create list from favorites')}>
+                <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>{t('+ Create list from favorites')}</Text>
               </Pressable>
             )}
 
@@ -119,8 +121,8 @@ export default function ListsManagerPanel({
                       onPress={() => onDeleteList(l.code)}
                       hitSlop={6}
                       accessibilityRole="button"
-                      accessibilityLabel="Delete list">
-                      <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete</Text>
+                      accessibilityLabel={t('Delete list')}>
+                      <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -129,11 +131,11 @@ export default function ListsManagerPanel({
 
             <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
 
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>View someone's list</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('View someone\'s list')}</Text>
             <View style={styles.viewRow}>
               <TextInput
                 style={[styles.codeInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-                placeholder="Enter code"
+                placeholder={t('Enter code')}
                 placeholderTextColor={colors.textSecondary}
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -150,7 +152,7 @@ export default function ListsManagerPanel({
                 onPress={onViewCode}
                 disabled={!viewCodeInput.trim() || viewingBusy}
                 accessibilityRole="button"
-                accessibilityLabel="View list">
+                accessibilityLabel={t('View list')}>
                 <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>{viewingBusy ? '…' : 'View'}</Text>
               </Pressable>
             </View>
@@ -193,7 +195,7 @@ export default function ListsManagerPanel({
               onPress={confirmSelection}
               disabled={selectedIds.length === 0 || creating}
               accessibilityRole="button"
-              accessibilityLabel="Create list">
+              accessibilityLabel={t('Create list')}>
               <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>
                 {creating ? 'Creating…' : `Create with ${selectedIds.length} place${selectedIds.length === 1 ? '' : 's'}`}
               </Text>

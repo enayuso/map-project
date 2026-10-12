@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { formatDistanceKm, type NearbyResult } from './categories';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   visible: boolean;
@@ -35,6 +36,7 @@ export default function CategoryResultsSheet({
   onClose,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     // Modal, not a plain overlay — this list mounts/unmounts based on
@@ -46,16 +48,16 @@ export default function CategoryResultsSheet({
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{categoryLabel} nearby</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('{category} nearby', { category: t(categoryLabel) })}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
@@ -63,7 +65,7 @@ export default function CategoryResultsSheet({
           {loading && (
             <View style={styles.centerRow}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Looking nearby…</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Looking nearby…')}</Text>
             </View>
           )}
 
@@ -71,7 +73,7 @@ export default function CategoryResultsSheet({
 
           {!loading && !error && results.length === 0 && (
             <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              Nothing found within 8 km — try panning the map first.
+              {t('Nothing found within 8 km — try panning the map first.')}
             </Text>
           )}
 

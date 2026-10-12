@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { weatherCodeInfo } from './weatherCodes';
 import { formatTemp, type CurrentWeather, type TempUnit } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   visible: boolean;
@@ -25,6 +26,7 @@ export default function WeatherWidget({
   unit,
   onToggleUnit,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   if (!visible) return null;
 
@@ -34,7 +36,7 @@ export default function WeatherWidget({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Weather here</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Weather here')}</Text>
           {/* Its own pressable, deliberately outside weatherRow below —
            * that whole row is tap-to-refresh, and this shouldn't also
            * trigger a refetch just for switching units (formatTemp is a
@@ -51,7 +53,7 @@ export default function WeatherWidget({
                 unit === 'C' && styles.unitLabelActive,
                 { color: unit === 'C' ? colors.textPrimary : colors.textSecondary },
               ]}>
-              °C
+              {t('°C')}
             </Text>
             <Text style={styles.unitSeparator}>/</Text>
             <Text
@@ -60,7 +62,7 @@ export default function WeatherWidget({
                 unit === 'F' && styles.unitLabelActive,
                 { color: unit === 'F' ? colors.textPrimary : colors.textSecondary },
               ]}>
-              °F
+              {t('°F')}
             </Text>
           </Pressable>
           <Pressable
@@ -68,7 +70,7 @@ export default function WeatherWidget({
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
@@ -76,7 +78,7 @@ export default function WeatherWidget({
         {loading && (
           <View style={styles.centerRow}>
             <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Checking conditions…</Text>
+            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Checking conditions…')}</Text>
           </View>
         )}
 
@@ -87,13 +89,13 @@ export default function WeatherWidget({
             style={styles.weatherRow}
             onPress={onRefresh}
             accessibilityRole="button"
-            accessibilityLabel="Refresh weather">
+            accessibilityLabel={t('Refresh weather')}>
             <Text style={styles.emoji}>{info.emoji}</Text>
             <View style={styles.details}>
               <Text style={[styles.temp, { color: colors.textPrimary }]}>{formatTemp(weather.tempC, unit)}</Text>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>{info.label}</Text>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>{t(info.label)}</Text>
               <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                💧 {weather.humidityPct}% · 💨 {Math.round(weather.windKmh)} km/h
+                {t('💧 {hum}% · 💨 {wind} km/h', { hum: weather.humidityPct, wind: Math.round(weather.windKmh) })}
               </Text>
             </View>
             <Text style={[styles.refreshHint, { color: colors.textSecondary }]}>↻</Text>

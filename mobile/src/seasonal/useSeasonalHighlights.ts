@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { fetchSeasonalHighlights, type SeasonalHighlight } from './api';
+import { translate } from '../i18n/translate';
 
 export type UseSeasonalHighlights = {
   visible: boolean;
@@ -35,7 +36,7 @@ export function useSeasonalHighlights(closeUtilityPanels: () => void): UseSeason
       setError(null);
       fetchSeasonalHighlights()
         .then(setHighlights)
-        .catch(() => setError('Could not load seasonal highlights.'))
+        .catch(() => setError(translate('Could not load seasonal highlights.')))
         .finally(() => setLoading(false));
     }
   };

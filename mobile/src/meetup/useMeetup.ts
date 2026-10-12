@@ -27,6 +27,7 @@ import { MAX_PARTICIPANTS } from './MeetupPanel';
 import { logError } from '../errors/logger';
 import { getSharedPosition, SharingHttpError } from '../sharing/api';
 import type { SearchResult } from '../search/api';
+import { translate } from '../i18n/translate';
 
 // How often a participant filled via a live-share code re-polls their
 // position — the same underlying mechanism as src/sharing/useSharing.ts's
@@ -181,8 +182,8 @@ export function useMeetup(
         // both have written recent-search id "shared-0", overwriting one
         // with the other rather than keeping both as distinct recents).
         id: `shared-${slotIds[index] ?? index}`,
-        name: pos.label ? `${pos.label} (shared)` : `Shared location (${trimmed})`,
-        subtitle: 'Live shared location',
+        name: pos.label ? translate('{label} (shared)', { label: pos.label }) : translate('Shared location ({code})', { code: trimmed }),
+        subtitle: translate('Live shared location'),
         lat: pos.lat,
         lon: pos.lon,
         kind: 'poi',
@@ -263,7 +264,7 @@ export function useMeetup(
             // explaining it, easy to mistake for a UI glitch.
             logError('meetup:liveSharePoll', e, { index });
             setLiveShareCodes(prev => prev.map((c, i) => (i === index ? null : c)));
-            setSharedLocationError('A shared location stopped updating — ask them to re-share their code.');
+            setSharedLocationError(translate('A shared location stopped updating — ask them to re-share their code.'));
           });
       });
     };
@@ -277,7 +278,7 @@ export function useMeetup(
     selectParticipant(index, {
       id: `current-location-${index}`,
       name: 'My location',
-      subtitle: 'Current position',
+      subtitle: translate('Current position'),
       lat: currentPosition.coords.latitude,
       lon: currentPosition.coords.longitude,
       kind: 'poi',
@@ -308,11 +309,11 @@ export function useMeetup(
     try {
       const found = await findMeetupCandidates(filled, 'auto');
       setCandidates(found);
-      if (found.length === 0) setError('Nothing reachable by everyone nearby.');
+      if (found.length === 0) setError(translate('Nothing reachable by everyone nearby.'));
     } catch (e) {
       logError('meetup:compare', e, { participantCount: filled.length });
       setCandidates([]);
-      setError('Could not compare travel times — check that everyone has a valid location.');
+      setError(translate('Could not compare travel times — check that everyone has a valid location.'));
     } finally {
       setLoading(false);
     }

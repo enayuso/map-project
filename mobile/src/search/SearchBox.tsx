@@ -13,6 +13,7 @@ import {
 import { searchAll, type SearchResult } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useCoordinatedModal } from '../modals/useModalCoordinator';
+import { useI18n } from '../i18n/I18nContext';
 
 // VoiceOver labels describe what a row does in words — strip the leading
 // emoji glyph callers put in visible labels (extraShortcuts, section
@@ -93,6 +94,7 @@ export default function SearchBox({
   onFocus,
   value,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -230,7 +232,7 @@ export default function SearchBox({
       <View style={[styles.searchBar, { backgroundColor: colors.card }, embedded && styles.searchBarEmbedded]}>
         <TextInput
           style={[styles.input, { color: colors.textPrimary }]}
-          placeholder={placeholder}
+          placeholder={t(placeholder)}
           placeholderTextColor={colors.textSecondary}
           value={query}
           onChangeText={text => {
@@ -278,7 +280,7 @@ export default function SearchBox({
                   ))}
                   {favorites.length > 0 && (
                     <>
-                      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>⭐ Saved places</Text>
+                      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>
                       {favorites.map(item => (
                         <Pressable
                           key={item.id}
@@ -296,7 +298,7 @@ export default function SearchBox({
                   )}
                   {recentSearches.length > 0 && (
                     <>
-                      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>🕐 Recent</Text>
+                      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('🕐 Recent')}</Text>
                       {recentSearches.map(item => (
                         <Pressable
                           key={item.id}

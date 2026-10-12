@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { CATEGORIES } from './categories';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   active: string | null;
@@ -18,6 +19,7 @@ type Props = {
  * map, not a static control like this one.
  */
 export default function CategoryBar({ active, onSelect }: Props) {
+  const { t } = useI18n();
   return (
     <ScrollView
       horizontal
@@ -32,11 +34,11 @@ export default function CategoryBar({ active, onSelect }: Props) {
             style={[styles.chip, isActive && styles.chipActive]}
             onPress={() => onSelect(cat.key)}
             accessibilityRole="button"
-            accessibilityLabel={cat.label}
+            accessibilityLabel={t(cat.label)}
             accessibilityState={{ selected: isActive }}>
             <Text style={styles.chipEmoji}>{cat.emoji}</Text>
             <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>
-              {cat.label}
+              {t(cat.label)}
             </Text>
           </Pressable>
         );

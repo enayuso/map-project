@@ -688,3 +688,68 @@ class TestRateLimiting:
 
         for code in codes:
             client.delete(f"/shares/{code}")
+
+
+class TestRemoteConfig:
+    """GET /config (public) and the admin-gated editor behind the /admin
+    console. See app_config.py for why the schema is closed and typed."""
+
+    @pytest.fixture(autouse=True)
+    def admin_token(self, monkeypatch):
+        monkeypatch.setattr(main, "ADMIN_TOKEN", "pytest-admin-token")
+        yield
+        # Always leave the shared dev DB on defaults, whatever a test did.
+        client.post("/admin/config/reset", headers={"X-Admin-Token": "pytest-admin-token"})
+
+    H = {"X-Admin-Token": "pytest-admin-token"}
+
+    def test_public_config_returns_defaults_when_nothing_stored(self):
+        client.post("/admin/config/reset", headers=self.H)
+        resp = client.get("/config")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["updatedAt"] is None
+        assert body["config"]["features"]["directions"] is True
+        assert body["config"]["voice"]["engine"] == "device"
+        # No URLs or secrets in the public document, by design.
+        text = resp.text.lower()
+        assert "http" not in text and "key" not in text.replace("keyboard", "")
+
+    def test_admin_endpoints_require_token(self):
+        assert client.get("/admin/config").status_code == 401
+        assert client.put("/admin/config", json={}).status_code == 401
+        assert client.post("/admin/config/reset").status_code == 401
+
+    def test_put_then_get_roundtrip_and_partial_documents_fill_defaults(self):
+        cfg = client.get("/admin/config", headers=self.H).json()["config"]
+        cfg["features"]["weather"] = False
+        cfg["banner"] = {"enabled": True, "level": "warning", "message": "Hurricane watch", "messageEs": "Vigilancia de huracan"}
+        assert client.put("/admin/config", json=cfg, headers=self.H).status_code == 200
+        got = client.get("/config").json()
+        assert got["config"]["features"]["weather"] is False
+        assert got["config"]["banner"]["message"] == "Hurricane watch"
+        assert got["updatedAt"] is not None
+        # A partial document (older client / hand-written) validates and fills defaults.
+        assert client.put("/admin/config", json={"features": {"weather": False}}, headers=self.H).status_code == 200
+        assert client.get("/config").json()["config"]["navigation"]["driveAnnounceFarM"] == 500
+
+    def test_invalid_documents_are_rejected_and_not_stored(self):
+        for bad in (
+            {"navigation": {"driveAnnounceFarM": 5}},  # below bound
+            {"voice": {"engine": "telepathy"}},  # not in enum
+            {"map": {"minZoom": 99}},
+            {"mapStyleUrl": "http://evil.example"},  # unknown key — URLs can't be set
+            {"features": {"bogusFeature": True}},
+        ):
+            assert client.put("/admin/config", json=bad, headers=self.H).status_code == 422, bad
+        assert client.get("/config").json()["updatedAt"] is None
+
+    def test_reset_returns_to_defaults(self):
+        client.put("/admin/config", json={"features": {"weather": False}}, headers=self.H)
+        assert client.post("/admin/config/reset", headers=self.H).status_code == 200
+        assert client.get("/config").json()["config"]["features"]["weather"] is True
+
+    def test_admin_get_includes_schema_for_the_console_form(self):
+        body = client.get("/admin/config", headers=self.H).json()
+        assert "properties" in body["schema"] and "$defs" in body["schema"]
+        assert body["defaults"]["voice"]["rate"] == 1.0

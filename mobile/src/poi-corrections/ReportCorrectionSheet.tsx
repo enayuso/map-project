@@ -3,6 +3,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, Sc
 import { CATEGORIES } from '../categories/categories';
 import type { CorrectionField } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Bottom-sheet Modal, same pattern as src/places/PlaceCard.tsx — this
 // opens right after PlaceCard closes (see App.tsx's handleOpenCorrection),
@@ -46,6 +47,7 @@ export default function ReportCorrectionSheet({
   onSubmit,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const [field, setField] = useState<CorrectionField>('name');
   const [nameInput, setNameInput] = useState('');
@@ -86,19 +88,19 @@ export default function ReportCorrectionSheet({
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
-              Report an issue — {placeName}
+              {t('Report an issue — {place}', { place: placeName })}
             </Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={handleClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            Reviewed by a person before it changes anything — not published instantly.
+            {t('Reviewed by a person before it changes anything — not published instantly.')}
           </Text>
 
           <View style={styles.fieldGrid}>
@@ -113,7 +115,7 @@ export default function ReportCorrectionSheet({
                 ]}
                 onPress={() => setField(f)}
                 accessibilityRole="button"
-                accessibilityLabel={FIELD_ACCESSIBILITY_LABELS[f]}
+                accessibilityLabel={t(FIELD_ACCESSIBILITY_LABELS[f])}
                 accessibilityState={{ selected: field === f }}>
                 <Text
                   style={[
@@ -122,7 +124,7 @@ export default function ReportCorrectionSheet({
                     field === f && styles.fieldLabelActive,
                     field === f && { color: colors.onTextPrimary },
                   ]}>
-                  {FIELD_LABELS[f]}
+                  {t(FIELD_LABELS[f])}
                 </Text>
               </Pressable>
             ))}
@@ -131,7 +133,7 @@ export default function ReportCorrectionSheet({
           {field === 'name' && (
             <TextInput
               style={[styles.textInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-              placeholder="What should it be called?"
+              placeholder={t('What should it be called?')}
               placeholderTextColor={colors.textSecondary}
               value={nameInput}
               onChangeText={setNameInput}
@@ -172,10 +174,10 @@ export default function ReportCorrectionSheet({
             style={[styles.textInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
             placeholder={
               field === 'closed'
-                ? 'Optional: what did you see there instead?'
+                ? t('Optional: what did you see there instead?')
                 : field === 'other'
-                  ? "What's wrong? (required)"
-                  : 'Optional note'
+                  ? t("What's wrong? (required)")
+                  : t('Optional note')
             }
             placeholderTextColor={colors.textSecondary}
             maxLength={200}
@@ -188,11 +190,11 @@ export default function ReportCorrectionSheet({
             onPress={handleSubmit}
             disabled={!canSubmit || submitting}
             accessibilityRole="button"
-            accessibilityLabel="Submit">
+            accessibilityLabel={t('Submit')}>
             {submitting ? (
               <ActivityIndicator size="small" color={colors.onTextPrimary} />
             ) : (
-              <Text style={[styles.submitLabel, { color: colors.onTextPrimary }]}>Submit</Text>
+              <Text style={[styles.submitLabel, { color: colors.onTextPrimary }]}>{t('Submit')}</Text>
             )}
           </Pressable>
           {error && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}

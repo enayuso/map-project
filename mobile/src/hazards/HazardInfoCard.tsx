@@ -2,6 +2,8 @@ import React from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { HAZARD_REPORT_REASON_LABELS, HAZARD_TYPE_LABELS, type HazardReport, type HazardReportReason } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
+import { translate } from '../i18n/translate';
 
 // Same bottom-sheet Modal pattern as src/places/PlaceCard.tsx — a marker
 // tap opens this over the map, so it needs the Modal wrapper (facebook/
@@ -9,10 +11,10 @@ import { useTheme } from '../theme/ThemeContext';
 
 function timeAgo(iso: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return translate('just now');
+  if (minutes < 60) return translate('{n} min ago', { n: minutes });
   const hours = Math.round(minutes / 60);
-  return `${hours}h ago`;
+  return translate('{n}h ago', { n: hours });
 }
 
 type Props = {
@@ -49,6 +51,7 @@ export default function HazardInfoCard({
   onReportIssue,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
 
   // A plain native action sheet, same pattern as App.tsx's own
@@ -58,15 +61,15 @@ export default function HazardInfoCard({
   // report that visibly goes nowhere reads as broken, not just quiet).
   const confirmReportIssue = () => {
     const reasons = Object.entries(HAZARD_REPORT_REASON_LABELS) as [HazardReportReason, string][];
-    Alert.alert('Report this hazard report', 'Why are you reporting it?', [
+    Alert.alert(translate('Report this hazard report'), translate('Why are you reporting it?'), [
       ...reasons.map(([reason, label]) => ({
-        text: label,
+        text: translate(label),
         onPress: () => {
           onReportIssue(reason);
-          Alert.alert('Thanks', "We'll take a look.");
+          Alert.alert(translate('Thanks'), translate("We'll take a look."));
         },
       })),
-      { text: 'Cancel', style: 'cancel' as const },
+      { text: translate('Cancel'), style: 'cancel' as const },
     ]);
   };
 
@@ -77,17 +80,17 @@ export default function HazardInfoCard({
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         {hazard && (
           <View style={[styles.card, { backgroundColor: colors.card }]}>
             <View style={styles.header}>
-              <Text style={[styles.title, { color: colors.textPrimary }]}>{HAZARD_TYPE_LABELS[hazard.type]}</Text>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>{t(HAZARD_TYPE_LABELS[hazard.type])}</Text>
               <Pressable
                 style={[styles.closeButton, { backgroundColor: colors.divider }]}
                 onPress={onClose}
                 accessibilityRole="button"
-                accessibilityLabel="Close">
+                accessibilityLabel={t('Close')}>
                 <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
               </Pressable>
             </View>
@@ -95,9 +98,9 @@ export default function HazardInfoCard({
             {hazard.note && <Text style={[styles.note, { color: colors.textPrimary }]}>{hazard.note}</Text>}
 
             <Text style={[styles.meta, { color: colors.textSecondary }]}>
-              Reported {timeAgo(hazard.reportedAt)}
+              {t('Reported {when}', { when: timeAgo(hazard.reportedAt) })}
               {hazard.confirmCount > 0 &&
-                ` · confirmed still there ${hazard.confirmCount} time${hazard.confirmCount === 1 ? '' : 's'}`}
+                ` · ${hazard.confirmCount === 1 ? t('confirmed still there once') : t('confirmed still there {n} times', { n: hazard.confirmCount })}`}
             </Text>
 
             <Pressable
@@ -105,7 +108,7 @@ export default function HazardInfoCard({
               onPress={onConfirm}
               disabled={confirming}
               accessibilityRole="button"
-              accessibilityLabel="Still here">
+              accessibilityLabel={t('Still here')}>
               <Text style={styles.confirmLabel}>{confirming ? 'Confirming…' : '✓ Still here'}</Text>
             </Pressable>
 
@@ -115,7 +118,7 @@ export default function HazardInfoCard({
                 onPress={onDelete}
                 disabled={deleting}
                 accessibilityRole="button"
-                accessibilityLabel="Remove my report">
+                accessibilityLabel={t('Remove my report')}>
                 <Text style={[styles.deleteLabel, { color: colors.danger }]}>{deleting ? 'Removing…' : 'Remove my report'}</Text>
               </Pressable>
             )}
@@ -124,9 +127,9 @@ export default function HazardInfoCard({
               onPress={confirmReportIssue}
               disabled={reportingIssue}
               accessibilityRole="button"
-              accessibilityLabel="Report this hazard report"
+              accessibilityLabel={t('Report this hazard report')}
               hitSlop={4}>
-              <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>🚩 Report this</Text>
+              <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>{t('🚩 Report this')}</Text>
             </Pressable>
           </View>
         )}

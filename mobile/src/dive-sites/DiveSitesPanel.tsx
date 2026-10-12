@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DIFFICULTY_LABELS, formatDepth, POSITION_SOURCE_LABELS, type DiveSite } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Bottom-sheet Modal, same pattern as src/ferries/FerryPanel.tsx. Every
 // card is upfront about how confident its position is (see api.ts's
@@ -22,6 +23,7 @@ type Props = {
 };
 
 export default function DiveSitesPanel({ visible, loading, error, sites, onClose, onDirections, onDismiss }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
@@ -30,29 +32,28 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>🤿 Dive sites</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🤿 Dive sites')}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            Curated from PADI, Belize Audubon Society, and reserve boundary data — not a live or
-            official database. Positions vary in precision; see each site's own note.
+            {t('Curated from PADI, Belize Audubon Society, and reserve boundary data — not a live or official database. Positions vary in precision; see each site\'s own note.')}
           </Text>
 
           {loading && (
             <View style={styles.centerRow}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading dive sites…</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Loading dive sites…')}</Text>
             </View>
           )}
           {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
@@ -67,15 +68,15 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
                       <Text style={[styles.siteName, { color: colors.textPrimary }]}>{site.name}</Text>
                       {site.difficulty && (
                         <Text style={[styles.difficultyBadge, { color: colors.textPrimary }]}>
-                          {DIFFICULTY_LABELS[site.difficulty]}
+                          {t(DIFFICULTY_LABELS[site.difficulty])}
                         </Text>
                       )}
                     </View>
                     <Text style={styles.reserve}>{site.reserve}</Text>
-                    {depth && <Text style={[styles.depth, { color: colors.textPrimary }]}>Depth: {depth}</Text>}
+                    {depth && <Text style={[styles.depth, { color: colors.textPrimary }]}>{t('Depth: {depth}', { depth })}</Text>}
                     <Text style={[styles.description, { color: colors.textPrimary }]}>{site.description}</Text>
                     <Text style={[styles.positionNote, { color: colors.textSecondary }]}>
-                      {POSITION_SOURCE_LABELS[site.positionSource]}
+                      {t(POSITION_SOURCE_LABELS[site.positionSource])}
                     </Text>
                     <View style={styles.actionRow}>
                       <Pressable
@@ -83,9 +84,9 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
                         onPress={() => onDirections(site)}
                         accessibilityRole="button"
                         accessibilityLabel={`Directions to ${site.name}`}>
-                        <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>🧭 Directions</Text>
+                        <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
                       </Pressable>
-                      <Text style={styles.lastVerified}>Verified {site.lastVerifiedAt}</Text>
+                      <Text style={styles.lastVerified}>{t('Verified {date}', { date: site.lastVerifiedAt })}</Text>
                     </View>
                   </View>
                 );

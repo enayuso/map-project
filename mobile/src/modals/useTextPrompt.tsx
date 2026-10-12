@@ -9,11 +9,13 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 type Pending = { title: string; message?: string; onSubmit: (text: string) => void };
 
 export function useTextPrompt() {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const [pending, setPending] = useState<Pending | null>(null);
   const [text, setText] = useState('');
 
@@ -49,11 +51,11 @@ export function useTextPrompt() {
             onSubmitEditing={submit}
           />
           <View style={styles.actions}>
-            <Pressable onPress={close} style={styles.action} accessibilityRole="button" accessibilityLabel="Cancel">
-              <Text style={[styles.actionLabel, { color: colors.textSecondary }]}>Cancel</Text>
+            <Pressable onPress={close} style={styles.action} accessibilityRole="button" accessibilityLabel={t('Cancel')}>
+              <Text style={[styles.actionLabel, { color: colors.textSecondary }]}>{t('Cancel')}</Text>
             </Pressable>
-            <Pressable onPress={submit} style={styles.action} accessibilityRole="button" accessibilityLabel="OK">
-              <Text style={[styles.actionLabel, { color: colors.textPrimary }]}>OK</Text>
+            <Pressable onPress={submit} style={styles.action} accessibilityRole="button" accessibilityLabel={t('OK')}>
+              <Text style={[styles.actionLabel, { color: colors.textPrimary }]}>{t('OK')}</Text>
             </Pressable>
           </View>
         </View>

@@ -24,6 +24,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 export type MoreMenuItem = {
   key: string;
@@ -43,6 +44,7 @@ type Props = {
 };
 
 export default function MoreMenu({ visible, onClose, items }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   if (!visible) return null;
 
@@ -50,13 +52,13 @@ export default function MoreMenu({ visible, onClose, items }: Props) {
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>More</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('More')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
@@ -77,7 +79,7 @@ export default function MoreMenu({ visible, onClose, items }: Props) {
             <Text style={[styles.label, { color: colors.textPrimary }]}>{item.label}</Text>
             {item.active && (
               <View style={styles.activePill}>
-                <Text style={styles.activePillText}>On</Text>
+                <Text style={styles.activePillText}>{t('On')}</Text>
               </View>
             )}
           </Pressable>

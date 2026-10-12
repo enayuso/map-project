@@ -29,6 +29,7 @@ import {
   type SignedIn,
 } from './api';
 import { clearStoredSessionToken, getStoredSessionToken, setStoredSessionToken } from './sessionStorage';
+import { translate } from '../i18n/translate';
 
 export type UseProfile = {
   panelVisible: boolean;
@@ -174,7 +175,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
       const code = (e as { code?: string } | null)?.code;
       if (code !== appleAuth.Error.CANCELED) {
         logError('profile:signInWithApple', e);
-        setError('Could not sign in with Apple — try again.');
+        setError(translate('Could not sign in with Apple — try again.'));
       }
     } finally {
       setSigningIn(false);
@@ -199,7 +200,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
       setProfile(await updateProfile(token, { nickname }));
     } catch (e) {
       logError('profile:updateNickname', e);
-      setError('Could not update your nickname — try again.');
+      setError(translate('Could not update your nickname — try again.'));
     }
   };
 
@@ -210,7 +211,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
       setProfile(await updateProfile(token, { avatarEmoji }));
     } catch (e) {
       logError('profile:updateAvatar', e);
-      setError('Could not update your avatar — try again.');
+      setError(translate('Could not update your avatar — try again.'));
     }
   };
 
@@ -245,7 +246,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
       await resendVerificationCodeRequest(token);
     } catch (e) {
       logError('profile:resendVerificationCode', e);
-      setError('Could not resend the code — try again.');
+      setError(translate('Could not resend the code — try again.'));
     } finally {
       setVerifyingEmail(false);
     }

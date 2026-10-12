@@ -25,6 +25,7 @@ import {
 } from './api';
 import { addMyHazardReport, getMyHazardReports, removeMyHazardReport, type MyHazardReport } from './myReports';
 import { logError } from '../errors/logger';
+import { translate } from '../i18n/translate';
 
 type CurrentPosition = ReturnType<typeof useCurrentPosition>;
 
@@ -121,7 +122,7 @@ export function useHazards(
       if (center) point = { lat: center[1], lon: center[0] };
     }
     if (!point) {
-      setReportError('Could not determine a location.');
+      setReportError(translate('Could not determine a location.'));
       return;
     }
     setReportSubmitting(true);
@@ -135,7 +136,7 @@ export function useHazards(
       refresh();
     } catch (e) {
       logError('hazards:report', e, { type });
-      setReportError('Could not submit report — try again.');
+      setReportError(translate('Could not submit report — try again.'));
     } finally {
       setReportSubmitting(false);
     }

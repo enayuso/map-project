@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { useCurrentPosition } from '@maplibre/maplibre-react-native';
 import { createShare, getSharedPosition, SharingHttpError, stopShare, updateShare, type SharedPosition } from './api';
 import { logError } from '../errors/logger';
+import { translate } from '../i18n/translate';
 
 type CurrentPosition = ReturnType<typeof useCurrentPosition>;
 
@@ -115,7 +116,7 @@ export function useSharing(
   const startSharing = async () => {
     if (!locationEnabled) setLocationEnabled(true);
     if (!currentPosition) {
-      setError('Waiting for a GPS fix — try again in a moment.');
+      setError(translate('Waiting for a GPS fix — try again in a moment.'));
       return;
     }
     setBusy(true);
@@ -125,7 +126,7 @@ export function useSharing(
       setMyCode(code);
     } catch (e) {
       logError('sharing:start', e);
-      setError('Could not start sharing — try again.');
+      setError(translate('Could not start sharing — try again.'));
     } finally {
       setBusy(false);
     }

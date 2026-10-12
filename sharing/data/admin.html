@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moderation — BelizeMap</title>
+<title>Console — BelizeMap</title>
 <style>
   :root { color-scheme: light dark; }
   body {
@@ -38,6 +38,15 @@
   .status-msg.ok { color: #2a7a63; }
   .empty { color: #7a7466; font-style: italic; font-size: 0.9rem; }
   #app { display: none; }
+  fieldset.cfg { border: 1px solid #e4ddcc; border-radius: 8px; margin: 12px 0; padding: 8px 14px 12px; }
+  fieldset.cfg legend { font-weight: 600; padding: 0 6px; text-transform: capitalize; }
+  .cfg-row { display: grid; grid-template-columns: 1fr minmax(120px, 220px); gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px dashed #e4ddcc; }
+  .cfg-row:last-child { border-bottom: none; }
+  .cfg-row .hint { display: block; color: #7a7466; font-size: 0.8rem; }
+  .cfg-row input[type="number"], .cfg-row select, .cfg-row input[type="text"] { width: 100%; box-sizing: border-box; font-size: 0.95rem; padding: 5px 8px; border: 1px solid #cfc6b0; border-radius: 6px; }
+  .cfg-row input[type="checkbox"] { width: 20px; height: 20px; justify-self: end; }
+  .cfg-row.changed { background: #fff6d6; }
+
   .toolbar { display: flex; gap: 8px; align-items: center; }
   /* Placed last on purpose — with equal specificity, source order decides
      the tie, so this has to come after every base rule it overrides
@@ -46,20 +55,22 @@
     body { color: #e9e4d8; background: #17140f; }
     a { color: #8fd0c0; }
     h2 { border-bottom-color: #3a352a; }
-    input[type="password"], input[type="text"] { background: #221e17; color: #e9e4d8; border-color: #4a4436; }
+    input[type="password"], input[type="text"], input[type="number"], select, textarea { background: #221e17; color: #e9e4d8; border-color: #4a4436; }
     button { background: #221e17; color: #e9e4d8; border-color: #4a4436; }
     button.danger { color: #e08a7d; border-color: #8a4a3d; }
     button.primary { color: #7fcbb0; border-color: #3d6a5a; }
     .card { background: #1e1a13; border-color: #3a352a; }
     .muted { color: #b3ab98; }
     .pill { background: #3a352a; }
+    fieldset.cfg, .cfg-row { border-color: #3a352a; }
+    .cfg-row.changed { background: #3a3318; }
   }
 </style>
 </head>
 <body>
 
 <div id="lock" class="lock-screen">
-  <h1>Moderation</h1>
+  <h1>Console</h1>
   <p class="muted">Enter the admin token to continue.</p>
   <form id="lock-form">
     <input type="password" id="token-input" placeholder="Admin token" autocomplete="off">
@@ -70,11 +81,23 @@
 
 <div id="app">
   <div class="card-row">
-    <h1 style="border:none; margin:0;">Moderation</h1>
+    <h1 style="border:none; margin:0;">Console</h1>
     <button id="lock-btn">Lock</button>
   </div>
-  <p class="muted">Flagged hazard reports and pending place corrections — the same queues as
-  <code>scripts/review_hazard_reports.py</code> / <code>scripts/review_poi_corrections.py</code>, as a web page instead of a CLI.</p>
+  <p class="muted">Remote app configuration, plus the moderation queues (flagged hazard reports, pending place corrections — the same as
+  <code>scripts/review_hazard_reports.py</code> / <code>scripts/review_poi_corrections.py</code>, as a web page instead of a CLI).</p>
+
+  <h2>
+    App configuration
+    <span class="toolbar">
+      <button id="cfg-save" class="primary">Save changes</button>
+      <button id="cfg-reset" class="danger">Reset to defaults</button>
+    </span>
+  </h2>
+  <p class="muted">Feature switches, voice, navigation distances, map limits and a top-of-app banner. The app fetches this at launch
+  (<code>GET /config</code>) and works with defaults if it can't. Highlighted rows differ from the saved value. Backend URLs and API keys are deliberately not configurable here.</p>
+  <p class="status-msg" id="cfg-status"></p>
+  <div id="cfg-form"></div>
 
   <h2>Flagged hazard reports <button id="refresh-hazards">Refresh</button></h2>
   <p class="status-msg" id="hazards-status"></p>
@@ -114,6 +137,7 @@
   function showApp() {
     lockEl.style.display = 'none';
     appEl.style.display = 'block';
+    loadConfig();
     loadHazards();
     loadCorrections();
   }
@@ -177,6 +201,120 @@
   }
   document.getElementById('manual-action-dismiss').addEventListener('click', function () {
     document.getElementById('manual-action-banner').hidden = true;
+  });
+
+  // --- App configuration (form generated from the server's JSON schema) --
+
+  var cfgSaved = null;   // last value from the server
+  var cfgSchema = null;
+
+  function resolveRef(node) {
+    if (node.$ref) { var name = node.$ref.split('/').pop(); return cfgSchema.$defs[name]; }
+    if (node.allOf && node.allOf[0] && node.allOf[0].$ref) { return resolveRef(node.allOf[0]); }
+    return node;
+  }
+
+  function loadConfig() {
+    setStatus('cfg-status', 'Loading…');
+    authedFetch('/admin/config')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        cfgSchema = data.schema;
+        cfgSaved = data.config;
+        renderConfigForm(data.config);
+        setStatus('cfg-status', data.updatedAt ? 'Last saved ' + new Date(data.updatedAt).toLocaleString() : 'Using built-in defaults (nothing saved yet).');
+      })
+      .catch(function (err) {
+        if (err.message !== 'unauthorized') setStatus('cfg-status', 'Failed to load: ' + err.message, 'error');
+      });
+  }
+
+  function renderConfigForm(cfg) {
+    var root = document.getElementById('cfg-form');
+    root.innerHTML = '';
+    Object.keys(cfgSchema.properties).forEach(function (group) {
+      var node = cfgSchema.properties[group];
+      var def = resolveRef(node);
+      if (def && def.properties) {
+        var fs = document.createElement('fieldset'); fs.className = 'cfg';
+        var lg = document.createElement('legend'); lg.textContent = (def.title && def.title !== group ? def.title : group); fs.appendChild(lg);
+        if (def.description) { var d = document.createElement('div'); d.className = 'muted'; d.textContent = def.description; fs.appendChild(d); }
+        Object.keys(def.properties).forEach(function (key) {
+          fs.appendChild(fieldRow(group, key, def.properties[key], cfg[group][key]));
+        });
+        root.appendChild(fs);
+      } else {
+        var fs2 = document.createElement('fieldset'); fs2.className = 'cfg';
+        fs2.appendChild(fieldRow(null, group, node, cfg[group]));
+        root.appendChild(fs2);
+      }
+    });
+  }
+
+  function fieldRow(group, key, prop, value) {
+    var row = document.createElement('div'); row.className = 'cfg-row';
+    row.dataset.group = group || ''; row.dataset.key = key;
+    var label = document.createElement('label');
+    label.innerHTML = escapeHtml(prop.title || key) + (prop.description ? '<span class="hint">' + escapeHtml(prop.description) + '</span>' : '');
+    var input;
+    if (prop.type === 'boolean') {
+      input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!value;
+    } else if (prop.enum) {
+      input = document.createElement('select');
+      prop.enum.forEach(function (o) { var op = document.createElement('option'); op.value = o; op.textContent = o; if (o === value) op.selected = true; input.appendChild(op); });
+    } else if (prop.type === 'integer' || prop.type === 'number') {
+      input = document.createElement('input'); input.type = 'number'; input.value = value;
+      if (prop.minimum !== undefined) input.min = prop.minimum;
+      if (prop.maximum !== undefined) input.max = prop.maximum;
+      if (prop.type === 'number') input.step = 'any';
+    } else {
+      input = document.createElement('input'); input.type = 'text'; input.value = value || '';
+      if (prop.maxLength) input.maxLength = prop.maxLength;
+    }
+    input.dataset.type = prop.type || 'string';
+    input.addEventListener('input', function () { row.classList.toggle('changed', String(readInput(input)) !== String(savedValue(group, key))); });
+    input.addEventListener('change', function () { row.classList.toggle('changed', String(readInput(input)) !== String(savedValue(group, key))); });
+    row.appendChild(label); row.appendChild(input);
+    return row;
+  }
+
+  function savedValue(group, key) { return group ? cfgSaved[group][key] : cfgSaved[key]; }
+
+  function readInput(input) {
+    var t = input.dataset.type;
+    if (t === 'boolean') return input.checked;
+    if (t === 'integer') return parseInt(input.value, 10);
+    if (t === 'number') return parseFloat(input.value);
+    return input.value;
+  }
+
+  function collectConfig() {
+    var out = JSON.parse(JSON.stringify(cfgSaved));
+    document.querySelectorAll('#cfg-form .cfg-row').forEach(function (row) {
+      var v = readInput(row.querySelector('input,select'));
+      if (row.dataset.group) out[row.dataset.group][row.dataset.key] = v; else out[row.dataset.key] = v;
+    });
+    return out;
+  }
+
+  document.getElementById('cfg-save').addEventListener('click', function () {
+    setStatus('cfg-status', 'Saving…');
+    authedFetch('/admin/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(collectConfig()) })
+      .then(function (res) {
+        if (res.ok) { setStatus('cfg-status', 'Saved. The app picks it up on its next launch.', 'ok'); loadConfig(); return; }
+        return res.json().then(function (e) {
+          var msg = Array.isArray(e.detail) ? e.detail.map(function (d) { return d.loc.slice(1).join('.') + ': ' + d.msg; }).join('; ') : (e.detail || 'rejected');
+          setStatus('cfg-status', 'Not saved — ' + msg, 'error');
+        });
+      })
+      .catch(function (err) { if (err.message !== 'unauthorized') setStatus('cfg-status', 'Failed: ' + err.message, 'error'); });
+  });
+
+  document.getElementById('cfg-reset').addEventListener('click', function () {
+    var btn = this;
+    armConfirm(btn, 'Click again to reset', function () {
+      authedFetch('/admin/config/reset', { method: 'POST' }).then(function () { loadConfig(); btn.dataset.armed = ''; btn.textContent = 'Reset to defaults'; });
+    });
   });
 
   // --- Hazard reports ---------------------------------------------------

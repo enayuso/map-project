@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 /**
  * "Pan the map to set a point" — Naver/Kakao's 지도에서 선택 ("select on the
@@ -40,6 +41,7 @@ type Props = {
 };
 
 export default function MapPointPicker({ field, preview, loading, onCancel, onConfirm }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     <>
@@ -49,13 +51,13 @@ export default function MapPointPicker({ field, preview, loading, onCancel, onCo
           onPress={onCancel}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Cancel">
+          accessibilityLabel={t('Cancel')}>
           <Text style={[styles.backLabel, { color: colors.textPrimary }]}>‹</Text>
         </Pressable>
         <Text style={[styles.title, { color: colors.textPrimary }]}>{FIELD_LABEL[field]}</Text>
       </View>
       <Text style={[styles.instruction, { color: colors.textPrimary }]} pointerEvents="none">
-        Move the map to set the location
+        {t('Move the map to set the location')}
       </Text>
 
       {/* Fixed at the exact screen center regardless of scroll/safe-area —
@@ -69,7 +71,7 @@ export default function MapPointPicker({ field, preview, loading, onCancel, onCo
         {loading && (
           <View style={styles.row}>
             <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Finding address…</Text>
+            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Finding address…')}</Text>
           </View>
         )}
         {!loading && preview && (
@@ -82,7 +84,7 @@ export default function MapPointPicker({ field, preview, loading, onCancel, onCo
         )}
         {!loading && !preview && (
           <Text style={[styles.addressSubtitle, { color: colors.textSecondary }]}>
-            Could not find an address here.
+            {t('Could not find an address here.')}
           </Text>
         )}
 
@@ -95,8 +97,8 @@ export default function MapPointPicker({ field, preview, loading, onCancel, onCo
           onPress={onConfirm}
           disabled={loading || !preview}
           accessibilityRole="button"
-          accessibilityLabel="Confirm">
-          <Text style={[styles.confirmLabel, { color: colors.onTextPrimary }]}>Confirm</Text>
+          accessibilityLabel={t('Confirm')}>
+          <Text style={[styles.confirmLabel, { color: colors.onTextPrimary }]}>{t('Confirm')}</Text>
         </Pressable>
       </View>
     </>

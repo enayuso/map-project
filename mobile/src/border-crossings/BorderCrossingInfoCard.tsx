@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BorderCrossing } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Bottom-sheet Modal, same pattern as src/places/PlaceCard.tsx and
 // src/hazards/HazardInfoCard.tsx — opens from tapping one of the two
@@ -29,6 +30,7 @@ type Props = {
 };
 
 export default function BorderCrossingInfoCard({ visible, crossing, onClose, onDirections, onDismiss }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
@@ -37,7 +39,7 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         {crossing && (
           <View style={[styles.card, { backgroundColor: colors.card }]}>
@@ -47,28 +49,28 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
                 style={[styles.closeButton, { backgroundColor: colors.divider }]}
                 onPress={onClose}
                 accessibilityRole="button"
-                accessibilityLabel="Close">
+                accessibilityLabel={t('Close')}>
                 <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
               </Pressable>
             </View>
 
             <ScrollView style={styles.body}>
-              <Text style={styles.sectionLabel}>Hours</Text>
+              <Text style={styles.sectionLabel}>{t('Hours')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.hours}</Text>
 
-              <Text style={styles.sectionLabel}>Documents needed</Text>
+              <Text style={styles.sectionLabel}>{t('Documents needed')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.documentsNeeded}</Text>
 
-              <Text style={styles.sectionLabel}>Fees</Text>
+              <Text style={styles.sectionLabel}>{t('Fees')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.fees}</Text>
 
-              <Text style={styles.sectionLabel}>⚠️ Common scams</Text>
+              <Text style={styles.sectionLabel}>{t('⚠️ Common scams')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.scamWarnings}</Text>
 
               <Text style={[styles.positionNote, { color: colors.textSecondary }]}>
-                {POSITION_SOURCE_LABELS[crossing.positionSource]}
+                {t(POSITION_SOURCE_LABELS[crossing.positionSource])}
               </Text>
-              <Text style={styles.lastVerified}>Last verified {crossing.lastVerifiedAt}</Text>
+              <Text style={styles.lastVerified}>{t('Last verified {date}', { date: crossing.lastVerifiedAt })}</Text>
             </ScrollView>
 
             <Pressable
@@ -76,7 +78,7 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
               onPress={() => onDirections(crossing)}
               accessibilityRole="button"
               accessibilityLabel={`Directions to ${crossing.name}`}>
-              <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>🧭 Directions</Text>
+              <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
             </Pressable>
           </View>
         )}

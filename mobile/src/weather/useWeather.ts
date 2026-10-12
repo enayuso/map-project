@@ -12,6 +12,7 @@ import type { MapRef } from '@maplibre/maplibre-react-native';
 import { fetchCurrentWeather, type CurrentWeather, type TempUnit } from './api';
 import { getTempUnitPreference, setTempUnitPreference } from './tempUnitPreference';
 import { logError } from '../errors/logger';
+import { translate } from '../i18n/translate';
 
 export type UseWeather = {
   visible: boolean;
@@ -53,7 +54,7 @@ export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels:
     } catch (e) {
       logError('weather:refresh', e);
       setWeather(null);
-      setError('Could not check the weather — try again.');
+      setError(translate('Could not check the weather — try again.'));
     } finally {
       setLoading(false);
     }

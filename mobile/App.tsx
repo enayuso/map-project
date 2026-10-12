@@ -112,6 +112,10 @@ import { logError } from './src/errors/logger';
 import { useErrorLog } from './src/errors/useErrorLog';
 import { useTheme } from './src/theme/ThemeContext';
 import { formatTemp } from './src/weather/api';
+import { useI18n } from './src/i18n/I18nContext';
+import { useRemoteConfig } from './src/remoteConfig/RemoteConfigContext';
+import RemoteBanner from './src/banner/RemoteBanner';
+import { translate } from './src/i18n/translate';
 
 // Belize City — the app's initial view. The user can pan/search anywhere in
 // the country from here; see the coverage note above.
@@ -139,8 +143,6 @@ const INITIAL_ZOOM = 13;
 // past which our vector tiles (maxzoom 16) just get upscaled with no new
 // detail — the same tradeoffs Kakao/Naver's own zoom limits make, just
 // calibrated to our smaller data footprint.
-const MIN_ZOOM = 7;
-const MAX_ZOOM = 19;
 
 // Matches the "sea" layer's real data extent (see scripts/import_water_
 // polygons.sh) — restricts panning so the map center can't wander into the
@@ -207,6 +209,11 @@ function placeFromFeature(feature: GeoJSON.Feature): SearchResult | null {
 }
 
 function App(): React.JSX.Element {
+  const { t, preference: languagePreference, cyclePreference: cycleLanguage } = useI18n();
+  const remoteConfig = useRemoteConfig();
+  const { features } = remoteConfig;
+  const MIN_ZOOM = remoteConfig.map.minZoom;
+  const MAX_ZOOM = remoteConfig.map.maxZoom;
   // Android draws edge-to-edge under the gesture/nav bar (targetSdk 36), so
   // bottom-anchored controls need to lift by its height. iOS's layout was
   // tuned without this and is left untouched (offset 0).
@@ -342,7 +349,7 @@ function App(): React.JSX.Element {
         setLocationPermitted(true);
       } else {
         setLocationEnabled(false);
-        Alert.alert('Location is off', 'Allow location access in Settings to see your position and use directions from here.');
+        Alert.alert(translate('Location is off'), translate('Allow location access in Settings to see your position and use directions from here.'));
       }
     });
     return () => {
@@ -585,14 +592,14 @@ function App(): React.JSX.Element {
       const center = await mapRef.current?.getCenter();
       if (!center) throw new Error('no map center');
       const [lon, lat] = center;
-      const nearby = await searchNearby(key, { lat, lon });
+      const nearby = await searchNearby(key, { lat, lon }, remoteConfig.map.categorySearchRadiusKm);
       setCategoryResults(
         nearby.map(r => ({ ...r, distanceKm: haversineKm({ lat, lon }, { lat: r.lat, lon: r.lon }) })),
       );
     } catch (e) {
       logError('category:nearby', e, { category: key });
       setCategoryResults([]);
-      setCategoryError('Could not load nearby places.');
+      setCategoryError(translate('Could not load nearby places.'));
     } finally {
       setCategoryLoading(false);
     }
@@ -795,7 +802,7 @@ function App(): React.JSX.Element {
     setOrigin({
       id: 'current-location',
       name: 'My location',
-      subtitle: 'Current position',
+      subtitle: translate('Current position'),
       lat: currentPosition.coords.latitude,
       lon: currentPosition.coords.longitude,
       kind: 'poi',
@@ -823,7 +830,7 @@ function App(): React.JSX.Element {
       const tapped: SearchResult = {
         id: `tapped-${lat},${lon}`,
         name: 'Dropped pin',
-        subtitle: 'Tapped on map',
+        subtitle: translate('Tapped on map'),
         lat,
         lon,
         kind: 'poi',
@@ -843,7 +850,7 @@ function App(): React.JSX.Element {
       meetup.selectParticipant(meetup.activeParticipantIndex, {
         id: `tapped-${lat},${lon}`,
         name: 'Dropped pin',
-        subtitle: 'Tapped on map',
+        subtitle: translate('Tapped on map'),
         lat,
         lon,
         kind: 'poi',
@@ -998,44 +1005,64 @@ function App(): React.JSX.Element {
   // rarely-tapped feature — see src/legal/api.ts's own comment for why
   // these open in the system browser instead of a native-rendered screen.
   const openLegalDocs = () => {
-    Alert.alert('Legal', undefined, [
-      { text: 'Privacy Policy', onPress: () => Linking.openURL(PRIVACY_POLICY_URL) },
-      { text: 'Terms of Service', onPress: () => Linking.openURL(TERMS_OF_SERVICE_URL) },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(translate('Legal'), undefined, [
+      { text: translate('Privacy Policy'), onPress: () => Linking.openURL(PRIVACY_POLICY_URL) },
+      { text: translate('Terms of Service'), onPress: () => Linking.openURL(TERMS_OF_SERVICE_URL) },
+      { text: translate('Cancel'), style: 'cancel' },
     ]);
+  };
+
+  // Console feature switches (see sharing/app/app_config.py) for the More-menu rows.
+  const menuFeatureFlags: Record<string, boolean> = {
+    weather: features.weather,
+    lists: features.savedLists,
+    offline: features.offlineMaps,
+    sharing: features.locationSharing,
+    hazards: features.hazards,
+    ferry: features.ferries,
+    dive: features.diveSites,
+    seasonal: features.seasonal,
   };
 
   const moreMenuItems: MoreMenuItem[] = [
     {
       key: 'profile',
       icon: profile.profile ? profile.profile.avatarEmoji : '👤',
-      label: profile.profile ? profile.profile.nickname : 'Sign in',
+      label: profile.profile ? profile.profile.nickname : translate('Sign in'),
       onPress: profile.toggle,
     },
-    { key: 'appearance', icon: '🌓', label: `Appearance: ${appearanceLabel}`, onPress: cyclePreference },
-    { key: 'weather', icon: '🌤️', label: 'Weather', onPress: weatherFeature.toggle },
-    { key: 'lists', icon: '📋', label: 'Saved lists', onPress: lists.toggleManager },
-    { key: 'offline', icon: '⬇️', label: 'Offline maps', onPress: offlineMaps.toggle },
-    { key: 'sharing', icon: '📡', label: 'Share my location', onPress: sharing.toggle },
+    { key: 'appearance', icon: '🌓', label: translate('Appearance: {mode}', { mode: translate(appearanceLabel) }), onPress: cyclePreference },
+    {
+      key: 'language',
+      icon: '🌐',
+      label: translate('Language: {lang}', {
+        lang: languagePreference === 'auto' ? translate('Auto') : languagePreference === 'es' ? 'Español' : 'English',
+      }),
+      onPress: cycleLanguage,
+    },
+    { key: 'weather', icon: '🌤️', label: translate('Weather'), onPress: weatherFeature.toggle },
+    { key: 'lists', icon: '📋', label: translate('Saved lists'), onPress: lists.toggleManager },
+    { key: 'offline', icon: '⬇️', label: translate('Offline maps'), onPress: offlineMaps.toggle },
+    { key: 'sharing', icon: '📡', label: translate('Share my location'), onPress: sharing.toggle },
     {
       key: 'hazards',
       icon: '⚠️',
-      label: 'Road hazards',
+      label: translate('Road hazards'),
       onPress: hazards.toggleLayer,
       active: hazards.layerVisible,
     },
-    { key: 'ferry', icon: '⛴️', label: 'Ferry schedules', onPress: ferries.toggle },
+    { key: 'ferry', icon: '⛴️', label: translate('Ferry schedules'), onPress: ferries.toggle },
     {
       key: 'dive',
       icon: '🤿',
-      label: 'Dive sites',
+      label: translate('Dive sites'),
       onPress: diveSites.toggle,
       active: diveSites.active,
     },
-    { key: 'seasonal', icon: '🌴', label: 'Seasonal highlights', onPress: seasonal.toggle },
-    { key: 'legal', icon: '📄', label: 'Privacy & Terms', onPress: openLegalDocs },
-    { key: 'contact', icon: '✉️', label: 'Contact / report a problem', onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
-    { key: 'errorLog', icon: '🐞', label: 'Error log', onPress: errorLog.toggle },
+    { key: 'seasonal', icon: '🌴', label: translate('Seasonal highlights'), onPress: seasonal.toggle },
+    { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
+    { key: 'contact', icon: '✉️', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
+    { key: 'errorLog', icon: '🐞', label: translate('Error log'), onPress: errorLog.toggle },
   ];
 
   return (
@@ -1229,6 +1256,8 @@ function App(): React.JSX.Element {
             ))}
       </Map>
 
+      <RemoteBanner />
+
       <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
 
       {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
@@ -1309,32 +1338,38 @@ function App(): React.JSX.Element {
       )}
 
       {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
-        <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />
+        features.categories && <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />
       )}
 
       {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
         <View style={styles.directionsButtonWrap}>
+          {features.directions && (
           <Pressable
             style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
             onPress={toggleRouting}
             accessibilityRole="button"
-            accessibilityLabel="Directions">
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>🧭 Directions</Text>
+            accessibilityLabel={t('Directions')}>
+            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
           </Pressable>
+          )}
+          {features.meetup && (
           <Pressable
             style={[styles.meetupButton, { backgroundColor: colors.textPrimary }]}
             onPress={toggleMeetup}
             accessibilityRole="button"
-            accessibilityLabel="Meet Up">
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>🤝 Meet Up</Text>
+            accessibilityLabel={t('Meet Up')}>
+            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>{t('🤝 Meet Up')}</Text>
           </Pressable>
+          )}
+          {features.measure && (
           <Pressable
             style={[styles.meetupButton, { backgroundColor: colors.textPrimary }]}
             onPress={toggleMeasure}
             accessibilityRole="button"
-            accessibilityLabel="Measure">
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>📏 Measure</Text>
+            accessibilityLabel={t('Measure')}>
+            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]}>{t('📏 Measure')}</Text>
           </Pressable>
+          )}
         </View>
       )}
 
@@ -1365,7 +1400,7 @@ function App(): React.JSX.Element {
             onPress={handleZoomIn}
             disabled={currentZoom >= MAX_ZOOM}
             accessibilityRole="button"
-            accessibilityLabel="Zoom in">
+            accessibilityLabel={t('Zoom in')}>
             <Text style={[styles.zoomButtonText, { color: colors.textPrimary }]}>＋</Text>
           </Pressable>
           <View style={[styles.zoomDivider, { backgroundColor: colors.divider }]} />
@@ -1374,7 +1409,7 @@ function App(): React.JSX.Element {
             onPress={handleZoomOut}
             disabled={currentZoom <= MIN_ZOOM}
             accessibilityRole="button"
-            accessibilityLabel="Zoom out">
+            accessibilityLabel={t('Zoom out')}>
             <Text style={[styles.zoomButtonText, { color: colors.textPrimary }]}>－</Text>
           </Pressable>
         </View>
@@ -1385,7 +1420,7 @@ function App(): React.JSX.Element {
           style={[styles.locateButton, { backgroundColor: colors.card, bottom: styles.locateButton.bottom + bottomInset }]}
           onPress={handleLocateMe}
           accessibilityRole="button"
-          accessibilityLabel="Show my location">
+          accessibilityLabel={t('Show my location')}>
           <Text style={styles.locateButtonText}>📍</Text>
         </Pressable>
       )}
@@ -1397,12 +1432,12 @@ function App(): React.JSX.Element {
        * source and scripts/build_satellite_mosaic.sh for where the imagery
        * comes from.
        */}
-      {!pickingMapPointFor && (
+      {!pickingMapPointFor && features.satellite && (
         <Pressable
           style={[styles.satelliteButton, { backgroundColor: colors.card, bottom: styles.satelliteButton.bottom + bottomInset }]}
           onPress={() => setShowSatellite(v => !v)}
           accessibilityRole="button"
-          accessibilityLabel={showSatellite ? 'Switch to map view' : 'Switch to satellite view'}
+          accessibilityLabel={showSatellite ? t('Switch to map view') : t('Switch to satellite view')}
           accessibilityState={{ selected: showSatellite }}>
           <Text style={styles.satelliteButtonText}>{showSatellite ? '🗺️' : '🛰️'}</Text>
         </Pressable>
@@ -1425,7 +1460,7 @@ function App(): React.JSX.Element {
           ]}
           onPress={moreMenu.toggle}
           accessibilityRole="button"
-          accessibilityLabel="More"
+          accessibilityLabel={t('More')}
           accessibilityState={{ selected: hazards.layerVisible || diveSites.active }}>
           <Text style={styles.satelliteButtonText}>☰</Text>
         </Pressable>
@@ -1442,13 +1477,13 @@ function App(): React.JSX.Element {
               style={styles.reportHazardPill}
               onPress={hazards.openReport}
               accessibilityRole="button"
-              accessibilityLabel="Report a road hazard">
-              <Text style={styles.reportHazardPillLabel}>🚧 Report hazard</Text>
+              accessibilityLabel={t('Report a road hazard')}>
+              <Text style={styles.reportHazardPillLabel}>{t('🚧 Report hazard')}</Text>
             </Pressable>
           </View>
         )}
 
-      <MoreMenu visible={moreMenu.visible} onClose={moreMenu.close} items={moreMenuItems} />
+      <MoreMenu visible={moreMenu.visible} onClose={moreMenu.close} items={moreMenuItems.filter(i => menuFeatureFlags[i.key] !== false)} />
 
       <ErrorLogPanel
         visible={errorLog.visible}
@@ -1512,7 +1547,7 @@ function App(): React.JSX.Element {
         sharingError={sharing.error}
         onStartSharing={sharing.startSharing}
         onStopSharing={sharing.stopSharing}
-        viewedLabel={sharing.viewedPosition ? sharing.viewedPosition.label ?? 'Shared location' : null}
+        viewedLabel={sharing.viewedPosition ? sharing.viewedPosition.label ?? t('Shared location') : null}
         viewingBusy={sharing.viewingBusy}
         viewingError={sharing.viewingError}
         onStartViewing={sharing.startViewing}

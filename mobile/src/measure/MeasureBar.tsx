@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 export type MeasureMode = 'distance' | 'area';
 
@@ -23,6 +24,7 @@ export default function MeasureBar({
   onClear,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     <View style={styles.container}>
@@ -37,7 +39,7 @@ export default function MeasureBar({
               ]}
               onPress={() => onChangeMode('distance')}
               accessibilityRole="button"
-              accessibilityLabel="Distance"
+              accessibilityLabel={t('Distance')}
               accessibilityState={{ selected: mode === 'distance' }}>
               <Text
                 style={[
@@ -46,7 +48,7 @@ export default function MeasureBar({
                   mode === 'distance' && styles.modeLabelActive,
                   mode === 'distance' && { color: colors.onTextPrimary },
                 ]}>
-                📏 Distance
+                {t('📏 Distance')}
               </Text>
             </Pressable>
             <Pressable
@@ -57,7 +59,7 @@ export default function MeasureBar({
               ]}
               onPress={() => onChangeMode('area')}
               accessibilityRole="button"
-              accessibilityLabel="Area"
+              accessibilityLabel={t('Area')}
               accessibilityState={{ selected: mode === 'area' }}>
               <Text
                 style={[
@@ -66,7 +68,7 @@ export default function MeasureBar({
                   mode === 'area' && styles.modeLabelActive,
                   mode === 'area' && { color: colors.onTextPrimary },
                 ]}>
-                ⬜ Area
+                {t('⬜ Area')}
               </Text>
             </Pressable>
           </View>
@@ -75,8 +77,8 @@ export default function MeasureBar({
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Done">
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕ Done</Text>
+            accessibilityLabel={t('Done')}>
+            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('✕ Done')}</Text>
           </Pressable>
         </View>
 
@@ -95,14 +97,14 @@ export default function MeasureBar({
               disabled={pointCount === 0}
               hitSlop={6}
               accessibilityRole="button"
-              accessibilityLabel="Undo">
+              accessibilityLabel={t('Undo')}>
               <Text
                 style={[
                   styles.smallButtonLabel,
                   { color: colors.textPrimary },
                   pointCount === 0 && styles.smallButtonLabelDisabled,
                 ]}>
-                ↺ Undo
+                {t('↺ Undo')}
               </Text>
             </Pressable>
             {/* Kakao's own mobile tool uses a single red X for this — see
@@ -118,7 +120,7 @@ export default function MeasureBar({
               disabled={pointCount === 0}
               hitSlop={6}
               accessibilityRole="button"
-              accessibilityLabel="Clear measurement">
+              accessibilityLabel={t('Clear measurement')}>
               <Text
                 style={[
                   styles.smallButtonLabel,
@@ -127,7 +129,7 @@ export default function MeasureBar({
                   { color: colors.danger },
                   pointCount === 0 && styles.smallButtonLabelDisabled,
                 ]}>
-                ✕ Clear
+                {t('✕ Clear')}
               </Text>
             </Pressable>
           </View>

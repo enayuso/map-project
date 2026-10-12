@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { maneuverIcon } from './navigation';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   visible: boolean;
@@ -41,6 +42,7 @@ export default function NavigationBar({
   onEnd,
   modeIcon = '🚗',
 }: Props) {
+  const { t } = useI18n();
   if (!visible) return null;
 
   // Rounded once and reused below (the badge's displayed digits and its
@@ -78,24 +80,24 @@ export default function NavigationBar({
        * guess.
        */}
       {roundedSpeedMph !== null && (
-        <View style={styles.speedBadge} accessibilityLabel={`Current speed ${roundedSpeedMph} miles per hour`}>
+        <View style={styles.speedBadge} accessibilityLabel={t('Current speed {mph} miles per hour', { mph: roundedSpeedMph })}>
           <Text style={styles.speedValue}>{roundedSpeedMph}</Text>
-          <Text style={styles.speedUnit}>mph</Text>
+          <Text style={styles.speedUnit}>{t('mph')}</Text>
         </View>
       )}
 
       <View style={styles.bottomBar}>
         <Text style={styles.summary}>
           {arrived
-            ? 'Trip complete'
-            : `${modeIcon} ${Math.round(remainingDurationMin)} min · ${remainingDistanceKm.toFixed(1)} km remaining`}
+            ? t('Trip complete')
+            : `${modeIcon} ${t('{min} min · {km} km remaining', { min: Math.round(remainingDurationMin), km: remainingDistanceKm.toFixed(1) })}`}
         </Text>
         <Pressable
           style={styles.endButton}
           onPress={onEnd}
           accessibilityRole="button"
-          accessibilityLabel="End navigation">
-          <Text style={styles.endLabel}>✕ End</Text>
+          accessibilityLabel={t('End navigation')}>
+          <Text style={styles.endLabel}>{t('✕ End')}</Text>
         </Pressable>
       </View>
     </>

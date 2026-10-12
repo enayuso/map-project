@@ -11,6 +11,7 @@ import {
 import type { OfflinePackStatus } from '@maplibre/maplibre-react-native';
 import type { PackMetadata } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 export type PackListItem = {
   id: string;
@@ -48,6 +49,7 @@ export default function OfflineMapsPanel({
   packs,
   onDeletePack,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   if (!visible) return null;
 
@@ -55,26 +57,25 @@ export default function OfflineMapsPanel({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>⬇️ Offline maps</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('⬇️ Offline maps')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
 
         <Text style={[styles.hint, { color: colors.textSecondary }]}>
-          Downloads what's currently on screen — pan/zoom to the area you want first, then
-          download it. Works offline afterward, no signal needed.
+          {t('Downloads what\'s currently on screen — pan/zoom to the area you want first, then download it. Works offline afterward, no signal needed.')}
         </Text>
 
         <View style={styles.downloadRow}>
           <TextInput
             style={[styles.labelInput, { borderColor: colors.dividerStrong, color: colors.textPrimary }]}
-            placeholder="Name this area (optional)"
+            placeholder={t('Name this area (optional)')}
             placeholderTextColor={colors.textSecondary}
             value={label}
             onChangeText={onChangeLabel}
@@ -85,18 +86,18 @@ export default function OfflineMapsPanel({
             onPress={onDownloadCurrentArea}
             disabled={downloading}
             accessibilityRole="button"
-            accessibilityLabel="Download">
+            accessibilityLabel={t('Download')}>
             {downloading ? (
               <ActivityIndicator size="small" color={colors.onTextPrimary} />
             ) : (
-              <Text style={[styles.downloadLabel, { color: colors.onTextPrimary }]}>Download</Text>
+              <Text style={[styles.downloadLabel, { color: colors.onTextPrimary }]}>{t('Download')}</Text>
             )}
           </Pressable>
         </View>
 
         {downloading && downloadStatus && (
           <Text style={[styles.progressText, { color: colors.accent }]}>
-            {downloadStatus.percentage.toFixed(0)}% — {formatBytes(downloadStatus.completedResourceSize)} so far
+            {t('{pct}% — {size} so far', { pct: downloadStatus.percentage.toFixed(0), size: formatBytes(downloadStatus.completedResourceSize) })}
           </Text>
         )}
         {downloadError && <Text style={[styles.errorText, { color: colors.danger }]}>{downloadError}</Text>}
@@ -104,13 +105,13 @@ export default function OfflineMapsPanel({
         {packs.length > 0 && (
           <>
             <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Downloaded areas</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Downloaded areas')}</Text>
             <ScrollView style={styles.list}>
               {packs.map(pack => (
                 <View key={pack.id} style={[styles.packRow, { borderBottomColor: colors.divider }]}>
                   <View style={styles.packInfo}>
                     <Text style={[styles.packLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {pack.metadata.label || 'Unnamed area'}
+                      {pack.metadata.label || t('Unnamed area')}
                     </Text>
                     <Text style={[styles.packSize, { color: colors.textSecondary }]}>{formatBytes(pack.sizeBytes)}</Text>
                   </View>
@@ -119,8 +120,8 @@ export default function OfflineMapsPanel({
                     onPress={() => onDeletePack(pack.id)}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`Delete ${pack.metadata.label || 'Unnamed area'}`}>
-                    <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete</Text>
+                    accessibilityLabel={`Delete ${pack.metadata.label || t('Unnamed area')}`}>
+                    <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
                   </Pressable>
                 </View>
               ))}

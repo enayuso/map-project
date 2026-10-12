@@ -4,6 +4,8 @@ import appleAuth, { AppleButton } from '@invertase/react-native-apple-authentica
 import { useTheme } from '../theme/ThemeContext';
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../legal/api';
 import { AVATAR_EMOJI_CHOICES, type Profile } from './api';
+import { useI18n } from '../i18n/I18nContext';
+import { translate } from '../i18n/translate';
 
 // Naver/Kakao both have profile creation/customization — see
 // docs/research/14-naver-kakao-profile-systems.md for the research this is
@@ -64,6 +66,7 @@ export default function ProfilePanel({
   onVerifyEmail,
   onResendVerificationCode,
 }: Props) {
+  const { t } = useI18n();
   const { colors, scheme } = useTheme();
   const [nicknameDraft, setNicknameDraft] = useState('');
   const [authMode, setAuthMode] = useState<AuthMode>('signup');
@@ -124,11 +127,11 @@ export default function ProfilePanel({
 
   const confirmDeleteAccount = () => {
     Alert.alert(
-      'Delete your account?',
-      'This permanently removes your profile and signs you out everywhere. This can\'t be undone.',
+      translate('Delete your account?'),
+      translate("This permanently removes your profile and signs you out everywhere. This can't be undone."),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete Account', style: 'destructive', onPress: onDeleteAccount },
+        { text: translate('Cancel'), style: 'cancel' },
+        { text: translate('Delete Account'), style: 'destructive', onPress: onDeleteAccount },
       ],
     );
   };
@@ -137,13 +140,13 @@ export default function ProfilePanel({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>👤 Profile</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('👤 Profile')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
@@ -155,12 +158,12 @@ export default function ProfilePanel({
             {!profile.emailVerified && (
               <View style={[styles.verifyBanner, { backgroundColor: colors.divider }]}>
                 <Text style={[styles.verifyBannerText, { color: colors.textPrimary }]}>
-                  📧 Enter the code sent to your email to verify your account.
+                  {t('📧 Enter the code sent to your email to verify your account.')}
                 </Text>
                 <View style={styles.verifyRow}>
                   <TextInput
                     style={[styles.verifyInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-                    placeholder="6-digit code"
+                    placeholder={t('6-digit code')}
                     placeholderTextColor={colors.textSecondary}
                     value={verifyCodeDraft}
                     onChangeText={text => setVerifyCodeDraft(text.replace(/[^0-9]/g, '').slice(0, 6))}
@@ -168,7 +171,7 @@ export default function ProfilePanel({
                     maxLength={6}
                     returnKeyType="done"
                     onSubmitEditing={() => verifyCodeDraft.length === 6 && onVerifyEmail(verifyCodeDraft)}
-                    accessibilityLabel="Verification code"
+                    accessibilityLabel={t('Verification code')}
                   />
                   <Pressable
                     style={[
@@ -179,11 +182,11 @@ export default function ProfilePanel({
                     onPress={() => onVerifyEmail(verifyCodeDraft)}
                     disabled={verifyCodeDraft.length !== 6 || verifyingEmail}
                     accessibilityRole="button"
-                    accessibilityLabel="Verify code">
+                    accessibilityLabel={t('Verify code')}>
                     {verifyingEmail ? (
                       <ActivityIndicator size="small" color={colors.onTextPrimary} />
                     ) : (
-                      <Text style={[styles.verifyButtonLabel, { color: colors.onTextPrimary }]}>Verify</Text>
+                      <Text style={[styles.verifyButtonLabel, { color: colors.onTextPrimary }]}>{t('Verify')}</Text>
                     )}
                   </Pressable>
                 </View>
@@ -192,7 +195,7 @@ export default function ProfilePanel({
                   disabled={verifyingEmail}
                   accessibilityRole="button"
                   hitSlop={4}>
-                  <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>Resend code</Text>
+                  <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Resend code')}</Text>
                 </Pressable>
               </View>
             )}
@@ -210,14 +213,14 @@ export default function ProfilePanel({
                   ]}
                   onPress={() => onUpdateAvatar(choice)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Use ${choice} as your avatar`}
+                  accessibilityLabel={t('Use {emoji} as your avatar', { emoji: choice })}
                   accessibilityState={{ selected: choice === profile.avatarEmoji }}>
                   <Text style={styles.avatarEmoji}>{choice}</Text>
                 </Pressable>
               ))}
             </View>
 
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Nickname</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>{t('Nickname')}</Text>
             <View style={styles.nicknameRow}>
               <TextInput
                 style={[styles.nicknameInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
@@ -227,36 +230,36 @@ export default function ProfilePanel({
                 autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={() => nicknameChanged && onUpdateNickname(trimmedDraft)}
-                accessibilityLabel="Nickname"
+                accessibilityLabel={t('Nickname')}
               />
               {nicknameChanged && (
                 <Pressable
                   style={[styles.saveButton, { backgroundColor: colors.textPrimary }]}
                   onPress={() => onUpdateNickname(trimmedDraft)}
                   accessibilityRole="button"
-                  accessibilityLabel="Save nickname">
-                  <Text style={[styles.saveLabel, { color: colors.onTextPrimary }]}>Save</Text>
+                  accessibilityLabel={t('Save nickname')}>
+                  <Text style={[styles.saveLabel, { color: colors.onTextPrimary }]}>{t('Save')}</Text>
                 </Pressable>
               )}
             </View>
 
             <Text style={[styles.memberSince, { color: colors.textSecondary }]}>
-              Member since {formatMemberSince(profile.memberSince)}
+              {t('Member since {date}', { date: formatMemberSince(profile.memberSince) })}
             </Text>
 
             <Pressable
               style={[styles.signOutButton, { backgroundColor: colors.divider }]}
               onPress={onSignOut}
               accessibilityRole="button"
-              accessibilityLabel="Sign out">
-              <Text style={[styles.signOutLabel, { color: colors.textPrimary }]}>Sign out</Text>
+              accessibilityLabel={t('Sign out')}>
+              <Text style={[styles.signOutLabel, { color: colors.textPrimary }]}>{t('Sign out')}</Text>
             </Pressable>
 
             <Pressable
               onPress={confirmDeleteAccount}
               accessibilityRole="button"
-              accessibilityLabel="Delete account">
-              <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete account</Text>
+              accessibilityLabel={t('Delete account')}>
+              <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete account')}</Text>
             </Pressable>
           </ScrollView>
         ) : (
@@ -269,7 +272,7 @@ export default function ProfilePanel({
 
             <TextInput
               style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-              placeholder="Email"
+              placeholder={t('Email')}
               placeholderTextColor={colors.textSecondary}
               value={emailDraft}
               onChangeText={setEmailDraft}
@@ -277,11 +280,11 @@ export default function ProfilePanel({
               autoCorrect={false}
               keyboardType="email-address"
               textContentType="emailAddress"
-              accessibilityLabel="Email"
+              accessibilityLabel={t('Email')}
             />
             <TextInput
               style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-              placeholder={authMode === 'signup' ? `Password (min ${PASSWORD_MIN_LENGTH} characters)` : 'Password'}
+              placeholder={authMode === 'signup' ? t('Password (min {n} characters)', { n: PASSWORD_MIN_LENGTH }) : t('Password')}
               placeholderTextColor={colors.textSecondary}
               value={passwordDraft}
               onChangeText={setPasswordDraft}
@@ -291,7 +294,7 @@ export default function ProfilePanel({
               textContentType={authMode === 'signup' ? 'newPassword' : 'password'}
               returnKeyType="done"
               onSubmitEditing={submitAuthForm}
-              accessibilityLabel="Password"
+              accessibilityLabel={t('Password')}
             />
 
             {authMode === 'signup' && (
@@ -300,7 +303,7 @@ export default function ProfilePanel({
                 onPress={() => setTermsAccepted(v => !v)}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: termsAccepted }}
-                accessibilityLabel="Agree to the Terms of Service and Privacy Policy">
+                accessibilityLabel={t('Agree to the Terms of Service and Privacy Policy')}>
                 <View
                   style={[
                     styles.checkbox,
@@ -310,17 +313,17 @@ export default function ProfilePanel({
                   {termsAccepted && <Text style={[styles.checkboxMark, { color: colors.onTextPrimary }]}>✓</Text>}
                 </View>
                 <Text style={[styles.termsText, { color: colors.textSecondary }]}>
-                  I agree to the{' '}
+                  {t('I agree to the')}{' '}
                   <Text
                     style={[styles.termsLink, { color: colors.accent }]}
                     onPress={() => Linking.openURL(TERMS_OF_SERVICE_URL)}>
-                    Terms of Service
+                    {t('Terms of Service')}
                   </Text>{' '}
-                  and{' '}
+                  {t('and')}{' '}
                   <Text
                     style={[styles.termsLink, { color: colors.accent }]}
                     onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
-                    Privacy Policy
+                    {t('Privacy Policy')}
                   </Text>
                 </Text>
               </Pressable>
@@ -363,7 +366,7 @@ export default function ProfilePanel({
               <>
                 <View style={styles.dividerRow}>
                   <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
-                  <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
+                  <Text style={[styles.dividerText, { color: colors.textSecondary }]}>{t('or')}</Text>
                   <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
                 </View>
                 <AppleButton

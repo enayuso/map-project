@@ -17,6 +17,7 @@ import { Alert } from 'react-native';
 import { submitPOICorrection, type CorrectionField } from './api';
 import { logError } from '../errors/logger';
 import type { SearchResult } from '../search/api';
+import { translate } from '../i18n/translate';
 
 export type UsePOICorrection = {
   target: SearchResult | null;
@@ -46,10 +47,10 @@ export function usePOICorrection(): UsePOICorrection {
         note: note || undefined,
       });
       setTarget(null);
-      Alert.alert('Thanks!', "Your report was submitted — someone will review it before anything changes.");
+      Alert.alert(translate('Thanks!'), translate('Your report was submitted — someone will review it before anything changes.'));
     } catch (e) {
       logError('poiCorrection:submit', e, { field });
-      setError('Could not submit — try again.');
+      setError(translate('Could not submit — try again.'));
     } finally {
       setSubmitting(false);
     }

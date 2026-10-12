@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { FerryRoute } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Bottom-sheet Modal, same pattern as src/lists/ListViewSheet.tsx. Content
 // is deliberately upfront about being curated, not live — see api.ts's
@@ -22,6 +23,7 @@ type Props = {
 };
 
 export default function FerryPanel({ visible, loading, error, routes, onClose, onDismiss }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
@@ -30,29 +32,28 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>⛴️ Water taxis &amp; ferries</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('⛴️ Water taxis & ferries')}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            Curated from operators' own published schedules, not a live feed — always confirm times
-            directly before traveling.
+            {t('Curated from operators\' own published schedules, not a live feed — always confirm times directly before traveling.')}
           </Text>
 
           {loading && (
             <View style={styles.centerRow}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading routes…</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Loading routes…')}</Text>
             </View>
           )}
           {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
@@ -65,7 +66,7 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
                     <Text style={[styles.routeName, { color: colors.textPrimary }]}>{route.name}</Text>
                     {route.isInternational && (
                       <View style={[styles.intlBadge, { backgroundColor: colors.accent }]}>
-                        <Text style={styles.intlBadgeText}>International</Text>
+                        <Text style={styles.intlBadgeText}>{t('International')}</Text>
                       </View>
                     )}
                   </View>
@@ -77,7 +78,7 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
                       onPress={() => op.url && Linking.openURL(op.url)}
                       disabled={!op.url}
                       accessibilityRole="button"
-                      accessibilityLabel={op.url ? `Open ${op.name} website` : op.name}>
+                      accessibilityLabel={op.url ? t('Open {name} website', { name: op.name }) : op.name}>
                       <Text style={[styles.operatorName, { color: colors.accent }]}>
                         {op.name}
                         {op.url ? '  ↗' : ''}
@@ -93,14 +94,14 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
                     <View style={styles.departuresBlock}>
                       {route.sampleDepartures.map(d => (
                         <Text key={d.from} style={[styles.departureLine, { color: colors.textPrimary }]}>
-                          From {d.from}: {d.times.join(', ')}
+                          {t('From {place}: {times}', { place: d.from, times: d.times.join(', ') })}
                         </Text>
                       ))}
                     </View>
                   )}
 
                   <Text style={[styles.routeNotes, { color: colors.textSecondary }]}>{route.notes}</Text>
-                  <Text style={styles.lastVerified}>Last verified {route.lastVerifiedAt}</Text>
+                  <Text style={styles.lastVerified}>{t('Last verified {date}', { date: route.lastVerifiedAt })}</Text>
                 </View>
               ))}
             </ScrollView>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { HAZARD_TYPE_LABELS, type HazardType } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Same "quick, dismissable utility overlay" pattern as src/sharing/
 // SharingPanel.tsx — a plain top-anchored card, not a Modal (this app's
@@ -37,6 +38,7 @@ export default function ReportHazardSheet({
   error,
   onSubmit,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const [type, setType] = useState<HazardType>('hazard');
   const [note, setNote] = useState('');
@@ -53,39 +55,39 @@ export default function ReportHazardSheet({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>🚧 Report a hazard</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🚧 Report a hazard')}</Text>
           <Pressable
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close">
+            accessibilityLabel={t('Close')}>
             <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
           </Pressable>
         </View>
 
-        <Text style={[styles.hint, { color: colors.textSecondary }]}>Reporting {locationLabel}. Visible to nearby drivers for a few hours.</Text>
+        <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Reporting {place}. Visible to nearby drivers for a few hours.', { place: locationLabel })}</Text>
 
         <View style={styles.typeGrid}>
-          {HAZARD_TYPES.map(t => (
+          {HAZARD_TYPES.map(ht => (
             <Pressable
-              key={t}
+              key={ht}
               style={[
                 styles.typeChip,
-                type === t && styles.typeChipActive,
-                { backgroundColor: type === t ? colors.textPrimary : colors.divider },
+                type === ht && styles.typeChipActive,
+                { backgroundColor: type === ht ? colors.textPrimary : colors.divider },
               ]}
-              onPress={() => setType(t)}
+              onPress={() => setType(ht)}
               accessibilityRole="button"
-              accessibilityLabel={HAZARD_TYPE_ACCESSIBLE_LABELS[t]}
-              accessibilityState={{ selected: type === t }}>
+              accessibilityLabel={t(HAZARD_TYPE_ACCESSIBLE_LABELS[ht])}
+              accessibilityState={{ selected: type === ht }}>
               <Text
                 style={[
                   styles.typeLabel,
-                  type === t && styles.typeLabelActive,
-                  { color: type === t ? colors.onTextPrimary : colors.textPrimary },
+                  type === ht && styles.typeLabelActive,
+                  { color: type === ht ? colors.onTextPrimary : colors.textPrimary },
                 ]}>
-                {HAZARD_TYPE_LABELS[t]}
+                {t(HAZARD_TYPE_LABELS[ht])}
               </Text>
             </Pressable>
           ))}
@@ -93,7 +95,7 @@ export default function ReportHazardSheet({
 
         <TextInput
           style={[styles.noteInput, { borderColor: colors.dividerStrong, color: colors.textPrimary }]}
-          placeholder={'Optional note (e.g. "blocking both lanes")'}
+          placeholder={t('Optional note (e.g. "blocking both lanes")')}
           placeholderTextColor={colors.textSecondary}
           maxLength={140}
           value={note}
@@ -105,11 +107,11 @@ export default function ReportHazardSheet({
           onPress={handleSubmit}
           disabled={submitting}
           accessibilityRole="button"
-          accessibilityLabel="Submit report">
+          accessibilityLabel={t('Submit report')}>
           {submitting ? (
             <ActivityIndicator size="small" color="#ffffff" />
           ) : (
-            <Text style={styles.submitLabel}>Submit report</Text>
+            <Text style={styles.submitLabel}>{t('Submit report')}</Text>
           )}
         </Pressable>
         {error && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}

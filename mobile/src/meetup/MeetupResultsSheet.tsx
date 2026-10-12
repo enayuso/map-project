@@ -11,6 +11,7 @@ import {
 import { PARTICIPANT_COLORS } from './MeetupPanel';
 import type { MeetupCandidate } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   visible: boolean;
@@ -34,6 +35,7 @@ export default function MeetupResultsSheet({
   onClose,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
 
   return (
@@ -46,16 +48,16 @@ export default function MeetupResultsSheet({
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>Fairest places to meet</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Fairest places to meet')}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
@@ -63,7 +65,7 @@ export default function MeetupResultsSheet({
           {loading && (
             <View style={styles.centerRow}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Comparing travel times…</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Comparing travel times…')}</Text>
             </View>
           )}
 
@@ -71,8 +73,7 @@ export default function MeetupResultsSheet({
 
           {!loading && !error && candidates.length === 0 && (
             <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              Nothing reachable by everyone nearby — try adding people closer together, or a
-              wider area.
+              {t('Nothing reachable by everyone nearby — try adding people closer together, or a wider area.')}
             </Text>
           )}
 

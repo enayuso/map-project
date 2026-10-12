@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 export type TravelPreview =
   | { status: 'unavailable' }
@@ -41,6 +42,7 @@ export default function PlaceCard({
   onReportIssue,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   // Corrections only make sense for our own Typesense-backed POIs (see
   // docs/research/11-kakao-naver-poi-data-sourcing.md) — not Nominatim
@@ -79,29 +81,29 @@ export default function PlaceCard({
                 style={[styles.closeButton, { backgroundColor: colors.divider }]}
                 onPress={onClose}
                 accessibilityRole="button"
-                accessibilityLabel="Close">
+                accessibilityLabel={t('Close')}>
                 <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
               </Pressable>
             </View>
 
             {travelPreview.status === 'loading' && (
-              <Text style={[styles.travelText, { color: colors.accent }]}>Finding travel time…</Text>
+              <Text style={[styles.travelText, { color: colors.accent }]}>{t('Finding travel time…')}</Text>
             )}
             {travelPreview.status === 'ready' && (
               <Text style={[styles.travelText, { color: colors.accent }]}>
-                🚗 {Math.round(travelPreview.durationMin)} min ({travelPreview.distanceKm.toFixed(1)} km) from you
+                {t('🚗 {min} min ({km} km) from you', { min: Math.round(travelPreview.durationMin), km: travelPreview.distanceKm.toFixed(1) })}
               </Text>
             )}
             {travelPreview.status === 'unavailable' && (
-              <Text style={[styles.travelHint, { color: colors.textSecondary }]}>Tap 📍 to enable location for travel-time previews</Text>
+              <Text style={[styles.travelHint, { color: colors.textSecondary }]}>{t('Tap 📍 to enable location for travel-time previews')}</Text>
             )}
 
             <Pressable
               style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
               onPress={onDirections}
               accessibilityRole="button"
-              accessibilityLabel="Directions">
-              <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>🧭 Directions</Text>
+              accessibilityLabel={t('Directions')}>
+              <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
             </Pressable>
 
             {isCorrectablePOI && (
@@ -109,8 +111,8 @@ export default function PlaceCard({
                 style={styles.reportButton}
                 onPress={onReportIssue}
                 accessibilityRole="button"
-                accessibilityLabel="Report an issue with this place">
-                <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>⚠️ Report an issue with this place</Text>
+                accessibilityLabel={t('Report an issue with this place')}>
+                <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>{t('⚠️ Report an issue with this place')}</Text>
               </Pressable>
             )}
           </View>

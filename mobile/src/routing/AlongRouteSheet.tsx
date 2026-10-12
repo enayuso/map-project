@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { CATEGORIES } from '../categories/categories';
 import type { AlongRouteResult } from './searchAlongRoute';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 // Same bottom-sheet Modal pattern as src/lists/ListViewSheet.tsx. Category
 // chips reuse the app's existing category taxonomy (src/categories/) rather
@@ -38,6 +39,7 @@ export default function AlongRouteSheet({
   onClose,
   onDismiss,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const categories = CATEGORIES.filter(c => ALONG_ROUTE_CATEGORIES.includes(c.key));
 
@@ -48,16 +50,16 @@ export default function AlongRouteSheet({
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>🔍 Search along route</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🔍 Search along route')}</Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
@@ -73,7 +75,7 @@ export default function AlongRouteSheet({
                 ]}
                 onPress={() => onSelectCategory(c.key)}
                 accessibilityRole="button"
-                accessibilityLabel={c.label}
+                accessibilityLabel={t(c.label)}
                 accessibilityState={{ selected: activeCategory === c.key }}>
                 <Text
                   style={[
@@ -81,7 +83,7 @@ export default function AlongRouteSheet({
                     activeCategory === c.key && styles.chipLabelActive,
                     { color: activeCategory === c.key ? colors.onTextPrimary : colors.textPrimary },
                   ]}>
-                  {c.emoji} {c.label}
+                  {c.emoji} {t(c.label)}
                 </Text>
               </Pressable>
             ))}
@@ -90,14 +92,14 @@ export default function AlongRouteSheet({
           {loading && (
             <View style={styles.centerRow}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Searching along your route…</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Searching along your route…')}</Text>
             </View>
           )}
 
           {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
 
           {!loading && !error && activeCategory && results.length === 0 && (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>Nothing found within 3km of your route.</Text>
+            <Text style={[styles.empty, { color: colors.textSecondary }]}>{t('Nothing found within 3km of your route.')}</Text>
           )}
 
           {!loading && results.length > 0 && (
@@ -111,7 +113,7 @@ export default function AlongRouteSheet({
                   accessibilityLabel={r.name}>
                   <Text style={[styles.name, { color: colors.textPrimary }]}>{r.name}</Text>
                   <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {r.progressKm.toFixed(0)} km ahead · {r.detourKm < 0.1 ? 'right on your route' : `${r.detourKm.toFixed(1)} km off route`}
+                    {t('{km} km ahead', { km: r.progressKm.toFixed(0) })} · {r.detourKm < 0.1 ? t('right on your route') : t('{km} km off route', { km: r.detourKm.toFixed(1) })}
                   </Text>
                 </Pressable>
               ))}

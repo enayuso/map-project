@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { fetchFerryRoutes, type FerryRoute } from './api';
+import { translate } from '../i18n/translate';
 
 export type UseFerries = {
   visible: boolean;
@@ -35,7 +36,7 @@ export function useFerries(closeUtilityPanels: () => void): UseFerries {
       setError(null);
       fetchFerryRoutes()
         .then(setRoutes)
-        .catch(() => setError('Could not load ferry routes.'))
+        .catch(() => setError(translate('Could not load ferry routes.')))
         .finally(() => setLoading(false));
     }
   };

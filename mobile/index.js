@@ -7,6 +7,8 @@ import { AppRegistry } from 'react-native';
 import App from './App';
 import ErrorBoundary from './src/errors/ErrorBoundary';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { I18nProvider } from './src/i18n/I18nContext';
+import { RemoteConfigProvider } from './src/remoteConfig/RemoteConfigContext';
 import { ThemeProvider } from './src/theme/ThemeContext';
 import { name as appName } from './app.json';
 
@@ -21,9 +23,13 @@ function Root() {
   return (
     <ErrorBoundary>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <App />
-        </ThemeProvider>
+        <RemoteConfigProvider>
+          <I18nProvider>
+            <ThemeProvider>
+              <App />
+            </ThemeProvider>
+          </I18nProvider>
+        </RemoteConfigProvider>
       </SafeAreaProvider>
     </ErrorBoundary>
   );

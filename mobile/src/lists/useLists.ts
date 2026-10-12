@@ -15,6 +15,7 @@ import { createList, deleteList, getList, type ListPlace, type SharedList } from
 import { addLocalList, getLocalLists, removeLocalList, type LocalList } from './localLists';
 import { logError } from '../errors/logger';
 import type { SearchResult } from '../search/api';
+import { translate } from '../i18n/translate';
 
 export type UseLists = {
   managerVisible: boolean;
@@ -68,7 +69,7 @@ export function useLists(favorites: SearchResult[], closeUtilityPanels: () => vo
       setLocalLists(updated);
     } catch (e) {
       logError('lists:create', e);
-      Alert.alert('Could not create the list', 'Please try again.');
+      Alert.alert(translate('Could not create the list'), translate('Please try again.'));
     } finally {
       setCreating(false);
     }

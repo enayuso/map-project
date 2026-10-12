@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ListPlace, SharedList } from './api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 
 type Props = {
   visible: boolean;
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export default function ListViewSheet({ visible, list, onSelect, onClose, onDismiss }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
 
   return (
@@ -27,23 +29,23 @@ export default function ListViewSheet({ visible, list, onSelect, onClose, onDism
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
-              {list?.label ?? 'Shared list'}
+              {list?.label ?? t('Shared list')}
             </Text>
             <Pressable
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close">
+              accessibilityLabel={t('Close')}>
               <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
             </Pressable>
           </View>
 
-          {list && list.places.length === 0 && <Text style={[styles.empty, { color: colors.textSecondary }]}>This list is empty.</Text>}
+          {list && list.places.length === 0 && <Text style={[styles.empty, { color: colors.textSecondary }]}>{t('This list is empty.')}</Text>}
 
           {list && list.places.length > 0 && (
             <ScrollView style={styles.list}>

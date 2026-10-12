@@ -80,6 +80,8 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from app_config import DEFAULTS as CONFIG_DEFAULTS, AppConfig
+
 DB_HOST = os.environ.get("DB_HOST", "postgis")
 DB_NAME = os.environ.get("DB_NAME", "belize")
 DB_USER = os.environ.get("DB_USER", "belize")
@@ -691,6 +693,105 @@ def get_admin_page(request: Request):
     same reason /privacy-policy is: serving inert markup costs nothing,
     the gate belongs on the actions, not the page."""
     return read_html_data("admin.html")
+
+
+# --- Remote app configuration (added 2026-10-12) -------------------------
+#
+# One typed document (app_config.py's AppConfig) in a single-row table: the
+# mobile app fetches it on launch (GET /config, public — it carries no
+# secrets and no URLs by design), and the /admin console edits it (PUT,
+# admin-token gated). The table is created lazily here rather than by a
+# separate scripts/create_*_table.sh like the older tables, since there is
+# exactly one row and nothing to migrate. Defaults live in code, so an
+# empty table (or a stored document missing newer fields) just means "use
+# the defaults" — the app works the same with this table never written.
+_config_table_ready = False
+
+
+def _ensure_config_table(conn) -> None:
+    global _config_table_ready
+    if _config_table_ready:
+        return
+    with conn, conn.cursor() as cur:
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS app_config ("
+            "id integer PRIMARY KEY CHECK (id = 1), "
+            "config jsonb NOT NULL, "
+            "updated_at timestamptz NOT NULL DEFAULT now())"
+        )
+    _config_table_ready = True
+
+
+def _load_config() -> tuple[AppConfig, datetime | None]:
+    conn = get_conn()
+    try:
+        _ensure_config_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT config, updated_at FROM app_config WHERE id = 1")
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return CONFIG_DEFAULTS, None
+    try:
+        return AppConfig.model_validate(row[0]), row[1]
+    except Exception:
+        # A stored document that no longer validates (a field was removed
+        # or tightened in code) must never take the app's config down.
+        return CONFIG_DEFAULTS, row[1]
+
+
+@app.get("/config")
+@limiter.limit(STATIC_LIMIT)
+def get_public_config(request: Request, response: Response):
+    cfg, updated_at = _load_config()
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return {"config": cfg.model_dump(), "updatedAt": updated_at.isoformat() if updated_at else None}
+
+
+@app.get("/admin/config")
+@limiter.limit(POLL_LIMIT)
+def admin_get_config(request: Request, _admin: None = Depends(require_admin)):
+    cfg, updated_at = _load_config()
+    return {
+        "config": cfg.model_dump(),
+        "defaults": CONFIG_DEFAULTS.model_dump(),
+        "schema": AppConfig.model_json_schema(),
+        "updatedAt": updated_at.isoformat() if updated_at else None,
+    }
+
+
+@app.put("/admin/config")
+@limiter.limit(MUTATE_LIMIT)
+def admin_put_config(request: Request, body: AppConfig, _admin: None = Depends(require_admin)):
+    """FastAPI validates `body` against AppConfig (bounds, enums, unknown
+    keys forbidden) before this runs — an invalid document is a 422 and
+    nothing is stored."""
+    conn = get_conn()
+    try:
+        _ensure_config_table(conn)
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO app_config (id, config) VALUES (1, %s) "
+                "ON CONFLICT (id) DO UPDATE SET config = EXCLUDED.config, updated_at = now()",
+                (json.dumps(body.model_dump()),),
+            )
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/admin/config/reset")
+@limiter.limit(MUTATE_LIMIT)
+def admin_reset_config(request: Request, _admin: None = Depends(require_admin)):
+    conn = get_conn()
+    try:
+        _ensure_config_table(conn)
+        with conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM app_config WHERE id = 1")
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 @app.get("/admin/hazard-reports")

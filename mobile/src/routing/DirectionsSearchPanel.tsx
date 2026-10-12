@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import SearchBox from '../search/SearchBox';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
+import { translate } from '../i18n/translate';
 
 // The explicit "departure / destination" card Kakao/Naver use for
 // directions, replacing this app's earlier flow of implicitly reusing the
@@ -57,6 +59,7 @@ export default function DirectionsSearchPanel({
   recentSearches,
   favorites,
 }: Props) {
+  const { t } = useI18n();
   const { colors } = useTheme();
 
   return (
@@ -69,7 +72,7 @@ export default function DirectionsSearchPanel({
               id="directions:origin"
               embedded
               clearOnSelect={false}
-              placeholder="Choose starting point"
+              placeholder={t('Choose starting point')}
               dropdownTop={DROPDOWN_TOP}
               value={origin?.name ?? ''}
               onFocus={() => onFocusField('origin')}
@@ -77,8 +80,8 @@ export default function DirectionsSearchPanel({
               recentSearches={recentSearches}
               favorites={favorites}
               extraShortcuts={[
-                { label: '📍 Use current location', onPress: onUseCurrentLocation },
-                { label: '🗺️ Select on map', onPress: () => onPickOnMap('origin') },
+                { label: translate('📍 Use current location'), onPress: onUseCurrentLocation },
+                { label: translate('🗺️ Select on map'), onPress: () => onPickOnMap('origin') },
               ]}
             />
             {origin && (
@@ -87,7 +90,7 @@ export default function DirectionsSearchPanel({
                 onPress={onClearOrigin}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Clear starting point">
+                accessibilityLabel={t('Clear starting point')}>
                 <Text style={[styles.clearLabel, { color: colors.textSecondary }]}>✕</Text>
               </Pressable>
             )}
@@ -101,14 +104,14 @@ export default function DirectionsSearchPanel({
               id="directions:destination"
               embedded
               clearOnSelect={false}
-              placeholder="Choose destination"
+              placeholder={t('Choose destination')}
               dropdownTop={DROPDOWN_TOP}
               value={destination?.name ?? ''}
               onFocus={() => onFocusField('destination')}
               onSelect={onSelectDestination}
               recentSearches={recentSearches}
               favorites={favorites}
-              extraShortcuts={[{ label: '🗺️ Select on map', onPress: () => onPickOnMap('destination') }]}
+              extraShortcuts={[{ label: translate('🗺️ Select on map'), onPress: () => onPickOnMap('destination') }]}
             />
             {destination && (
               <Pressable
@@ -116,7 +119,7 @@ export default function DirectionsSearchPanel({
                 onPress={onClearDestination}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Clear destination">
+                accessibilityLabel={t('Clear destination')}>
                 <Text style={[styles.clearLabel, { color: colors.textSecondary }]}>✕</Text>
               </Pressable>
             )}
@@ -128,7 +131,7 @@ export default function DirectionsSearchPanel({
           onPress={onSwap}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Swap origin and destination">
+          accessibilityLabel={t('Swap origin and destination')}>
           <Text style={[styles.swapLabel, { color: colors.textPrimary }]}>⇅</Text>
         </Pressable>
       </View>
@@ -138,13 +141,13 @@ export default function DirectionsSearchPanel({
         onPress={onClose}
         hitSlop={8}
         accessibilityRole="button"
-        accessibilityLabel="Cancel">
-        <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕ Cancel</Text>
+        accessibilityLabel={t('Cancel')}>
+        <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('✕ Cancel')}</Text>
       </Pressable>
 
       {/* Both fields' dropdowns share this hint about the other input method — shown only while genuinely useful, i.e. something's still unset. */}
       {(!origin || !destination) && (
-        <Text style={[styles.hint, { color: colors.textPrimary, backgroundColor: colors.card + 'dd' }]}>You can also tap a point directly on the map</Text>
+        <Text style={[styles.hint, { color: colors.textPrimary, backgroundColor: colors.card + 'dd' }]}>{t('You can also tap a point directly on the map')}</Text>
       )}
     </View>
   );
