@@ -27,6 +27,7 @@ import {
 import { fetchSpeedLimits, limitAtShapeIndex, type SpeedSegment } from './speedLimits';
 import { logError } from '../errors/logger';
 import { translate } from '../i18n/translate';
+import { tripSummary, type TripSummary } from './tripSummary';
 import { INITIAL_SPEED_WARN, stepSpeedWarning, type SpeedWarnState } from '../voice/speedWarning';
 import { setKeepScreenOn, setNavLocationInterval, stopNavNotificationAfterArrival, useNavLocation } from './androidNavNotification';
 import { ARRIVAL_GRACE_MS, desiredIntervalMs, nextStationarySince } from './navPowerPolicy';
@@ -54,6 +55,8 @@ export type NavigationSession = {
   end: () => void;
   upcoming: UpcomingManeuver | null;
   arrived: boolean;
+  /** Distance/time/average speed once arrived; null before. */
+  summary: TripSummary | null;
   remainingTrip: { distanceKm: number; durationMin: number } | null;
   /** Wall-clock estimate for arrival, from the projected remaining time. */
   arrivalTime: Date | null;
@@ -249,7 +252,16 @@ export function useNavigationSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, speedMph, speedLimitMph, config.voice.speedWarnings]);
 
+  // Trip summary on arrival: when the trip began, and when we first counted as arrived.
+  const startedAtRef = useRef(0);
+  const arrivedAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    arrivedAtRef.current = arrived ? arrivedAtRef.current ?? Date.now() : null;
+  }, [arrived]);
+  const summary = arrived && arrivedAtRef.current ? tripSummary(progress.alongM, startedAtRef.current, arrivedAtRef.current) : null;
+
   const start = () => {
+    startedAtRef.current = Date.now();
     if (!locationEnabled) setLocationEnabled(true);
     prevFixRef.current = null;
     rerouteRef.current = { inFlight: false, lastAt: 0, failures: 0 };
@@ -265,5 +277,5 @@ export function useNavigationSession({
     : null;
   const arrivalTime = remainingTrip && hasFix ? new Date(Date.now() + remainingTrip.durationMin * 60000) : null;
 
-  return { active, start, end, upcoming, arrived, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
+  return { active, start, end, upcoming, arrived, summary, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
 }

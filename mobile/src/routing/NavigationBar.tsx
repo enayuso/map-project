@@ -32,6 +32,8 @@ type Props = {
   onEnd: () => void;
   /** Share "I'll arrive at …" through the system share sheet (shown while the trip is in progress). */
   onShareEta?: () => void;
+  /** Shown instead of "Trip complete" once arrived (distance, time, average speed). */
+  summaryText?: string | null;
 };
 
 /**
@@ -54,6 +56,7 @@ export default function NavigationBar({
   speedMph,
   onEnd,
   onShareEta,
+  summaryText = null,
   modeIcon = '🚗',
   speedLimitMph = null,
   arrivalTime = null,
@@ -131,7 +134,7 @@ export default function NavigationBar({
         <View style={styles.summaryBlock}>
           <Text style={styles.summary}>
             {arrived
-              ? t('Trip complete')
+              ? summaryText ?? t('Trip complete')
               : `${modeIcon} ${t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}`}
           </Text>
           {!arrived && arrivalTime && (

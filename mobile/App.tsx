@@ -56,6 +56,7 @@ import type { MeetupCandidate } from './src/meetup/api';
 import { useMeetup } from './src/meetup/useMeetup';
 import SharingPanel from './src/sharing/SharingPanel';
 import { useSharing } from './src/sharing/useSharing';
+import { formatDistance } from './src/units/units';
 import { freshness } from './src/sharing/freshness';
 import MeasureBar from './src/measure/MeasureBar';
 import { toClosedRing } from './src/measure/geometry';
@@ -570,6 +571,7 @@ function App(): React.JSX.Element {
   const {
     active: navigationActive,
     arrived: navigationArrived,
+    summary: tripSummaryStats,
     upcoming: upcomingManeuver,
     remainingTrip,
     arrivalTime,
@@ -1605,6 +1607,17 @@ function App(): React.JSX.Element {
       <NavigationBar
         visible={navigationActive}
         arrived={navigationArrived}
+        summaryText={
+          tripSummaryStats
+            ? tripSummaryStats.avgMph !== null
+              ? t('Trip complete · {dist} in {min} min · avg {mph} mph', {
+                  dist: formatDistance(tripSummaryStats.distanceKm),
+                  min: Math.max(1, Math.round(tripSummaryStats.durationMin)),
+                  mph: Math.round(tripSummaryStats.avgMph),
+                })
+              : t('Trip complete')
+            : null
+        }
         icon={upcomingManeuver?.maneuver.type ?? 0}
         instruction={upcomingManeuver?.maneuver.instruction ?? ''}
         distanceToManeuverKm={upcomingManeuver?.distanceToManeuverKm ?? 0}
