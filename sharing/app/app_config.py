@@ -56,6 +56,11 @@ class Features(_Strict):
 
 class Voice(_Strict):
     enabledByDefault: bool = Field(True, title="Voice on by default when navigation starts")
+    speedWarnings: bool = Field(
+        True,
+        title="Spoken speed-limit warnings",
+        description="Say \"Speed limit N. Please slow down.\" when sustained speed is well over the posted limit.",
+    )
     engine: Literal["device", "cloud"] = Field(
         "device",
         title="Speech engine",

@@ -130,5 +130,10 @@ export function useVoiceGuidance({ active, arrived, route, upcoming, costing, la
     setVoiceOn(false);
   };
 
-  return { voiceOn: voiceOn && enabledFlag, voiceAvailable: enabledFlag, toggleVoice };
+  /** Speaks a one-off line (e.g. the speed warning) if voice is on; same engine and fallbacks as turn prompts. */
+  const announce = (key: string, text: string) => {
+    if (active && enabledFlag && voiceOn) say(key, text);
+  };
+
+  return { voiceOn: voiceOn && enabledFlag, voiceAvailable: enabledFlag, toggleVoice, announce };
 }

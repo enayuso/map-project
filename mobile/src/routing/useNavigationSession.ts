@@ -26,6 +26,8 @@ import {
 } from './routeProgress';
 import { fetchSpeedLimits, limitAtShapeIndex, type SpeedSegment } from './speedLimits';
 import { logError } from '../errors/logger';
+import { translate } from '../i18n/translate';
+import { INITIAL_SPEED_WARN, stepSpeedWarning, type SpeedWarnState } from '../voice/speedWarning';
 import { setKeepScreenOn, setNavLocationInterval, stopNavNotificationAfterArrival, useNavLocation } from './androidNavNotification';
 import { ARRIVAL_GRACE_MS, desiredIntervalMs, nextStationarySince } from './navPowerPolicy';
 import type { RemoteConfig } from '../remoteConfig/types';
@@ -231,6 +233,21 @@ export function useNavigationSession({
   // The live speedometer — mph because that is what Belize's road signs use (see
   // gpsSpeedToMph); a negative reading means "unavailable", not "reverse".
   const speedMph = active ? gpsSpeedToMph(speed) : null;
+
+  // Spoken over-the-limit warning (see voice/speedWarning.ts); off via the console's voice.speedWarnings.
+  const speedWarnRef = useRef<SpeedWarnState>(INITIAL_SPEED_WARN);
+  useEffect(() => {
+    if (!active || !config.voice.speedWarnings) {
+      speedWarnRef.current = INITIAL_SPEED_WARN;
+      return;
+    }
+    const r = stepSpeedWarning(speedWarnRef.current, speedMph, speedLimitMph, Date.now());
+    speedWarnRef.current = r.state;
+    if (r.warn && speedLimitMph !== null) {
+      voice.announce('speed-warning', translate('Speed limit {mph}. Please slow down.', { mph: speedLimitMph }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, speedMph, speedLimitMph, config.voice.speedWarnings]);
 
   const start = () => {
     if (!locationEnabled) setLocationEnabled(true);

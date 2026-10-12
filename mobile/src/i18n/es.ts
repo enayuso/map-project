@@ -112,6 +112,7 @@ export const ES: Record<string, string> = {
   'updated just now': 'actualizado ahora mismo',
   'updated {n} min ago': 'actualizado hace {n} min',
   'updated {n} h ago': 'actualizado hace {n} h',
+  'Speed limit {mph}. Please slow down.': 'Límite de velocidad {mph}. Reduce la velocidad, por favor.',
   'Seasons & festivals': 'Temporadas y festivales',
   '🌴 Seasons & festivals': '🌴 Temporadas y festivales',
   'Happening now': 'Ocurriendo ahora',

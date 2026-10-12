@@ -32,7 +32,7 @@ export type Features = {
 
 export type RemoteConfig = {
   features: Features;
-  voice: { enabledByDefault: boolean; engine: 'device' | 'cloud'; cloudModel: string; rate: number };
+  voice: { enabledByDefault: boolean; engine: 'device' | 'cloud'; cloudModel: string; rate: number; speedWarnings: boolean };
   navigation: {
     driveAnnounceFarM: number;
     driveAnnounceNearM: number;
@@ -79,7 +79,7 @@ export const DEFAULT_CONFIG: RemoteConfig = {
     speedLimit: true,
     errorReporting: false,
   },
-  voice: { enabledByDefault: true, engine: 'device', cloudModel: 'openai/gpt-4o-mini-tts-2025-12-15', rate: 1.0 },
+  voice: { enabledByDefault: true, engine: 'device', cloudModel: 'openai/gpt-4o-mini-tts-2025-12-15', rate: 1.0, speedWarnings: true },
   navigation: {
     driveAnnounceFarM: 500,
     driveAnnounceNearM: 150,
