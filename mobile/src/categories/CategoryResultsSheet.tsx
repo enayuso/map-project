@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 import { formatDistanceKm, type NearbyResult } from './categories';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { clearOverlay, setOverlay } from '../overlay/overlayStore';
 
 type Props = {
   visible: boolean;
@@ -38,10 +40,82 @@ export default function CategoryResultsSheet({
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
+  // The sheet itself, shared by the iOS Modal and the Android root overlay below.
+  const sheet = (
+    <View style={[styles.sheet, { backgroundColor: colors.card }]}>
+      <View style={styles.header}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('{category} nearby', { category: t(categoryLabel) })}</Text>
+        <Pressable
+          style={[styles.closeButton, { backgroundColor: colors.divider }]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={t('Close')}>
+          <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+        </Pressable>
+      </View>
+
+      {loading && (
+        <View style={styles.centerRow}>
+          <ActivityIndicator size="small" color={colors.textSecondary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Looking nearby…')}</Text>
+        </View>
+      )}
+
+      {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
+
+      {!loading && !error && results.length === 0 && (
+        <Text style={[styles.empty, { color: colors.textSecondary }]}>
+          {t('Nothing found within 8 km — try panning the map first.')}
+        </Text>
+      )}
+
+      {!loading && results.length > 0 && (
+        <ScrollView style={styles.list}>
+          {results.map(r => (
+            <Pressable
+              key={r.id}
+              style={[styles.row, { borderBottomColor: colors.divider }]}
+              onPress={() => onSelect(r)}
+              accessibilityRole="button"
+              accessibilityLabel={r.name}>
+              <View style={styles.rowText}>
+                <Text style={[styles.name, { color: colors.textPrimary }]}>{r.name}</Text>
+                <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {r.subtitle}
+                </Text>
+              </View>
+              <Text style={[styles.distance, { color: colors.accent }]}>{formatDistanceKm(r.distanceKm)}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+
+  // Android: a Modal is its own window, so the map behind it could never be touched — but
+  // category browsing needs the clustered pins to stay tappable while the list is open. Draw
+  // the sheet through the root overlay instead (no full-screen backdrop; the map stays live).
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    if (visible) {
+      setOverlay(
+        'category-sheet',
+        <View style={styles.androidHost} pointerEvents="box-none">
+          {sheet}
+        </View>,
+        onClose,
+      );
+    } else {
+      clearOverlay('category-sheet');
+    }
+  });
+  useEffect(() => () => clearOverlay('category-sheet'), []);
+
+  if (Platform.OS === 'android') return null;
+
   return (
-    // Modal, not a plain overlay — this list mounts/unmounts based on
-    // state, the exact shape of overlay that facebook/react-native#35612
-    // affects (see src/search/SearchBox.tsx and mobile/README.md issue 6).
+    // Modal on iOS — this list mounts/unmounts based on state, the exact shape of overlay that
+    // facebook/react-native#35612 affects (see src/search/SearchBox.tsx and mobile/README.md issue 6).
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
       <View style={styles.backdrop} pointerEvents="box-none">
         <Pressable
@@ -50,54 +124,7 @@ export default function CategoryResultsSheet({
           accessibilityRole="button"
           accessibilityLabel={t('Close')}
         />
-        <View style={[styles.sheet, { backgroundColor: colors.card }]}>
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('{category} nearby', { category: t(categoryLabel) })}</Text>
-            <Pressable
-              style={[styles.closeButton, { backgroundColor: colors.divider }]}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
-            </Pressable>
-          </View>
-
-          {loading && (
-            <View style={styles.centerRow}>
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Looking nearby…')}</Text>
-            </View>
-          )}
-
-          {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
-
-          {!loading && !error && results.length === 0 && (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              {t('Nothing found within 8 km — try panning the map first.')}
-            </Text>
-          )}
-
-          {!loading && results.length > 0 && (
-            <ScrollView style={styles.list}>
-              {results.map(r => (
-                <Pressable
-                  key={r.id}
-                  style={[styles.row, { borderBottomColor: colors.divider }]}
-                  onPress={() => onSelect(r)}
-                  accessibilityRole="button"
-                  accessibilityLabel={r.name}>
-                  <View style={styles.rowText}>
-                    <Text style={[styles.name, { color: colors.textPrimary }]}>{r.name}</Text>
-                    <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {r.subtitle}
-                    </Text>
-                  </View>
-                  <Text style={[styles.distance, { color: colors.accent }]}>{formatDistanceKm(r.distanceKm)}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          )}
-        </View>
+        {sheet}
       </View>
     </Modal>
   );
@@ -105,6 +132,10 @@ export default function CategoryResultsSheet({
 
 const styles = StyleSheet.create({
   backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  androidHost: {
     flex: 1,
     justifyContent: 'flex-end',
   },

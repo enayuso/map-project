@@ -46,6 +46,7 @@ import NavigationBar from './src/routing/NavigationBar';
 import { useLiveActivity } from './src/routing/useLiveActivity';
 import PlaceCard, { type TravelPreview } from './src/places/PlaceCard';
 import AttributionFooter from './src/attribution/AttributionFooter';
+import CategoryLayer from './src/categories/CategoryLayer';
 import CategoryBar from './src/categories/CategoryBar';
 import CategoryResultsSheet from './src/categories/CategoryResultsSheet';
 import { categoryLabel, haversineKm, type NearbyResult } from './src/categories/categories';
@@ -1164,11 +1165,9 @@ function App(): React.JSX.Element {
           </Marker>
         )}
 
-        {activeCategory && !routingActive && categoryResults.map(r => (
-          <Marker key={r.id} lngLat={[r.lon, r.lat]} onPress={() => handleSelectCategoryResult(r)}>
-            <View style={styles.categoryDot} />
-          </Marker>
-        ))}
+        {activeCategory && !routingActive && (
+          <CategoryLayer results={categoryResults} cameraRef={cameraRef} onSelect={handleSelectCategoryResult} />
+        )}
 
         {origin && (
           <Marker lngLat={[origin.lon, origin.lat]}>
