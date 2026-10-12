@@ -110,12 +110,16 @@ import { formatTemp } from './src/weather/api';
 import { useI18n } from './src/i18n/I18nContext';
 import { parseGpx, toGpx } from './src/gpx/gpx';
 import { setErrorReportingEnabled } from './src/errors/remoteReporter';
+import { useHomeWork } from './src/places/homeWork';
+import { useDeepLinks } from './src/links/useDeepLinks';
+import { useAndroidShortcuts } from './src/links/useAndroidShortcuts';
 import { useNavigationSession } from './src/routing/useNavigationSession';
 import { languageTag } from './src/voice/speech';
 import { setSearchReference } from './src/search/searchReference';
 import OverlayHost from './src/overlay/OverlayHost';
 import { dismissTopOverlay } from './src/overlay/overlayStore';
 import { withBackendHost } from './src/config';
+import { requestPinWidget } from './src/widget/api';
 import { useRemoteConfig } from './src/remoteConfig/RemoteConfigContext';
 import RemoteBanner from './src/banner/RemoteBanner';
 import { translate } from './src/i18n/translate';
@@ -1006,6 +1010,27 @@ function App(): React.JSX.Element {
   // --- Live Activity / Dynamic Island (iOS only) ---
   useLiveActivity(navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalTime);
 
+  // --- Launcher shortcuts / deep links (Android; see src/links) ---
+  // A "Search" shortcut focuses the search box; "Directions" opens the panel; Home/Work/favorite
+  // links select that saved place. Links carry ids only and never start navigation.
+  const homeWork = useHomeWork();
+  const [searchFocusTick, setSearchFocusTick] = useState(0);
+  const openSavedPlace = (place: SearchResult | null | undefined) => {
+    if (!place) return; // stale shortcut (the place was removed since)
+    setSelectedPlace(place);
+    recordRecentSearch(place);
+    cameraRef.current?.flyTo({ center: [place.lon, place.lat], zoom: 16, duration: 1200 });
+  };
+  useDeepLinks(link => {
+    if (link.type === 'search') setSearchFocusTick(n => n + 1);
+    else if (link.type === 'directions') {
+      if (!routingActive && !navigationActive) toggleRouting();
+    } else if (link.type === 'home') openSavedPlace(homeWork.home);
+    else if (link.type === 'work') openSavedPlace(homeWork.work);
+    else openSavedPlace([...favorites, ...recentSearches, homeWork.home, homeWork.work].find(p => p?.id === link.id));
+  });
+  useAndroidShortcuts(homeWork.home, homeWork.work, favorites, { home: t('Home'), work: t('Work') });
+
   // Quick, dismissable utility overlays (sharing/offline/lists/weather) —
   // unlike Directions/Meet Up/Measure's full "modes," each has its own
   // independent button, so without this they could otherwise render on
@@ -1081,6 +1106,21 @@ function App(): React.JSX.Element {
       onPress: profile.toggle,
     },
     { key: 'appearance', icon: '🌓', label: translate('Appearance: {mode}', { mode: translate(appearanceLabel) }), onPress: cyclePreference },
+    ...(Platform.OS === 'android'
+      ? [
+          {
+            key: 'addWidget',
+            icon: '🧩',
+            label: translate('Add widget to home screen'),
+            onPress: async () => {
+              moreMenu.close();
+              if (!(await requestPinWidget())) {
+                Alert.alert(translate('Add the widget'), translate('Long-press your home screen, choose Widgets, then BelizeMap.'));
+              }
+            },
+          },
+        ]
+      : []),
     {
       key: 'language',
       icon: '🌐',
@@ -1322,7 +1362,7 @@ function App(): React.JSX.Element {
       <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
 
       {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
-        <SearchBox id="main" onSelect={handleSelect} recentSearches={recentSearches} favorites={favorites} />
+        <SearchBox id="main" focusTick={searchFocusTick} onSelect={handleSelect} recentSearches={recentSearches} favorites={favorites} />
       )}
 
       {meetup.active && (

@@ -114,7 +114,13 @@ class SpeechModule(private val reactContext: ReactApplicationContext) :
       val engine = tts
       if (!ok || engine == null) { promise.reject("NO_ENGINE", "No text-to-speech engine available"); return@ensureEngine }
       val locale = Locale.forLanguageTag(language)
-      if (engine.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE) engine.language = locale
+      // Never speak in a *different* voice than asked for: Spanish text read by an English voice
+      // is unintelligible, which is worse than silence. LANG_MISSING_DATA (-1) and
+      // LANG_NOT_SUPPORTED (-2) both count as unavailable. The JS side mutes and tells the user.
+      if (engine.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) {
+        promise.reject("LANG_UNAVAILABLE", "No installed voice for $language"); return@ensureEngine
+      }
+      engine.language = locale
       engine.setSpeechRate(rate.toFloat())
       val id = "u${System.nanoTime()}"
       pending[id] = promise

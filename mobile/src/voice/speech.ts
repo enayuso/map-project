@@ -32,7 +32,8 @@ export async function speak(text: string, language: SpeechLanguage, rate = 1): P
   try {
     return !!(await SpeechModule.speak(text, language, rate));
   } catch (e) {
-    logError('voice:speak', e, { language });
+    // A missing voice is an expected, user-fixable condition (handled by voiceNotice.ts), not an error.
+    if ((e as { code?: string })?.code !== 'LANG_UNAVAILABLE') logError('voice:speak', e, { language });
     return false;
   }
 }

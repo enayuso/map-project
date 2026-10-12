@@ -5,7 +5,8 @@ import { translate } from '../i18n/translate';
 import type { RemoteConfig } from '../remoteConfig/types';
 import { logError } from '../errors/logger';
 import { openingAnnouncement, planAnnouncements } from './voicePlanner';
-import { languageTag, speak, speakCloud, stopSpeaking } from './speech';
+import { isSpeechAvailable, languageTag, speak, speakCloud, stopSpeaking } from './speech';
+import { shouldShowVoiceNotice, showVoiceUnavailableAlert } from './voiceNotice';
 
 type Args = {
   active: boolean;
@@ -60,7 +61,23 @@ export function useVoiceGuidance({ active, arrived, route, upcoming, costing, la
     if (!isReroute) setVoiceOn(config.voice.enabledByDefault);
     if (enabledFlag && (isReroute ? voiceOn : config.voice.enabledByDefault)) {
       const opening = openingAnnouncement(route.maneuvers);
-      if (opening) say(opening.key, isReroute ? `${translate('Rerouting.')} ${opening.text}` : opening.text);
+      const speakOpening = () => {
+        if (opening) say(opening.key, isReroute ? `${translate('Rerouting.')} ${opening.text}` : opening.text);
+      };
+      if (isReroute || config.voice.engine === 'cloud') {
+        speakOpening(); // a trip already checked, or a cloud voice that speaks any language
+      } else {
+        // Don't read Spanish text with an English voice: check for the voice first, mute with a
+        // one-time explanation if it's missing.
+        isSpeechAvailable(languageTag(lang)).then(async ok => {
+          if (ok) {
+            speakOpening();
+          } else {
+            setVoiceOn(false);
+            if (await shouldShowVoiceNotice(lang)) showVoiceUnavailableAlert(lang);
+          }
+        });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, route]);
@@ -97,10 +114,20 @@ export function useVoiceGuidance({ active, arrived, route, upcoming, costing, la
   }, [active, arrived, enabledFlag, voiceOn]);
 
   const toggleVoice = () => {
-    setVoiceOn(on => {
-      if (on) stopSpeaking();
-      return !on;
-    });
+    if (!voiceOn) {
+      // Turning it back on: make sure there is a voice to speak with, and say so if not.
+      if (config.voice.engine === 'cloud') {
+        setVoiceOn(true);
+        return;
+      }
+      isSpeechAvailable(languageTag(lang)).then(ok => {
+        if (ok) setVoiceOn(true);
+        else showVoiceUnavailableAlert(lang);
+      });
+      return;
+    }
+    stopSpeaking();
+    setVoiceOn(false);
   };
 
   return { voiceOn: voiceOn && enabledFlag, voiceAvailable: enabledFlag, toggleVoice };

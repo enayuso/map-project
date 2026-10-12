@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">BelizeMap</string>
+    <string name="widget_description">Weather and your saved places at a glance</string>
+    <string name="widget_empty">Open BelizeMap to load weather and saved places</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search Belize</string>
+    <string name="shortcut_directions_short">Directions</string>
+    <string name="shortcut_directions_long">Get directions</string>
 </resources>

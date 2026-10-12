@@ -29,7 +29,22 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
+        <!-- belizemap://search | directions | home | work | place/<id>: opens screens only, never
+             starts navigation, and carries only ids (see src/links/deepLinks.ts). -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="belizemap" />
+        </intent-filter>
+        <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
       </activity>
+      <receiver android:name=".BelizeWidgetProvider" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/belize_widget_info" />
+      </receiver>
       <service
         android:name=".NavigationService"
         android:exported="false"

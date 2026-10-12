@@ -1,5 +1,5 @@
 /**
- * iOS home screen widget — per docs/research/10-remaining-feature-gaps.md,
+ * Home screen widget (iOS WidgetKit and Android AppWidget) — per docs/research/10-remaining-feature-gaps.md,
  * a genuine "only possible on iOS" polish item. The widget itself
  * (ios/BelizeMapWidgets/BelizeMapHomeWidget.swift) can't usefully fetch
  * its own data on a live cadence, so this is a one-way mirror: whenever
@@ -24,6 +24,17 @@ export type WidgetUpdate = {
 };
 
 export function updateWidgetData(update: WidgetUpdate): void {
-  if (Platform.OS !== 'ios' || !WidgetDataModule) return;
+  // iOS: WidgetKit via the App Group; Android: the AppWidget (WidgetDataModule.kt) — same payload.
+  if ((Platform.OS !== 'ios' && Platform.OS !== 'android') || !WidgetDataModule) return;
   WidgetDataModule.updateWidgetData(update);
+}
+
+/** Android: ask the launcher to pin the widget. Resolves whether the request could be made. */
+export async function requestPinWidget(): Promise<boolean> {
+  if (Platform.OS !== 'android' || !WidgetDataModule?.requestPinWidget) return false;
+  try {
+    return !!(await WidgetDataModule.requestPinWidget());
+  } catch {
+    return false;
+  }
 }

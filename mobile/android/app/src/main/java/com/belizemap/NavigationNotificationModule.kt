@@ -32,7 +32,13 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
 
   override fun getName() = "NavigationNotificationModule"
 
+  init {
+    // If the user swipes the app away mid-trip, never leave GPS running (NavigationService.onTaskRemoved).
+    NavigationService.onTaskRemovedHook = { stopLocation() }
+  }
+
   private var listener: LocationListener? = null
+  private var intervalMs = 1000L
 
   private val locationListener = object : LocationListener {
     override fun onLocationChanged(location: Location) {
@@ -60,7 +66,7 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
     val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
     try {
       @Suppress("MissingPermission")
-      lm.requestLocationUpdates(provider, 1000L, 0f, locationListener, Looper.getMainLooper())
+      lm.requestLocationUpdates(provider, intervalMs, 0f, locationListener, Looper.getMainLooper())
       listener = locationListener
     } catch (e: Exception) {
       android.util.Log.w("NavigationNotification", "location updates unavailable: ${e.message}")
@@ -84,6 +90,15 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
       android.util.Log.w("NavigationNotification", "could not start foreground service: ${e.message}")
     }
     startLocation()
+  }
+
+  /** Adaptive power: JS slows fixes while walking or standing still and speeds them back up. */
+  @ReactMethod
+  fun setInterval(ms: Double) {
+    val next = ms.toLong().coerceIn(500L, 30_000L)
+    if (next == intervalMs) return
+    intervalMs = next
+    if (listener != null) { stopLocation(); startLocation() }
   }
 
   @ReactMethod

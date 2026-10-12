@@ -11,6 +11,10 @@ import { useEffect, useState } from 'react';
 const { NavigationNotificationModule } = NativeModules;
 
 let running = false;
+// After the post-arrival grace period the service is stopped on purpose; don't restart it for the
+// same trip when a later state change calls syncNavNotification again.
+let suppressed = false;
+let lastIntervalMs = 0;
 let lastKey = '';
 let lastAt = 0;
 const MIN_UPDATE_INTERVAL_MS = 2000;
@@ -28,7 +32,7 @@ async function ensureNotificationPermission(): Promise<void> {
 }
 
 export async function syncNavNotification(title: string, text: string): Promise<void> {
-  if (Platform.OS !== 'android' || !NavigationNotificationModule) return;
+  if (Platform.OS !== 'android' || !NavigationNotificationModule || suppressed) return;
   const key = `${title}|${text}`;
   const now = Date.now();
   if (running && (key === lastKey || now - lastAt < MIN_UPDATE_INTERVAL_MS)) return;
@@ -47,7 +51,26 @@ export async function syncNavNotification(title: string, text: string): Promise<
   }
 }
 
+/** GPS fix interval for the native listener (see navPowerPolicy.ts); no-op until the service runs. */
+export function setNavLocationInterval(ms: number): void {
+  if (Platform.OS !== 'android' || !NavigationNotificationModule || !running || ms === lastIntervalMs) return;
+  lastIntervalMs = ms;
+  try {
+    NavigationNotificationModule.setInterval(ms);
+  } catch {
+    // power tuning is best-effort
+  }
+}
+
+/** Stops the service and GPS some time after arrival even though the trip screen is still open. */
+export function stopNavNotificationAfterArrival(): void {
+  endNavNotification();
+  suppressed = true;
+}
+
 export function endNavNotification(): void {
+  suppressed = false; // a new trip may start the service again
+  lastIntervalMs = 0;
   if (Platform.OS !== 'android' || !NavigationNotificationModule || !running) return;
   running = false;
   lastKey = '';

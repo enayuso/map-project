@@ -8,12 +8,20 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 
 class NavigationPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-    if (name == "NavigationNotificationModule") NavigationNotificationModule(reactContext) else null
+    when (name) {
+      "NavigationNotificationModule" -> NavigationNotificationModule(reactContext)
+      "WidgetDataModule" -> WidgetDataModule(reactContext)
+      else -> null
+    }
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(
       "NavigationNotificationModule" to ReactModuleInfo(
         "NavigationNotificationModule", "NavigationNotificationModule",
+        canOverrideExistingModule = false, needsEagerInit = false, isCxxModule = false, isTurboModule = false,
+      ),
+      "WidgetDataModule" to ReactModuleInfo(
+        "WidgetDataModule", "WidgetDataModule",
         canOverrideExistingModule = false, needsEagerInit = false, isCxxModule = false, isTurboModule = false,
       )
     )

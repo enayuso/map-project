@@ -41,6 +41,13 @@ class NavigationService : Service() {
     return START_NOT_STICKY
   }
 
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    // The app was swiped away from recents: stop GPS and the notification, don't linger.
+    onTaskRemovedHook?.invoke()
+    stopSelf()
+    super.onTaskRemoved(rootIntent)
+  }
+
   override fun onDestroy() {
     running = false
     super.onDestroy()
@@ -52,6 +59,7 @@ class NavigationService : Service() {
     const val EXTRA_TITLE = "title"
     const val EXTRA_TEXT = "text"
     @Volatile var running = false
+    @Volatile var onTaskRemovedHook: (() -> Unit)? = null
     private var lastTitle = ""
     private var lastText = ""
 

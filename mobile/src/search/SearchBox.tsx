@@ -74,6 +74,8 @@ type Props = {
    * user interacting with right now" (DirectionsSearchPanel uses this to
    * decide which point a map tap should set). */
   onFocus?: () => void;
+  /** Increment to focus the input from outside (the launcher's Search shortcut). */
+  focusTick?: number;
   /** Normally omitted — the box manages its own text locally (typing, then
    * clearing or filling in the picked name on select). Pass this when
    * something OTHER than this box's own dropdown can also change what it
@@ -96,6 +98,7 @@ export default function SearchBox({
   dropdownTop = 112,
   extraShortcuts,
   onFocus,
+  focusTick,
   value,
 }: Props) {
   const { t } = useI18n();
@@ -109,6 +112,10 @@ export default function SearchBox({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openedAtRef = useRef(0);
   const barRef = useRef<React.ElementRef<typeof View>>(null);
+  const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (focusTick) inputRef.current?.focus();
+  }, [focusTick]);
   const [barRect, setBarRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   // See the `value` prop's own doc comment — only fires when the caller's
@@ -355,6 +362,7 @@ export default function SearchBox({
         ref={barRef}
         style={[styles.searchBar, { backgroundColor: colors.card }, embedded && styles.searchBarEmbedded]}>
         <TextInput
+          ref={inputRef}
           style={[styles.input, { color: colors.textPrimary }]}
           placeholder={t(placeholder)}
           placeholderTextColor={colors.textSecondary}

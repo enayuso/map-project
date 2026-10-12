@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts (long-press the app icon). Deep links are handled in JS
+     (src/links/deepLinks.ts); they only open screens and never start navigation. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="belizemap://search"
+            android:targetPackage="com.belizemap"
+            android:targetClass="com.belizemap.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="directions"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_directions_short"
+        android:shortcutLongLabel="@string/shortcut_directions_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="belizemap://directions"
+            android:targetPackage="com.belizemap"
+            android:targetClass="com.belizemap.MainActivity" />
+    </shortcut>
+</shortcuts>

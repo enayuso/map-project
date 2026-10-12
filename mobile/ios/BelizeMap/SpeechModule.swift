@@ -38,8 +38,14 @@ class SpeechModule: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
       try? session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
       try? session.setActive(true)
 
+      // Never speak in a different language than asked for (Spanish text read by an English voice is
+      // unintelligible): reject, and the JS side mutes and tells the user how to install a voice.
+      guard let voice = AVSpeechSynthesisVoice(language: language) else {
+        reject("LANG_UNAVAILABLE", "No installed voice for \(language)", nil)
+        return
+      }
       let utterance = AVSpeechUtterance(string: text)
-      utterance.voice = AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: "en-US")
+      utterance.voice = voice
       // AVSpeechUtterance.rate: 0.0...1.0 with ~0.5 as the default pace; map 1.0 -> default.
       utterance.rate = Float(max(0.1, min(1.0, Double(AVSpeechUtteranceDefaultSpeechRate) * rate)))
       self.pending[ObjectIdentifier(utterance)] = (resolve, reject)

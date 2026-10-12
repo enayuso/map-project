@@ -26,7 +26,8 @@ import {
 } from './routeProgress';
 import { fetchSpeedLimits, limitAtShapeIndex, type SpeedSegment } from './speedLimits';
 import { logError } from '../errors/logger';
-import { useNavLocation } from './androidNavNotification';
+import { setNavLocationInterval, stopNavNotificationAfterArrival, useNavLocation } from './androidNavNotification';
+import { ARRIVAL_GRACE_MS, desiredIntervalMs, nextStationarySince } from './navPowerPolicy';
 import type { RemoteConfig } from '../remoteConfig/types';
 import { useVoiceGuidance } from '../voice/useVoiceGuidance';
 
@@ -199,6 +200,24 @@ export function useNavigationSession({
     active && geometry && hasFix && speedSegments.length > 0
       ? limitAtShapeIndex(speedSegments, shapeIndexAtAlong(geometry, progress.alongM))
       : null;
+
+  // --- Battery (see navPowerPolicy.ts): adaptive GPS rate and a post-arrival shutdown ---
+  const stationarySinceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!active) {
+      stationarySinceRef.current = null;
+      return;
+    }
+    const now = Date.now();
+    stationarySinceRef.current = nextStationarySince(stationarySinceRef.current, speed != null && speed >= 0 ? speed : null, now);
+    setNavLocationInterval(desiredIntervalMs(costing, stationarySinceRef.current, now));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, speed, timestamp, costing]);
+  useEffect(() => {
+    if (!active || !arrived) return;
+    const timer = setTimeout(stopNavNotificationAfterArrival, ARRIVAL_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [active, arrived]);
 
   const voice = useVoiceGuidance({ active, arrived, route, upcoming, costing, lang, config, rerouteCount });
 

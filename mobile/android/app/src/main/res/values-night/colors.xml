@@ -1,0 +1,5 @@
+<resources>
+    <color name="widget_bg">#232025</color>
+    <color name="widget_text">#F0EDE4</color>
+    <color name="widget_text_secondary">#B3AB98</color>
+</resources>

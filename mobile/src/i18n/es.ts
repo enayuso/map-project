@@ -14,6 +14,14 @@
  * *.html and stays English until it is translated at the source.
  */
 export const ES: Record<string, string> = {
+  'Add widget to home screen': 'Agregar widget a la pantalla de inicio',
+  'Add the widget': 'Agregar el widget',
+  'Long-press your home screen, choose Widgets, then BelizeMap.': 'Mantén presionada tu pantalla de inicio, elige Widgets y luego BelizeMap.',
+  'No {language} voice installed': 'No hay una voz en {language} instalada',
+  'Spoken directions are off. Install the {language} voice data to hear them.': 'Las indicaciones habladas están desactivadas. Instala los datos de voz en {language} para escucharlas.',
+  'Not now': 'Ahora no',
+  'Install voice': 'Instalar voz',
+  'Spoken directions are off. Add a {language} voice in Settings › Accessibility › Spoken Content › Voices.': 'Las indicaciones habladas están desactivadas. Agrega una voz en {language} en Ajustes › Accesibilidad › Contenido hablado › Voces.',
   'Route {n}': 'Ruta {n}',
   'Route {n}: {min} min, {km} km': 'Ruta {n}: {min} min, {km} km',
   min: 'min',
