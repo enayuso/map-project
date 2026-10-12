@@ -3,6 +3,7 @@ import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, T
 import type { FerryRoute } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { localized } from '../i18n/localized';
 
 // Bottom-sheet Modal, same pattern as src/lists/ListViewSheet.tsx. Content
 // is deliberately upfront about being curated, not live — see api.ts's
@@ -23,7 +24,7 @@ type Props = {
 };
 
 export default function FerryPanel({ visible, loading, error, routes, onClose, onDismiss }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
@@ -100,7 +101,7 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
                     </View>
                   )}
 
-                  <Text style={[styles.routeNotes, { color: colors.textSecondary }]}>{route.notes}</Text>
+                  <Text style={[styles.routeNotes, { color: colors.textSecondary }]}>{localized(route, 'notes', lang)}</Text>
                   <Text style={styles.lastVerified}>{t('Last verified {date}', { date: route.lastVerifiedAt })}</Text>
                 </View>
               ))}

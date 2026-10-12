@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { DIFFICULTY_LABELS, formatDepth, POSITION_SOURCE_LABELS, type DiveSite } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { localized } from '../i18n/localized';
 
 // Bottom-sheet Modal, same pattern as src/ferries/FerryPanel.tsx. Every
 // card is upfront about how confident its position is (see api.ts's
@@ -23,7 +24,7 @@ type Props = {
 };
 
 export default function DiveSitesPanel({ visible, loading, error, sites, onClose, onDirections, onDismiss }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
@@ -74,7 +75,7 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
                     </View>
                     <Text style={styles.reserve}>{site.reserve}</Text>
                     {depth && <Text style={[styles.depth, { color: colors.textPrimary }]}>{t('Depth: {depth}', { depth })}</Text>}
-                    <Text style={[styles.description, { color: colors.textPrimary }]}>{site.description}</Text>
+                    <Text style={[styles.description, { color: colors.textPrimary }]}>{localized(site, 'description', lang)}</Text>
                     <Text style={[styles.positionNote, { color: colors.textSecondary }]}>
                       {t(POSITION_SOURCE_LABELS[site.positionSource])}
                     </Text>

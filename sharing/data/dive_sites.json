@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated, not live — see docs/research/12-ferry-dive-site-data-sourcing.md. No structured per-site dive database exists for Belize anywhere (government, scientific, or commercial). positionSource records how confident each coordinate is: 'osm' = a real tagged OpenStreetMap point (queried directly, not assumed); 'unesco-reserve-centroid' = the official UNESCO World Heritage component-area centroid for the reserve this site sits in, not the individual site's own precise position; 'atoll-landmark-approximate' = a real named landmark within the atoll, used as a stand-in center since no site-specific coordinate was found. depthMinM/depthMaxM/difficulty are null wherever no source found today gave an actual number/level — never invented.",
+  "_comment": "Curated, not live — see docs/research/12-ferry-dive-site-data-sourcing.md. No structured per-site dive database exists for Belize anywhere (government, scientific, or commercial). positionSource records how confident each coordinate is: 'osm' = a real tagged OpenStreetMap point (queried directly, not assumed); 'unesco-reserve-centroid' = the official UNESCO World Heritage component-area centroid for the reserve this site sits in, not the individual site's own precise position; 'atoll-landmark-approximate' = a real named landmark within the atoll, used as a stand-in center since no site-specific coordinate was found. depthMinM/depthMaxM/difficulty are null wherever no source found today gave an actual number/level — never invented. Spanish fields (…Es) were machine-drafted on 2026-10-12 and have NOT been reviewed by a native speaker; the app falls back to English wherever one is missing.",
   "sites": [
     {
       "id": "great-blue-hole",
@@ -13,7 +13,8 @@
       "difficulty": "advanced",
       "description": "A 300m-wide marine sinkhole, wall and cavern diving to 40m. PADI recommends Advanced Open Water + Deep Diver training.",
       "sourceNote": "Depth/diameter/difficulty confirmed directly from padi.com/dive-site/belize/the-great-blue-hole/.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Un sumidero marino de 300 m de ancho: buceo en pared y caverna hasta 40 m. PADI recomienda Advanced Open Water más la especialidad Deep Diver."
     },
     {
       "id": "half-moon-caye-wall",
@@ -27,7 +28,8 @@
       "difficulty": "advanced",
       "description": "A dramatic reef wall dropping over 900m, considered one of Belize's premier dive locations.",
       "sourceNote": "Description from belizeaudubon.org/hmcnm/; no explicit depth figures published there.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Una espectacular pared de arrecife que cae más de 900 m, considerada uno de los mejores sitios de buceo de Belice."
     },
     {
       "id": "angelfish-wall",
@@ -41,7 +43,8 @@
       "difficulty": null,
       "description": "Named for its Gray Angelfish population; also Parrotfish, Horse-eye jacks, eagle rays and occasional sharks.",
       "sourceNote": "Description from belizeaudubon.org/hmcnm/.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Su nombre viene de su población de pez ángel gris; también hay peces loro, jureles ojo de caballo, rayas águila y, ocasionalmente, tiburones."
     },
     {
       "id": "elkhorn-forest",
@@ -55,7 +58,8 @@
       "difficulty": "beginner",
       "description": "A shallow site south of the western beach with elkhorn and lettuce-leaf corals and abundant reef fish.",
       "sourceNote": "Description from belizeaudubon.org/hmcnm/ (described as shallow); no exact depth published.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Un sitio poco profundo al sur de la playa oeste, con corales cuerno de alce y de hoja de lechuga y abundantes peces de arrecife."
     },
     {
       "id": "tarpon-caves",
@@ -69,7 +73,8 @@
       "difficulty": "intermediate",
       "description": "Shallow option 9-15m or deep option 18-40m. Green tube sponges, black coral trees, large black groupers, garden eels, and stingrays.",
       "sourceNote": "Depth range confirmed from belizeaudubon.org/hmcnm/ (30-50ft shallow / 60-130ft deep, converted).",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Opción poco profunda de 9 a 15 m u opción profunda de 18 a 40 m. Esponjas tubo verdes, árboles de coral negro, grandes meros negros, anguilas de jardín y rayas."
     },
     {
       "id": "eagle-landing",
@@ -83,7 +88,8 @@
       "difficulty": "beginner",
       "description": "A shallow dive at the southeast tip of Lighthouse Reef Atoll — tropical reef fish, Queen Conch, stingrays, a vertical wall nearby.",
       "sourceNote": "Description from belizeaudubon.org/hmcnm/, explicitly called suitable for any diver.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Una inmersión poco profunda en el extremo sureste del Atolón Lighthouse Reef: peces tropicales de arrecife, caracol reina, rayas y una pared vertical cercana."
     },
     {
       "id": "the-aquarium",
@@ -97,7 +103,8 @@
       "difficulty": null,
       "description": "Named dive site at Long Caye, Lighthouse Reef Atoll.",
       "sourceNote": "Coordinate is a real tagged OpenStreetMap point (sport=scuba_diving), queried directly via Overpass API.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Sitio de buceo con nombre propio en Long Caye, Atolón Lighthouse Reef."
     },
     {
       "id": "the-elbow",
@@ -111,7 +118,8 @@
       "difficulty": null,
       "description": "A well-known named dive site at the southern tip of Turneffe Atoll.",
       "sourceNote": "No site-specific coordinate found — positioned at Blackbird Caye (a real, centrally-located landmark within Turneffe Atoll, per Wikipedia) as a stand-in center for the atoll.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Un conocido sitio de buceo con nombre propio en el extremo sur del Atolón Turneffe."
     },
     {
       "id": "calabash-caye",
@@ -125,7 +133,8 @@
       "difficulty": null,
       "description": "Named dive site at Turneffe Atoll.",
       "sourceNote": "Same Turneffe Atoll stand-in center as The Elbow — see that entry's note.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Sitio de buceo con nombre propio en el Atolón Turneffe."
     },
     {
       "id": "stingray-motel",
@@ -139,7 +148,8 @@
       "difficulty": null,
       "description": "Named dive site at Turneffe Atoll.",
       "sourceNote": "Same Turneffe Atoll stand-in center as The Elbow — see that entry's note.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Sitio de buceo con nombre propio en el Atolón Turneffe."
     },
     {
       "id": "hol-chan",
@@ -153,7 +163,8 @@
       "difficulty": "beginner",
       "description": "Belize's first marine reserve and one of its most popular, accessible dive/snorkel sites — a reef channel known for nurse sharks and southern stingrays.",
       "sourceNote": "Coordinate is a real tagged OpenStreetMap point ('Hol Chan Cut', sport=scuba_diving), queried directly via Overpass API. Difficulty inferred from it being a widely-marketed beginner/snorkel-friendly site, not from a formal rating.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "La primera reserva marina de Belice y uno de sus sitios de buceo y snorkel más populares y accesibles: un canal de arrecife conocido por sus tiburones nodriza y rayas del sur."
     },
     {
       "id": "south-water-caye-sites",
@@ -167,7 +178,8 @@
       "difficulty": null,
       "description": "A cluster of named sites (Tobacco Caye Cut, Shark Pit, South Water Caye Cut, Tobacco Reef) inside the South Water Caye Marine Reserve.",
       "sourceNote": "Positioned at the reserve's official UNESCO World Heritage component centroid, not individual site coordinates — none were found published anywhere.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Un conjunto de sitios con nombre (Tobacco Caye Cut, Shark Pit, South Water Caye Cut, Tobacco Reef) dentro de la Reserva Marina South Water Caye."
     },
     {
       "id": "glovers-reef-sites",
@@ -181,7 +193,8 @@
       "difficulty": null,
       "description": "A cluster of named sites (Southwest Caye Wall, Manta Wall, Emerald Forest, Long Caye Wall, and others) inside Glover's Reef Atoll.",
       "sourceNote": "Positioned at the reserve's official UNESCO World Heritage component centroid, not individual site coordinates — none were found published anywhere.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "descriptionEs": "Un conjunto de sitios con nombre (Southwest Caye Wall, Manta Wall, Emerald Forest, Long Caye Wall y otros) dentro del Atolón Glover's Reef."
     }
   ]
 }

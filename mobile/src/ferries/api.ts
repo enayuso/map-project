@@ -29,6 +29,7 @@ export type FerryRoute = {
   stops: FerryStop[];
   operators: FerryOperator[];
   notes: string;
+  notesEs?: string;
   sampleDepartures: SampleDeparture[];
   lastVerifiedAt: string;
 };

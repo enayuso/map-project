@@ -15,12 +15,15 @@ export type SeasonalHighlight = {
   /** 'season' (fishery/wildlife windows, the original content) or 'festival' (annual events). */
   kind?: 'season' | 'festival';
   name: string;
+  nameEs?: string;
   emoji: string;
   activeWindow: SeasonWindow;
   location: { lat: number; lon: number; label: string } | null;
   description: string;
+  descriptionEs?: string;
   source: string;
   confidence: string;
+  confidenceEs?: string;
   lastVerifiedAt: string;
 };
 

@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import type { BorderCrossing } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { localized } from '../i18n/localized';
 
 // Bottom-sheet Modal, same pattern as src/places/PlaceCard.tsx and
 // src/hazards/HazardInfoCard.tsx — opens from tapping one of the two
@@ -30,7 +31,7 @@ type Props = {
 };
 
 export default function BorderCrossingInfoCard({ visible, crossing, onClose, onDirections, onDismiss }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
@@ -56,16 +57,16 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
 
             <ScrollView style={styles.body}>
               <Text style={styles.sectionLabel}>{t('Hours')}</Text>
-              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.hours}</Text>
+              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'hours', lang)}</Text>
 
               <Text style={styles.sectionLabel}>{t('Documents needed')}</Text>
-              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.documentsNeeded}</Text>
+              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'documentsNeeded', lang)}</Text>
 
               <Text style={styles.sectionLabel}>{t('Fees')}</Text>
-              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.fees}</Text>
+              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'fees', lang)}</Text>
 
               <Text style={styles.sectionLabel}>{t('⚠️ Common scams')}</Text>
-              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{crossing.scamWarnings}</Text>
+              <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'scamWarnings', lang)}</Text>
 
               <Text style={[styles.positionNote, { color: colors.textSecondary }]}>
                 {t(POSITION_SOURCE_LABELS[crossing.positionSource])}

@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated, not live — see docs/research/12-ferry-dive-site-data-sourcing.md for the same 'no structured source exists' pattern this follows. Hours/fees/scam warnings confirmed via live research 2026-09-11 across multiple current travel guides (border fees and hours are known to change; re-verify every few months, same cadence as ferry_routes.json).",
+  "_comment": "Curated, not live — see docs/research/12-ferry-dive-site-data-sourcing.md for the same 'no structured source exists' pattern this follows. Hours/fees/scam warnings confirmed via live research 2026-09-11 across multiple current travel guides (border fees and hours are known to change; re-verify every few months, same cadence as ferry_routes.json). Spanish fields (…Es) were machine-drafted on 2026-10-12 and have NOT been reviewed by a native speaker; the app falls back to English wherever one is missing.",
   "crossings": [
     {
       "id": "mexico-santa-elena",
@@ -7,13 +7,20 @@
       "lat": 18.4938,
       "lon": -88.3956,
       "positionSource": "border-crossing-point",
-      "countries": ["Belize", "Mexico"],
+      "countries": [
+        "Belize",
+        "Mexico"
+      ],
       "hours": "6:00 AM – 10:00 PM daily on both sides. Late-evening processing is slow and onward transport on the Belize side largely dries up after 5–6 PM.",
       "documentsNeeded": "Valid passport, ideally with 6+ months' validity remaining. Crossing with a rental/hire car needs a separate import permit — few rental companies allow cross-border travel at all, so confirm before renting.",
       "fees": "Belize land-border exit fee: ~US$20 (BZ$40 — a departure fee plus PACT conservation fee plus a border development fee). Travelers transiting through in under 24 hours without an overnight stay in Belize skip the PACT portion, paying roughly US$16. No fee to enter Belize. Mexico's own tourist fee is normally already bundled into flight tickets — overland travelers should confirm with Mexican immigration whether anything separate applies to them.",
       "scamWarnings": "There's no official transport right at the crossing itself — travelers are commonly shuffled between taxis quoting inflated fares (often US$25–35 for a short hop). Confirm the price before getting in, or ask locally whether walking across is an option.",
       "sourceNote": "Hours/fees/scam pattern confirmed via live search across multiple current (2025-2026) travel guides. Position from a dedicated border-crossing reference site (Barry's Borderpoints), not independently surveyed.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "hoursEs": "De 6:00 a 22:00 todos los días en ambos lados. El trámite nocturno es lento y el transporte hacia el interior del lado de Belice casi desaparece después de las 17:00–18:00.",
+      "documentsNeededEs": "Pasaporte vigente, idealmente con más de 6 meses de validez restante. Cruzar con un auto rentado necesita un permiso de importación aparte: muy pocas rentadoras permiten viajes transfronterizos, así que confírmalo antes de rentar.",
+      "feesEs": "Tarifa de salida terrestre de Belice: unos US$20 (BZ$40: tarifa de salida más cuota de conservación PACT más tarifa de desarrollo fronterizo). Quien solo transita menos de 24 horas sin pernoctar en Belice no paga la parte PACT y paga unos US$16. No hay tarifa para entrar a Belice. La tarifa turística de México normalmente ya viene incluida en los boletos de avión; los viajeros por tierra deben confirmar con migración mexicana si les aplica algo aparte.",
+      "scamWarningsEs": "No hay transporte oficial justo en el cruce: es común que los viajeros pasen de un taxi a otro con tarifas infladas (a menudo US$25–35 por un trayecto corto). Confirma el precio antes de subirte, o pregunta localmente si se puede cruzar a pie."
     },
     {
       "id": "guatemala-benque-viejo",
@@ -21,13 +28,20 @@
       "lat": 17.0667,
       "lon": -89.1333,
       "positionSource": "town-centroid-approximate",
-      "countries": ["Belize", "Guatemala"],
+      "countries": [
+        "Belize",
+        "Guatemala"
+      ],
       "hours": "Belize side 4:00 AM – 10:00 PM · Guatemala side 6:00 AM – 10:00 PM — effectively 6 AM–10 PM for crossing in either direction.",
       "documentsNeeded": "Valid passport, ideally with 6+ months' validity remaining.",
       "fees": "Belize land-border exit fee: ~US$20, same structure as the Mexico crossing. Guatemala charges no official entry/exit fee, though a small unofficial \"toll\" (roughly 10–50 GTQ) is sometimes requested — treat it as optional unless whoever's asking can produce a receipt.",
       "scamWarnings": "The walk across the border itself takes about 2 minutes — don't pay for a taxi ride or accept paid \"help\" crossing on foot. Avoid taxi drivers waiting at a stand who claim a long distance into town; wait for a moving colectivo charging the standard posted rate instead. Be wary of anyone on the Guatemalan side asking for a fee without offering a receipt.",
       "sourceNote": "Hours/fees/scam warnings confirmed via live fetch of a current (2025-2026) border-crossing travel guide. Position is Benque Viejo del Carmen's town centroid, not the exact checkpoint building.",
-      "lastVerifiedAt": "2026-09-11"
+      "lastVerifiedAt": "2026-09-11",
+      "hoursEs": "Lado de Belice de 4:00 a 22:00 · lado de Guatemala de 6:00 a 22:00: en la práctica, de 6:00 a 22:00 para cruzar en cualquier dirección.",
+      "documentsNeededEs": "Pasaporte vigente, idealmente con más de 6 meses de validez restante.",
+      "feesEs": "Tarifa de salida terrestre de Belice: unos US$20, con la misma estructura que el cruce con México. Guatemala no cobra tarifa oficial de entrada ni salida, aunque a veces piden un “peaje” no oficial pequeño (unos 10–50 GTQ): trátalo como opcional salvo que quien lo pida pueda darte un recibo.",
+      "scamWarningsEs": "Cruzar a pie la frontera toma unos 2 minutos: no pagues un taxi ni aceptes “ayuda” de pago para cruzar. Evita a los taxistas de una parada que dicen que el pueblo queda lejos; espera un colectivo en movimiento que cobre la tarifa oficial publicada. Desconfía de quien, del lado guatemalteco, pida una tarifa sin ofrecer recibo."
     }
   ]
 }

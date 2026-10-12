@@ -4,6 +4,7 @@ import type { SeasonalHighlight } from './api';
 import { seasonStatus, type SeasonStatus } from './seasonalStatus';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { localized } from '../i18n/localized';
 
 // Bottom-sheet Modal, same pattern as src/ferries/FerryPanel.tsx and
 // src/dive-sites/DiveSitesPanel.tsx. Belize's analog of Kakao Map's own
@@ -49,7 +50,7 @@ type Props = {
 };
 
 export default function SeasonalHighlightsPanel({ visible, loading, error, highlights, onClose, onDismiss }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
   const sorted = [...highlights].sort(
     (a, b) => STATUS_ORDER[seasonStatus(a.activeWindow)] - STATUS_ORDER[seasonStatus(b.activeWindow)],
@@ -96,16 +97,16 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
                   <View key={h.id} style={styles.card}>
                     <View style={styles.cardHeader}>
                       <Text style={[styles.highlightName, { color: colors.textPrimary }]}>
-                        {h.emoji} {h.name}
+                        {h.emoji} {localized(h, 'name', lang)}
                       </Text>
                       <View style={[styles.statusBadge, { backgroundColor: statusColor(status, colors) }]}>
                         <Text style={styles.statusBadgeText}>{t(h.kind === 'festival' ? FESTIVAL_STATUS_LABEL[status] : STATUS_LABEL[status])}</Text>
                       </View>
                     </View>
 
-                    <Text style={[styles.description, { color: colors.textPrimary }]}>{h.description}</Text>
+                    <Text style={[styles.description, { color: colors.textPrimary }]}>{localized(h, 'description', lang)}</Text>
                     <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('Source: {source}', { source: h.source })}</Text>
-                    <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('Confidence: {level}', { level: h.confidence })}</Text>
+                    <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('Confidence: {level}', { level: localized(h, 'confidence', lang) })}</Text>
                     <Text style={styles.lastVerified}>{t('Last verified {date}', { date: h.lastVerifiedAt })}</Text>
                   </View>
                 );

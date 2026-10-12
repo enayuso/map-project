@@ -21,9 +21,13 @@ export type BorderCrossing = {
   positionSource: PositionSource;
   countries: [string, string];
   hours: string;
+  hoursEs?: string;
   documentsNeeded: string;
+  documentsNeededEs?: string;
   fees: string;
+  feesEs?: string;
   scamWarnings: string;
+  scamWarningsEs?: string;
   sourceNote: string;
   lastVerifiedAt: string;
 };

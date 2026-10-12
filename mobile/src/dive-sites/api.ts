@@ -25,6 +25,7 @@ export type DiveSite = {
   depthMaxM: number | null;
   difficulty: DiveDifficulty | null;
   description: string;
+  descriptionEs?: string;
   sourceNote: string;
   lastVerifiedAt: string;
 };

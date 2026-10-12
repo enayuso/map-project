@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated Belize-specific seasonal highlights — matches Kakao Map's own seasonal-layer pattern (its cherry-blossom map), reused here for real Belize fishery/wildlife seasons. Hand-maintained, not live-computed: no API/feed exists for any of these. See docs/research/13-belize-seasonal-highlights-sourcing.md for full sourcing and why confidence differs per entry (lobster is one fixed official date range; queen conch is quota-driven and closes early most years; whale sharks and turtle nesting are real but don't reduce to one official date the way lobster does). activeWindow uses month/day (1-12 / 1-31); startMonth > endMonth means the window wraps across the new year (lobster's open season, not shown here since the *closed* season is what's flagged as the highlight, does not wrap: see each entry). Re-verify at least once a year and update lastVerifiedAt when touched. Entries with kind='festival' (added 2026-10-12) are annual events: only government holidays have firm dates; the rest are labelled low/medium confidence in each entry and should be confirmed with organisers or the Belize Tourism Board.",
+  "_comment": "Curated Belize-specific seasonal highlights — matches Kakao Map's own seasonal-layer pattern (its cherry-blossom map), reused here for real Belize fishery/wildlife seasons. Hand-maintained, not live-computed: no API/feed exists for any of these. See docs/research/13-belize-seasonal-highlights-sourcing.md for full sourcing and why confidence differs per entry (lobster is one fixed official date range; queen conch is quota-driven and closes early most years; whale sharks and turtle nesting are real but don't reduce to one official date the way lobster does). activeWindow uses month/day (1-12 / 1-31); startMonth > endMonth means the window wraps across the new year (lobster's open season, not shown here since the *closed* season is what's flagged as the highlight, does not wrap: see each entry). Re-verify at least once a year and update lastVerifiedAt when touched. Entries with kind='festival' (added 2026-10-12) are annual events: only government holidays have firm dates; the rest are labelled low/medium confidence in each entry and should be confirmed with organisers or the Belize Tourism Board. Spanish fields (…Es) were machine-drafted on 2026-10-12 and have NOT been reviewed by a native speaker; the app falls back to English wherever one is missing.",
   "highlights": [
     {
       "id": "lobster-closed-season",
@@ -16,7 +16,10 @@
       "source": "Belize Fisheries Department (fisheries.gov.bz/regulations)",
       "confidence": "High — official regulator page, consistently corroborated by current-year news each season.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "Temporada de langosta cerrada",
+      "descriptionEs": "La pesca de langosta espinosa está cerrada del 1 de marzo al 30 de junio en todo el país para proteger la temporada de reproducción, y reabre el 1 de julio. Se muestra la ventana de veda y no la de pesca porque es el aviso más útil para un visitante que espera encontrar langosta en el menú.",
+      "confidenceEs": "Alta: página del regulador oficial, corroborada cada temporada por noticias del año en curso."
     },
     {
       "id": "conch-closed-season",
@@ -33,7 +36,10 @@
       "source": "Belize Fisheries Department (fisheries.gov.bz/regulations); Belize Fisheries Department season-closure announcements (thereporter.bz, breakingbelizenews.com, sanpedrosun.com, 2026)",
       "confidence": "Medium — official nominal range, but quota-driven early closures mean the real closure date varies year to year and isn't predictable in advance.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "Temporada de caracol reina cerrada (aproximada)",
+      "descriptionEs": "La cosecha de caracol reina está cerrada nominalmente del 1 de julio al 30 de septiembre, pero Belice la cierra antes todos los años recientes, una vez alcanzada la cuota nacional de captura (en abril en la temporada 2025-26): considera que el cierre real “probablemente ya está vigente” durante gran parte de esta ventana, no un límite estricto.",
+      "confidenceEs": "Media: rango nominal oficial, pero los cierres anticipados por cuota hacen que la fecha real varíe cada año y no se pueda predecir con antelación."
     },
     {
       "id": "whale-shark-gladden-spit",
@@ -54,7 +60,10 @@
       "source": "Splash Dive Center (licensed Placencia dive operator); Heyman et al., Journal of Fish Biology (2005); Belize Fisheries Department (fisheries.gov.bz/gsscmr)",
       "confidence": "Medium — real and well-documented, but tourism-operator guidance and peer-reviewed science give slightly different day-counts around each full moon, so this is shown as a broad month window rather than an exact date.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "Tiburones ballena en Gladden Spit",
+      "descriptionEs": "Los tiburones ballena se reúnen en Gladden Spit, a unos 90 minutos en bote desde Placencia, para alimentarse del desove del pargo cubera; lo más confiable es durante unos días alrededor de las lunas llenas de abril, mayo y junio. Reserva con un operador de buceo autorizado de Placencia.",
+      "confidenceEs": "Media: es real y está bien documentado, pero las guías de los operadores turísticos y la ciencia revisada por pares dan conteos de días ligeramente distintos alrededor de cada luna llena, por eso se muestra como una ventana amplia de meses y no como una fecha exacta."
     },
     {
       "id": "turtle-nesting-season",
@@ -71,7 +80,10 @@
       "source": "Belize Audubon Society (Half Moon Caye); SEA Belize; ECOMAR",
       "confidence": "Medium — real nesting activity, well-documented at the site level, but composited from several site-specific managing bodies rather than one national source.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "Temporada de anidación de tortugas marinas",
+      "descriptionEs": "Las tortugas carey, caguama y verde anidan en sitios como Gales Point/Manatee Bar, Half Moon Caye y South Water Caye; la mayor actividad es en junio-julio. Ninguna autoridad de Belice publica un solo rango nacional de fechas (este compone las ventanas específicas de cada sitio de la Belize Audubon Society y de SEA Belize), así que tómalo como una aproximación útil, no un límite oficial.",
+      "confidenceEs": "Media: la anidación es real y está bien documentada a nivel de cada sitio, pero se compone de varios organismos de manejo y no de una sola fuente nacional."
     },
     {
       "id": "turtle-nesting-gales-point",
@@ -92,7 +104,10 @@
       "source": "ECOMAR (ecomarbelize.org/references.html)",
       "confidence": "Medium — site and species well-documented; exact date range composited, see turtle-nesting-season entry.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "Gales Point / Manatee Bar (anidación de tortuga carey)",
+      "descriptionEs": "Uno de los sitios de anidación de tortuga carey más importantes del Caribe occidental: una franja de playa de 8 km cerca del pueblo de Gales Point.",
+      "confidenceEs": "Media: sitio y especie bien documentados; el rango de fechas es una composición, véase la entrada de la temporada de anidación de tortugas."
     },
     {
       "id": "turtle-nesting-half-moon-caye",
@@ -113,7 +128,10 @@
       "source": "Belize Audubon Society (belizeaudubon.org/hmcnm)",
       "confidence": "High for this specific site — the managing body's own published window.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "Half Moon Caye (anidación de tortugas)",
+      "descriptionEs": "Aquí anidan tortugas caguama, verde y carey; las crías emergen unos 55-65 días después, con un pico entre septiembre y octubre.",
+      "confidenceEs": "Alta para este sitio en concreto: es la ventana publicada por el propio organismo que lo administra."
     },
     {
       "id": "turtle-nesting-south-water-caye",
@@ -134,7 +152,10 @@
       "source": "Hawksbill Sea Turtle Recovery Program monitoring (secondary sourcing — see docs/research/13)",
       "confidence": "Medium — site and species documented via secondary sources rather than the monitoring program's own page directly.",
       "lastVerifiedAt": "2026-09-14",
-      "kind": "season"
+      "kind": "season",
+      "nameEs": "South Water Caye (anidación de tortuga carey)",
+      "descriptionEs": "Un punto de anidación de tortuga carey bajo monitoreo dentro de la Reserva Marina South Water Caye.",
+      "confidenceEs": "Media: sitio y especie documentados mediante fuentes secundarias y no directamente por la página del programa de monitoreo."
     },
     {
       "id": "st-georges-caye-day",
@@ -155,7 +176,10 @@
       "description": "National holiday on September 10 (Thursday in 2026) marking the 1798 Battle of St. George's Caye. Celebrations — parades, street parties and sports — are centred on Belize City.",
       "source": "Belize Press Office, 'Public and Bank Holidays 2026' notice (pressoffice.gov.bz), issued 2025-11-06",
       "confidence": "High — date is an official public holiday; the Belize City event program varies by year.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Día de St. George's Caye",
+      "descriptionEs": "Feriado nacional el 10 de septiembre (jueves en 2026) que recuerda la Batalla de St. George's Caye de 1798. Las celebraciones (desfiles, fiestas callejeras y deportes) se concentran en la Ciudad de Belice.",
+      "confidenceEs": "Alta: la fecha es un feriado oficial; el programa en la Ciudad de Belice varía cada año."
     },
     {
       "id": "independence-day",
@@ -176,7 +200,10 @@
       "description": "National holiday on September 21 (Monday in 2026). Official ceremonies are held in Belmopan, and most towns hold their own celebrations.",
       "source": "Belize Press Office, 'Public and Bank Holidays 2026' notice (pressoffice.gov.bz), issued 2025-11-06",
       "confidence": "High — date is an official public holiday; exact venues/programs vary by year.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Día de la Independencia",
+      "descriptionEs": "Feriado nacional el 21 de septiembre (lunes en 2026). Las ceremonias oficiales se realizan en Belmopan y la mayoría de los pueblos hacen sus propias celebraciones.",
+      "confidenceEs": "Alta: la fecha es un feriado oficial; los lugares y programas exactos varían cada año."
     },
     {
       "id": "garifuna-settlement-day",
@@ -197,7 +224,10 @@
       "description": "National holiday on November 19 (Thursday in 2026) commemorating the arrival of the Garifuna in 1832. The best-known celebration, with a re-enactment of the landing, drumming and dancing, is in Dangriga; Hopkins, Seine Bight and Punta Gorda also celebrate.",
       "source": "Belize Press Office, 'Public and Bank Holidays 2026' notice (pressoffice.gov.bz), issued 2025-11-06",
       "confidence": "High — date is an official public holiday; the Dangriga program varies by year.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Día del Asentamiento Garífuna",
+      "descriptionEs": "Feriado nacional el 19 de noviembre (jueves en 2026) que conmemora la llegada de los garífunas en 1832. La celebración más conocida, con una recreación del desembarco, tambores y baile, es en Dangriga; también celebran Hopkins, Seine Bight y Punta Gorda.",
+      "confidenceEs": "Alta: la fecha es un feriado oficial; el programa en Dangriga varía cada año."
     },
     {
       "id": "carnival-san-pedro",
@@ -218,7 +248,10 @@
       "description": "Pre-Lent Carnival with costumed parades, music and dance competitions; San Pedro turns into a street party. It falls in the days before Ash Wednesday (Lent began February 18, 2026), so the exact days move each year — the window shown is the whole month.",
       "source": "Frommer's Belize calendar of events; Caribbean Lifestyle festival listings",
       "confidence": "Low-medium — recurring February event per travel guides; no organiser-published dates found for any year.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Carnaval (San Pedro)",
+      "descriptionEs": "Carnaval previo a la Cuaresma con desfiles de disfraces, música y concursos de baile; San Pedro se convierte en una fiesta callejera. Cae en los días previos al Miércoles de Ceniza (la Cuaresma empezó el 18 de febrero de 2026), así que los días exactos cambian cada año: la ventana mostrada es el mes completo.",
+      "confidenceEs": "Baja-media: evento recurrente de febrero según guías de viaje; no se encontraron fechas publicadas por los organizadores en ningún año."
     },
     {
       "id": "cashew-festival-crooked-tree",
@@ -239,7 +272,10 @@
       "description": "Village festival celebrating the cashew harvest — cashew wine, sweets and local food, with music. Held on the first weekend of May per travel guides.",
       "source": "Frommer's Belize calendar of events",
       "confidence": "Medium — single secondary source for the timing; window widened to the first week of May to cover weekend drift.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Festival del Marañón (Crooked Tree)",
+      "descriptionEs": "Festival del pueblo que celebra la cosecha del marañón: vino de marañón, dulces y comida local, con música. Se realiza el primer fin de semana de mayo según guías de viaje.",
+      "confidenceEs": "Media: una sola fuente secundaria para la fecha; la ventana se amplió a la primera semana de mayo para cubrir variaciones del fin de semana."
     },
     {
       "id": "lobster-fest-placencia",
@@ -260,7 +296,10 @@
       "description": "Weekend food-and-music festival opening the lobster season (lobster reopens July 1). A lodge blog gives July 3–5 for 2026, another lodge page July 4–6, and an older listing late June — treat the dates as approximate and confirm with the organisers or Belize Tourism Board before planning around them.",
       "source": "Chabil Mar Villas festival posts (2026); Caribbean Lifestyle festival listings",
       "confidence": "Low — sources disagree on the dates and none is an official calendar.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Lobster Fest (Placencia)",
+      "descriptionEs": "Festival de comida y música de un fin de semana que abre la temporada de langosta (la langosta reabre el 1 de julio). El blog de un hotel da el 3–5 de julio para 2026, otra página del mismo grupo el 4–6 de julio y un listado más antiguo, finales de junio: toma las fechas como aproximadas y confirma con los organizadores o con la Junta de Turismo de Belice antes de planear.",
+      "confidenceEs": "Baja: las fuentes no coinciden en las fechas y ninguna es un calendario oficial."
     },
     {
       "id": "lobster-fest-san-pedro",
@@ -281,7 +320,10 @@
       "description": "Multi-day lobster festival around the season opening, in past years roughly late June to mid July (the only dated example found, 2024, ran July 1–13). No 2026 dates were found — the window shown is an estimate.",
       "source": "Caribbean Lifestyle summer-events listing (2024); Frommer's Belize calendar of events",
       "confidence": "Low — pattern inferred from past years; no 2026 dates found.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Lobster Fest (San Pedro)",
+      "descriptionEs": "Festival de langosta de varios días alrededor de la apertura de la temporada; en años pasados, aproximadamente de finales de junio a mediados de julio (el único ejemplo con fechas que se encontró, 2024, fue del 1 al 13 de julio). No se encontraron fechas para 2026: la ventana mostrada es una estimación.",
+      "confidenceEs": "Baja: patrón inferido de años pasados; no se encontraron fechas para 2026."
     },
     {
       "id": "costa-maya-festival",
@@ -302,7 +344,10 @@
       "description": "Week-long festival celebrating Maya heritage on Ambergris Caye, with a regional pageant, music and cultural events, held around late July–August. Listings disagree on exact days; none confirms 2026.",
       "source": "Caribbean Lifestyle festival listings; travel-guide event calendars",
       "confidence": "Low — sources disagree and none gives confirmed 2026 dates.",
-      "lastVerifiedAt": "2026-10-12"
+      "lastVerifiedAt": "2026-10-12",
+      "nameEs": "Festival Costa Maya (San Pedro)",
+      "descriptionEs": "Festival de una semana que celebra la herencia maya en Ambergris Caye, con un certamen regional, música y eventos culturales, hacia finales de julio y agosto. Los listados no coinciden en los días exactos; ninguno confirma 2026.",
+      "confidenceEs": "Baja: las fuentes no coinciden y ninguna da fechas confirmadas para 2026."
     }
   ]
 }

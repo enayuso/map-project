@@ -947,3 +947,27 @@ class TestProxyAndCors:
         assert out.status_code == 200
         assert "super-secret-admin-key" not in out.text
         assert "$TYPESENSE_API_KEY" in out.json()["manualAction"]
+
+
+class TestSpanishCuratedContent:
+    """Every curated entry must carry a Spanish draft for its translatable text (the app falls
+    back to English, but a missing one means a Spanish user silently gets English)."""
+
+    FIELDS = {
+        "/ferry-routes": ("routes", ["notes"]),
+        "/dive-sites": ("sites", ["description"]),
+        "/border-crossings": ("crossings", ["hours", "documentsNeeded", "fees", "scamWarnings"]),
+        "/seasonal-highlights": ("highlights", ["name", "description", "confidence"]),
+    }
+
+    @pytest.mark.parametrize("path", list(FIELDS))
+    def test_every_entry_has_non_empty_spanish_twins(self, path):
+        key, fields = self.FIELDS[path]
+        body = client.get(path).json()
+        assert body[key], path
+        for item in body[key]:
+            for f in fields:
+                es = item.get(f + "Es")
+                assert isinstance(es, str) and es.strip(), f"{path} {item['id']} missing {f}Es"
+                if f != "name":  # a proper name (e.g. "Lobster Fest (Placencia)") may legitimately be identical
+                    assert es != item[f], f"{path} {item['id']} {f}Es is identical to English"
