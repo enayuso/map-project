@@ -8,7 +8,8 @@
  * same caveat as src/search/api.ts and src/routing/api.ts.
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export type ShareInfo = {
   code: string;

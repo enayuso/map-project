@@ -7,8 +7,8 @@
  * highlights.json and served read-only from the existing sharing/ service.
  */
 import type { SeasonWindow } from './seasonalStatus';
+import { SHARING_URL } from '../config';
 
-const SHARING_URL = 'http://127.0.0.1:8090';
 
 export type SeasonalHighlight = {
   id: string;

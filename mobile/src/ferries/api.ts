@@ -8,7 +8,8 @@
  * everything else this app doesn't need new infrastructure for.
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export type FerryStop = { name: string; lat: number; lon: number };
 

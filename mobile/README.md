@@ -466,6 +466,16 @@ The More menu gained a "✉️ Contact / report a problem" row (`mailto:`, via a
 
 **Verified**: `tsc --noEmit`/`eslint` clean; full backend `pytest` suite (49 tests) passes. Then a live Simulator pass, a real tap the whole way through: enabled the Road Hazards layer, created a test hazard, tapped its marker to open `HazardInfoCard`, tapped "🚩 Report this," picked "Spam or test post" from the real action sheet, saw the "Thanks" confirmation, and confirmed via `scripts/review_hazard_reports.py list` that the exact reason chosen was recorded server-side — not just that the UI looked right. (Cost real time to get the tap coordinates right — the Simulator automation tool's displayed-vs-raw-pixel scaling meant an initial batch of taps landed ~300 points off target, silently hitting the card's backdrop instead of the small text link; cropping the raw screenshot to measure the actual position directly, rather than continuing to eyeball it, is what actually fixed it.) Also confirmed the new "Contact / report a problem" More-menu row renders correctly. Test data cleaned up afterward.
 
+### Android build prep (2026-10-12)
+
+Code-side groundwork for the last open Phase 1 item; **no Android SDK is installed on this machine yet, so nothing has been built or run on Android.**
+- `src/config.ts` is now the single source of backend URLs (Martin, Valhalla, Nominatim, Typesense, sharing). Host is `10.0.2.2` on Android (the emulator's alias for the host Mac; `127.0.0.1` there is the emulator itself) and `127.0.0.1` on iOS. All 14 `src/*/api.ts` files import from it instead of hardcoding. A physical device on either platform needs a LAN IP / deployed URL (edit `BACKEND_HOST`).
+- Bundled `styles/*.json` still say `127.0.0.1` (Martin serves the same files); `withBackendHost()` rewrites them at load in `App.tsx` (no-op on iOS).
+- `AndroidManifest.xml` gained `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`. Cleartext HTTP is already allowed in debug by the RN Gradle plugin's `usesCleartextTraffic` placeholder.
+- Already safe on Android, no change: Spotlight/widget/Live Activity modules early-return unless `Platform.OS === 'ios'`; the Apple sign-in button is gated on `appleAuth.isSupported` (false without the native module).
+- **Known gap:** offline downloads pass Martin's `/style/<name>` URL to `OfflineManager`, and Martin serves those files verbatim with `127.0.0.1` baked in, so offline packs will fail on Android until that is solved (e.g. a host-aware style endpoint).
+- **Verified:** `tsc` clean; unit tests pass. Next step: install Android SDK/emulator, `npm run android`, and fix whatever the first real build surfaces.
+
 ## Running it (iOS Simulator)
 
 1. Backend must be running: `cd ../backend && docker compose up -d` (see [backend/README.md](../backend/README.md))

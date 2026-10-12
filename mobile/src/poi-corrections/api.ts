@@ -12,7 +12,8 @@
  * not build in-app place-adding (waiting on BNSDI).
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export type CorrectionField = 'name' | 'category' | 'closed' | 'other';
 

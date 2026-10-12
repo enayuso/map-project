@@ -8,7 +8,8 @@
  * labeled via `positionSource` rather than presented as uniformly precise.
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export type DiveDifficulty = 'beginner' | 'intermediate' | 'advanced';
 export type PositionSource = 'osm' | 'unesco-reserve-centroid' | 'atoll-landmark-approximate';

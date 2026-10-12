@@ -11,7 +11,8 @@
  * api.ts files.
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export const PRIVACY_POLICY_URL = `${SHARING_URL}/privacy-policy`;
 export const TERMS_OF_SERVICE_URL = `${SHARING_URL}/terms-of-service`;

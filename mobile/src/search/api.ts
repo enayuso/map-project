@@ -9,8 +9,8 @@
  * (these URLs become real API endpoints, not localhost).
  */
 
-const NOMINATIM_URL = 'http://127.0.0.1:8082';
-const TYPESENSE_URL = 'http://127.0.0.1:8108';
+import { NOMINATIM_URL, TYPESENSE_URL } from '../config';
+
 const TYPESENSE_API_KEY = 'typesense_dev_local_only';
 
 export type SearchResult = {

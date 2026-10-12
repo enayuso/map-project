@@ -12,7 +12,8 @@
  * the whole point, it's a shared signal, not a private one.
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export type HazardType = 'flooding' | 'washout' | 'checkpoint' | 'crash' | 'hazard';
 

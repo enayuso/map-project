@@ -22,11 +22,11 @@
  */
 
 import { OfflineManager, OfflinePack, type OfflinePackStatus, type LngLatBounds } from '@maplibre/maplibre-react-native';
+import { MARTIN_URL } from '../config';
 
 // NOTE: 127.0.0.1 resolves to the host Mac from the iOS Simulator only —
 // same caveat as every other *_URL constant in this app's src/*/api.ts
 // files.
-const MARTIN_URL = 'http://127.0.0.1:3000';
 
 // This project's vector tiles cap out at maxzoom 16 (see mobile/README.md
 // and styles/basic.json) — downloading past that would just re-request

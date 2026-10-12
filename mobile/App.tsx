@@ -32,6 +32,7 @@ import {
 import basicStyle from './src/styles/basic.json';
 import basicDarkStyle from './src/styles/basic-dark.json';
 import hybridStyle from './src/styles/hybrid.json';
+import { withBackendHost } from './src/config';
 import SearchBox from './src/search/SearchBox';
 import { reverseGeocode, searchNearby, type SearchResult } from './src/search/api';
 import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
@@ -204,6 +205,13 @@ function placeFromFeature(feature: GeoJSON.Feature): SearchResult | null {
     kind: 'poi',
   };
 }
+
+// Host-rewritten once at module load (no-op on iOS) — see src/config.ts.
+const STYLES = {
+  basic: withBackendHost(basicStyle),
+  dark: withBackendHost(basicDarkStyle),
+  hybrid: withBackendHost(hybridStyle),
+};
 
 function App(): React.JSX.Element {
   const { colors, scheme, preference, cyclePreference } = useTheme();
@@ -993,7 +1001,7 @@ function App(): React.JSX.Element {
           // photography doesn't change with system dark mode in any map
           // app (Google/Apple/Naver's satellite views don't either), so
           // only the vector "basic" style swaps for scheme.
-          (showSatellite ? hybridStyle : scheme === 'dark' ? basicDarkStyle : basicStyle) as any
+          (showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic) as any
         }
         onPress={handleMapPress}
         onRegionDidChange={handleRegionDidChange}

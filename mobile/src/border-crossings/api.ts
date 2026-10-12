@@ -8,7 +8,8 @@
  * sharing/data/*.json + GET-only approach as ferries and dive sites.
  */
 
-const SHARING_URL = 'http://127.0.0.1:8090';
+import { SHARING_URL } from '../config';
+
 
 export type PositionSource = 'border-crossing-point' | 'town-centroid-approximate';
 

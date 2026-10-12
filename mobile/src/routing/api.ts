@@ -6,7 +6,8 @@
  * same caveat as src/search/api.ts and src/styles/basic.json.
  */
 
-const VALHALLA_URL = 'http://127.0.0.1:8002';
+import { VALHALLA_URL } from '../config';
+
 
 export type Costing = 'auto' | 'pedestrian' | 'bicycle';
 

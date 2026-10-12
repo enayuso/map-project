@@ -18,9 +18,8 @@
 import { haversineKm } from '../categories/categories';
 import type { Costing, LatLon } from '../routing/api';
 import type { SearchResult } from '../search/api';
+import { TYPESENSE_URL, VALHALLA_URL } from '../config';
 
-const VALHALLA_URL = 'http://127.0.0.1:8002';
-const TYPESENSE_URL = 'http://127.0.0.1:8108';
 const TYPESENSE_API_KEY = 'typesense_dev_local_only';
 
 // Candidate venues are drawn from these — a "meeting point" in practice
