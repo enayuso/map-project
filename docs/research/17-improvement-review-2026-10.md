@@ -1,0 +1,44 @@
+# 17 — Improvement review: what to do next (2026-10-12)
+
+A code/behaviour audit plus targeted research, after the big feature build ([16](16-next-features-2026-10.md)). Ordered by what would hurt users most. Nothing here is built yet.
+
+## A. Functional gaps (users would notice)
+
+1. **No off-route detection or rerouting in navigation.** `navigation.ts` measures straight-line distance to the next maneuver's point and advances at 30 m; it says so itself ("not precise enough for real off-route detection"). Miss a turn and the banner keeps counting toward a turn behind you, and voice stays silent. This is the biggest gap between this app and Kakao/Naver navigation.
+   - *Design (from Valhalla's route API docs):* detect "off route" as distance from the live position to the route **polyline** (projection onto the segment, not to maneuver points) above ~40 m for ~5 s; then re-request `/route` from the current position with `heading` and `heading_tolerance` on that origin location so Valhalla won't send you back the way you came, debounce (one request in flight, ≥10 s apart), announce "Rerouting…", reset the voice planner's spoken set. The same projection also fixes maneuver advancing (today a GPS-jittery or short-block route can skip or double-advance), and powers a real "distance along route" for ETA.
+   - I could not find Naver's or Kakao's published off-route distance/time thresholds (no official figure); treat 40 m / 5 s as a starting point to tune on a real drive, ideally as console settings.
+2. **Route alternatives.** Valhalla's `alternates: N` returns extra routes, but only for exactly two locations and non-time-dependent routes, and may return fewer than asked. Show up to 3 options with time/distance (Kakao/Naver offer recommended/shortest-style choices). Fits the existing route panel.
+3. **Arrival clock time** ("Arrive 3:42 pm") next to the remaining time — both references show it; trivial.
+4. **Navigation when the app isn't in front.** iOS has the Live Activity; Android has nothing: no ongoing notification with the next turn and no foreground-service location, so a locked screen or app switch can stop guidance and voice. Needs a native foreground service (location type) and an ongoing notification — the Android counterpart of the three iOS-only features (Live Activity, widget, Spotlight). Offered earlier; not built.
+5. **Speed-limit and voice have only been exercised with synthetic data.** Real-drive tuning (announcement distances, over-limit threshold, Spanish voice) is the main thing still needing a device.
+
+## B. Performance and scale
+
+6. **Per-point `<Marker>` views for category results, hazards, POI pins and dive/seasonal pins.** MapLibre React Native's own docs say Android renders Marker as native views and recommend a GeoJSON source with a SymbolLayer/CircleLayer for many points, which also gives built-in clustering (`clusterRadius`, `clusterMinPoints`) that Marker doesn't. Today's ~50 category pins ran fine on the emulator, but hazards/POIs will grow. Move the bulk to a clustered layer; keep interactive views only for the selected item. (No benchmark thresholds found — measure on a mid-range phone.)
+7. **`App.tsx` is ~2,070 lines** (the earlier hook-extraction refactor helped but it has grown again with this round). Split navigation, voice/speed-limit, GPX and the overlay wiring into hooks/components before adding off-route logic on top.
+8. **Test gaps:** routing, search, places, measure have tests; **meetup, sharing, hazards, offline, profile and lists have none** (sharing/profile are covered server-side by pytest only). Off-route logic should land with tests from day one (it is pure geometry).
+
+## C. Before real users (security and operations)
+
+9. **Dev secrets and open defaults ship in the app/backend:** the Typesense key is the dev key in two client files and `main.py`; CORS is `*`; `ADMIN_TOKEN` is a single shared secret. `deploy/README.md` lists the fixes (search-only scoped Typesense key, tightened CORS, rotate the token).
+10. **Rate limiting will be wrong behind the proxy.** The limiter keys on the client address; once Caddy fronts the service, every request appears to come from Caddy, so all users share one bucket (or one abuser exhausts it for everyone). Run uvicorn with `--proxy-headers --forwarded-allow-ips` (only safe because the port stays on loopback/the docker network) and test it. A small, high-value fix to make with the deployment.
+11. **No backups, no scheduled jobs, no monitoring.** Postgres dump schedule; cron for `cleanup_expired_shares.sh` / `purge_deleted_profiles.sh`; a data-refresh pipeline (OSM → Nominatim/Valhalla/Typesense are manual scripts); an uptime check on `/health`.
+12. **Error reporting is off.** Turn it on only together with the Privacy Policy/App Store answers (already prepared in doc 15 §8).
+
+## D. Content and reach
+
+13. **Spanish for curated content:** ferries, dive sites, seasonal/festivals, border crossings and the legal documents are English only. Add `…Es` fields (or a parallel JSON) and have the app pick by language; get the Spanish UI strings reviewed by a native Belizean speaker first.
+14. **Accessibility:** VoiceOver labels exist (iOS); TalkBack and large-font scaling were not checked on Android; the speed-limit sign and nav banner use fixed colours.
+15. **Hurricane/NEMO shelters:** still blocked by data (web page only, no feed). A curated, dated list with the same "last verified" honesty as the ferry cards, plus the console banner for advisories, is the realistic version.
+16. **Low-confidence festival dates** should be refreshed from organisers each year; consider a console field per entry so dates can be updated without a release (they live in `sharing/data` today, so a restart suffices).
+
+## Suggested order
+1. Off-route + rerouting + arrival time (A1, A3) — with tests, and `App.tsx` navigation extracted first (B7).
+2. Route alternatives (A2).
+3. Deployment hardening: proxy headers, scoped key, CORS, backups (C9–C11), then deploy.
+4. Marker → clustered layers (B6).
+5. Android ongoing-navigation notification (A4).
+6. Spanish for curated content + native review (D13).
+
+## Sources
+Valhalla route API reference (`heading`, `heading_tolerance`, `alternates`, `date_time`); MapLibre React Native annotations/marker docs (Marker views vs layers, clustering); Mapbox navigation rerouting docs (general off-route-detection pattern); searches for Naver/Kakao reroute thresholds found no published figures.

@@ -211,6 +211,10 @@ Built from [research/16-next-features-2026-10.md](research/16-next-features-2026
 - **Voice guidance** — native speech (Android `TextToSpeech`, iOS `AVSpeechSynthesizer`) fed by Valhalla's own spoken instructions, mode-dependent announcement distances, ducking audio focus; optional **cloud voice** through a backend `/tts` proxy (OpenRouter or a self-hosted gateway such as OmniRoute; key stays server-side; falls back to the device voice). Correction to the earlier claim: OpenRouter *does* have a TTS endpoint, but only paid models were found.
 - **Speed-limit** sign (mph) from Valhalla's edge data; **opening hours** (OSM hours indexed + in-app "wrong hours" suggestions, "open now" and "may be closed when you arrive" for parseable hours); **anonymous error reporting** (own endpoint, off by default, Privacy Policy updated); **deployment prep** (`deploy/`: Caddy HTTPS edge + guide — not deployed, that needs your server and domain).
 
+## Improvement review (2026-10-12)
+
+See [research/17-improvement-review-2026-10.md](research/17-improvement-review-2026-10.md): prioritized gaps after the feature build. Headline: **navigation has no off-route detection/rerouting** (the biggest gap against Kakao/Naver), then route alternatives and arrival time, deployment hardening (rate limiting breaks behind a proxy unless uvicorn trusts forwarded headers; dev Typesense key and open CORS), clustered map layers instead of per-point markers, and an Android ongoing-navigation notification. Nothing in it is built yet.
+
 ## Candidate features awaiting selection (2026-09-10)
 
 See [research/10-remaining-feature-gaps.md](research/10-remaining-feature-gaps.md) for full detail (Belize-relevance + build-complexity per item). User picked 4 to build (2026-09-10):
