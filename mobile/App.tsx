@@ -56,6 +56,7 @@ import type { MeetupCandidate } from './src/meetup/api';
 import { useMeetup } from './src/meetup/useMeetup';
 import SharingPanel from './src/sharing/SharingPanel';
 import { useSharing } from './src/sharing/useSharing';
+import { freshness } from './src/sharing/freshness';
 import MeasureBar from './src/measure/MeasureBar';
 import { toClosedRing } from './src/measure/geometry';
 import { useMeasure } from './src/measure/useMeasure';
@@ -1323,7 +1324,7 @@ function App(): React.JSX.Element {
 
         {sharing.viewedPosition && (
           <Marker lngLat={[sharing.viewedPosition.lon, sharing.viewedPosition.lat]}>
-            <View style={styles.sharedLocationDot} />
+            <View style={[styles.sharedLocationDot, freshness(sharing.viewedPosition.updatedAt, Date.now()).stale && { opacity: 0.45 }]} />
           </Marker>
         )}
 
@@ -1792,7 +1793,14 @@ function App(): React.JSX.Element {
         sharingError={sharing.error}
         onStartSharing={sharing.startSharing}
         onStopSharing={sharing.stopSharing}
-        viewedLabel={sharing.viewedPosition ? sharing.viewedPosition.label ?? t('Shared location') : null}
+        viewedLabel={
+          sharing.viewedPosition
+            ? `${sharing.viewedPosition.label ?? t('Shared location')} · ${(() => {
+                const f = freshness(sharing.viewedPosition.updatedAt, Date.now());
+                return f.key === 'now' ? t('updated just now') : f.key === 'min' ? t('updated {n} min ago', { n: f.n }) : t('updated {n} h ago', { n: f.n });
+              })()}`
+            : null
+        }
         viewingBusy={sharing.viewingBusy}
         viewingError={sharing.viewingError}
         onStartViewing={sharing.startViewing}
