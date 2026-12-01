@@ -1335,6 +1335,7 @@ function App(): React.JSX.Element {
   const removeFromHistory = (id: string) => void removeRecentSearch(id).then(setRecentSearches);
   const showBrowseHeader = !routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && !fullPlaceVisible;
   const showBrowse = showBrowseHeader && !selectedPlace;
+  const [browseHeaderHeight, setBrowseHeaderHeight] = useState(0);
   const railBottom = Math.max(28 + bottomInset, insets.bottom + 8);
   const mapHeaderTop = Math.max(48, insets.top + 6);
 
@@ -1365,7 +1366,7 @@ function App(): React.JSX.Element {
         // native map ornament, not an RN sibling view).
         compass
         compassHiddenFacingNorth
-        compassPosition={{ top: mapHeaderTop + (showBrowseHeader ? (features.categories ? 117 : 67) : 132), left: 12 }}
+        compassPosition={{ top: mapHeaderTop + (showBrowseHeader ? Math.max(70, browseHeaderHeight) + 8 : 132), left: 12 }}
         logoPosition={Platform.OS === 'android' ? { bottom: 8 + bottomInset, left: 8 } : undefined}
         // Using our own AttributionFooter (below) instead of MapLibre
         // Native's built-in attribution button — see that component's own
@@ -1557,13 +1558,17 @@ function App(): React.JSX.Element {
             ))}
       </Map>
 
-      <RemoteBanner />
+      {!showBrowseHeader && <RemoteBanner />}
       <OverlayHost />
 
       <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
 
       {showBrowseHeader && (
-        <View pointerEvents="box-none" style={[styles.browseHeader, { top: mapHeaderTop }]}>
+        <View
+          pointerEvents="box-none"
+          style={[styles.browseHeader, { top: mapHeaderTop }]}
+          onLayout={event => setBrowseHeaderHeight(event.nativeEvent.layout.height)}>
+          <RemoteBanner inline />
           <View style={styles.searchRow}>
             <SearchBox
               id="main"
