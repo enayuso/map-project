@@ -14,7 +14,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Linking, PermissionsAndroid, Platform, Share, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
+import { Alert, BackHandler, Linking, PermissionsAndroid, Platform, Share, Pressable, StatusBar, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Map,
@@ -35,8 +35,11 @@ import basicDarkStyle from './src/styles/basic-dark.json';
 import hybridStyle from './src/styles/hybrid.json';
 import SearchBox from './src/search/SearchBox';
 import { reverseGeocode, searchNearby, type SearchResult } from './src/search/api';
-import { fetchRoute, fetchRoutes, type Costing, type RouteResult } from './src/routing/api';
-import RoutePanel, { PEEK_HEIGHT as ROUTE_PANEL_PEEK_HEIGHT } from './src/routing/RoutePanel';
+import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
+import { useRoutePreview } from './src/routing/useRoutePreview';
+import { formatBelizeArrivalTime } from './src/routing/arrivalTime';
+import { useReduceMotion } from './src/theme/useReduceMotion';
+import RoutePanel, { ALTERNATIVES_ROW_HEIGHT, PEEK_HEIGHT as ROUTE_PANEL_PEEK_HEIGHT } from './src/routing/RoutePanel';
 import DirectionsSearchPanel, {
   PANEL_HEIGHT as DIRECTIONS_PANEL_HEIGHT,
   PANEL_TOP as DIRECTIONS_PANEL_TOP,
@@ -45,6 +48,10 @@ import MapPointPicker from './src/routing/MapPointPicker';
 import NavigationBar from './src/routing/NavigationBar';
 import { useLiveActivity } from './src/routing/useLiveActivity';
 import PlaceCard, { type TravelPreview } from './src/places/PlaceCard';
+import SavedPlacesPanel from './src/places/SavedPlacesPanel';
+import MapButton from './src/map/MapButton';
+import MapScale from './src/map/MapScale';
+import { useMapZoom } from './src/map/useMapZoom';
 import AttributionFooter from './src/attribution/AttributionFooter';
 import CategoryLayer from './src/categories/CategoryLayer';
 import CategoryBar from './src/categories/CategoryBar';
@@ -63,6 +70,8 @@ import { toClosedRing } from './src/measure/geometry';
 import { useMeasure } from './src/measure/useMeasure';
 import OfflineMapsPanel from './src/offline/OfflineMapsPanel';
 import { useOfflineMaps } from './src/offline/useOfflineMaps';
+import { useMapAvailability } from './src/offline/useMapAvailability';
+import { useMapLaunchMetric } from './src/diagnostics/useMapLaunchMetric';
 import ListsManagerPanel from './src/lists/ListsManagerPanel';
 import ListViewSheet from './src/lists/ListViewSheet';
 import type { ListPlace } from './src/lists/api';
@@ -76,14 +85,15 @@ import {
   getFavorites,
   getRecentSearches,
   removeFavorite,
+  removeRecentSearch,
 } from './src/places/favorites';
 import AlongRouteSheet from './src/routing/AlongRouteSheet';
 import type { AlongRouteResult } from './src/routing/searchAlongRoute';
 import { useAlongRoute } from './src/routing/useAlongRoute';
 import ReportHazardSheet from './src/hazards/ReportHazardSheet';
 import HazardInfoCard from './src/hazards/HazardInfoCard';
-import { HAZARD_TYPE_EMOJI } from './src/hazards/api';
 import { useHazards } from './src/hazards/useHazards';
+import HazardLayer from './src/hazards/HazardLayer';
 import { useCoordinatedModal } from './src/modals/useModalCoordinator';
 import { useSpotlight } from './src/spotlight/useSpotlight';
 import ReportCorrectionSheet from './src/poi-corrections/ReportCorrectionSheet';
@@ -109,6 +119,7 @@ import { useProfile } from './src/profile/useProfile';
 import { updateWidgetData } from './src/widget/api';
 import { weatherCodeInfo } from './src/weather/weatherCodes';
 import MoreMenu, { type MoreMenuItem } from './src/menu/MoreMenu';
+import MapStylePanel from './src/menu/MapStylePanel';
 import { useMoreMenu } from './src/menu/useMoreMenu';
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL_URL, TERMS_OF_SERVICE_URL } from './src/legal/api';
 import ErrorLogPanel from './src/errors/ErrorLogPanel';
@@ -127,7 +138,7 @@ import { languageTag } from './src/voice/speech';
 import { setSearchReference } from './src/search/searchReference';
 import OverlayHost from './src/overlay/OverlayHost';
 import { dismissTopOverlay } from './src/overlay/overlayStore';
-import { withBackendHost } from './src/config';
+import { FREE_WEATHER_AVAILABLE, withBackendHost } from './src/config';
 import { requestPinWidget } from './src/widget/api';
 import { useRemoteConfig } from './src/remoteConfig/RemoteConfigContext';
 import RemoteBanner from './src/banner/RemoteBanner';
@@ -168,6 +179,11 @@ const INITIAL_ZOOM = 13;
 // country's northern/southern extremes — needs to stay reachable.
 // [west, south, east, north].
 const MAX_BOUNDS: [number, number, number, number] = [-89.35, 15.75, -86.75, 18.6];
+
+function isInMapArea(lon: number, lat: number): boolean {
+  const [west, south, east, north] = MAX_BOUNDS;
+  return lon >= west && lon <= east && lat >= south && lat <= north;
+}
 
 // Screen-space padding for the auto-fit-route camera move below — keeps the
 // route (both endpoints included) clear of the UI actually covering the map
@@ -218,6 +234,8 @@ function placeFromFeature(feature: GeoJSON.Feature): SearchResult | null {
     id: `poi-${props.osm_id ?? `${lon},${lat}`}`,
     name: props.name || String(category).replace(/_/g, ' '),
     subtitle: String(category).replace(/_/g, ' '),
+    category: String(category),
+    osmRef: props.osm_id ? `node/${props.osm_id}` : undefined,
     lat,
     lon,
     kind: 'poi',
@@ -246,9 +264,12 @@ function App(): React.JSX.Element {
   // tuned without this and is left untouched (offset 0).
   const insets = useSafeAreaInsets();
   const bottomInset = Platform.OS === 'android' ? insets.bottom : 0;
-  const { colors, scheme, preference, cyclePreference } = useTheme();
+  const { colors, scheme } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
+  const recordMapLaunch = useMapLaunchMetric(mapRef);
+  const reduceMotion = useReduceMotion();
+  const zoomControls = useMapZoom(cameraRef, mapRef, INITIAL_ZOOM, MIN_ZOOM, MAX_ZOOM, reduceMotion);
 
   // These are quick, dismissable utility overlays (unlike Directions/Meet
   // Up/Measure's full "modes") — sharing this one helper keeps them from
@@ -271,17 +292,30 @@ function App(): React.JSX.Element {
     emergency.close();
     profile.close();
     moreMenu.close();
+    mapStyleMenu.close();
+    savedPlacesMenu.close();
     errorLog.close();
   };
 
   const [selectedPlace, setSelectedPlace] = useState<SearchResult | null>(null);
+  const [fullPlaceId, setFullPlaceId] = useState<string | null>(null);
+  const [placePeekHeight, setPlacePeekHeight] = useState(0);
+  const fullPlaceVisible = !!selectedPlace && fullPlaceId === selectedPlace.id;
+  const pinLookup = useRef<AbortController | null>(null);
+  const mapTapSequence = useRef(0);
+
+  useEffect(() => () => pinLookup.current?.abort(), []);
+  useEffect(() => {
+    setFullPlaceId(id => selectedPlace?.id === id ? id : null);
+  }, [selectedPlace?.id]);
 
   // --- Basemap toggle (satellite/hybrid) ---
   // Swaps the whole mapStyle object rather than toggling individual layers'
   // visibility — MapLibre Native reloads sources/layers on a style change
   // but keeps the current camera position, so this is simpler than managing
   // per-layer visibility state ourselves for the same result.
-  const [showSatellite, setShowSatellite] = useState(false);
+  const [satelliteSelected, setSatelliteSelected] = useState(false);
+  const showSatellite = features.satellite && satelliteSelected;
 
   // --- Favorites + recent searches ---
   // Persisted locally (see src/places/favorites.ts) — loaded once on mount,
@@ -339,20 +373,6 @@ function App(): React.JSX.Element {
     }
   };
 
-  // --- Zoom control ---
-  // Tracks the live zoom level (kept in sync via onRegionDidChange below, so
-  // it reflects pinch-zooms and every flyTo/easeTo elsewhere in the app, not
-  // just these buttons) so the +/- buttons can clamp at the bounds and grey
-  // themselves out there, the way Kakao/Naver's own zoom control does.
-  const [currentZoom, setCurrentZoom] = useState(INITIAL_ZOOM);
-
-  const handleZoomIn = () => {
-    cameraRef.current?.zoomTo(Math.min(currentZoom + 1, MAX_ZOOM), { duration: 250 });
-  };
-  const handleZoomOut = () => {
-    cameraRef.current?.zoomTo(Math.max(currentZoom - 1, MIN_ZOOM), { duration: 250 });
-  };
-
   // --- Location state ---
   // Deferred until the user actually taps "locate me", so we don't prompt
   // for location permission before it's needed.
@@ -386,17 +406,23 @@ function App(): React.JSX.Element {
   }, [locationEnabled, locationPermitted]);
   const currentPosition = useCurrentPosition({ enabled: locationEnabled && locationPermitted });
   const [flyToLocationPending, setFlyToLocationPending] = useState(false);
+  const [locationCentered, setLocationCentered] = useState(false);
 
   useEffect(() => {
-    if (flyToLocationPending && currentPosition) {
-      cameraRef.current?.flyTo({
-        center: [currentPosition.coords.longitude, currentPosition.coords.latitude],
-        zoom: 15,
-        duration: 1000,
-      });
-      setFlyToLocationPending(false);
+    if (!flyToLocationPending || !currentPosition) return;
+    const { longitude, latitude } = currentPosition.coords;
+    setFlyToLocationPending(false);
+    if (!isInMapArea(longitude, latitude)) {
+      Alert.alert(
+        translate('Outside the Belize map area'),
+        translate('Your location is outside the area covered by this map. You can still browse Belize and plan a route there.'),
+      );
+      return;
     }
-  }, [flyToLocationPending, currentPosition]);
+    setSelectedPlace(null);
+    setLocationCentered(true);
+    cameraRef.current?.flyTo({ center: [longitude, latitude], zoom: 15, duration: reduceMotion ? 0 : 450 });
+  }, [flyToLocationPending, currentPosition, reduceMotion]);
 
   const handleLocateMe = () => {
     if (!locationEnabled) setLocationEnabled(true);
@@ -419,6 +445,8 @@ function App(): React.JSX.Element {
   // shortcut should fill — tracks whichever field the user last focused in
   // DirectionsSearchPanel, defaulting to origin whenever routing mode starts.
   const [activeRouteField, setActiveRouteField] = useState<'origin' | 'destination'>('origin');
+  const [previewSuspended, setPreviewSuspended] = useState(false);
+
 
   // --- "Select on map" (Naver/Kakao's 지도에서 선택) ---
   // A pin fixed at the exact screen center; the map pans underneath it
@@ -473,8 +501,11 @@ function App(): React.JSX.Element {
   // search debounce) coalesces a flurry of small pans into one lookup
   // rather than firing a reverse-geocode request after every single one.
   const handleRegionDidChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    setCurrentZoom(e.nativeEvent.zoom);
+    zoomControls.onRegionChanged(e.nativeEvent);
+    if (e.nativeEvent.userInteraction) setLocationCentered(false);
     hazards.notifyRegionChanged();
+    offlineMaps.updateEstimate();
+    offlineMaps.updateCoverage(e.nativeEvent.center, e.nativeEvent.zoom);
     setSearchReference({ lat: e.nativeEvent.center[1], lon: e.nativeEvent.center[0] });
 
     if (!pickingMapPointFor) return;
@@ -500,44 +531,19 @@ function App(): React.JSX.Element {
     setRouteOptions(next ? [next] : []);
     setRouteIndex(0);
   }, []);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
-
-  // True while turn-by-turn is running; read inside the route-fetch effect below so that
-  // changing language (or anything else it depends on) mid-trip can't refit the camera or
-  // replace the route under the driver. Rerouting has its own path (useNavigationSession).
-  const navigationActiveRef = useRef(false);
-
-  useEffect(() => {
-    if (navigationActiveRef.current) return;
-    if (!origin || !destination) return;
-    setRouteLoading(true);
-    setRouteError(null);
-    fetchRoutes(origin, destination, costing, {
-      preferPaved,
-      language: languageTag(lang),
-      ...(features.routeAlternatives ? { alternates: 2 } : {}),
-    })
-      .then(results => {
-        const result = results[0];
-        setRouteOptions(results);
-        setRouteIndex(0);
-        // Fit the whole route in view — up to now the camera's just wherever
-        // the last search/map-tap/pick left it (often centered on only the
-        // destination), which is why only one end tended to show. Re-fits on
-        // every successful fetch, including a costing-switch refetch, since
-        // a walk/bike/drive route can trace a meaningfully different path.
-        cameraRef.current?.fitBounds(boundsFromRouteCoordinates(result.geometry.coordinates), {
-          padding: ROUTE_FIT_PADDING,
-          duration: 800,
-        });
-      })
-      .catch(e => {
-        setRoute(null);
-        setRouteError(e.message === 'Valhalla 400' ? 'No route found between these points.' : 'Could not fetch route.');
-      })
-      .finally(() => setRouteLoading(false));
-  }, [origin, destination, costing, preferPaved, lang, units, features.routeAlternatives, setRoute]);
+  const applyRoutePreview = useCallback((results: RouteResult[]) => {
+    setRouteOptions(results);
+    setRouteIndex(0);
+    if (results[0]) {
+      cameraRef.current?.fitBounds(boundsFromRouteCoordinates(results[0].geometry.coordinates), {
+        padding: {
+          ...ROUTE_FIT_PADDING,
+          bottom: ROUTE_FIT_PADDING.bottom + (results.length > 1 ? ALTERNATIVES_ROW_HEIGHT : 0),
+        },
+        duration: reduceMotion ? 0 : 450,
+      });
+    }
+  }, [reduceMotion]);
 
   // --- Search along route ---
   // Per docs/research/10-remaining-feature-gaps.md: no new backend, just
@@ -568,6 +574,7 @@ function App(): React.JSX.Element {
     locationEnabled,
     setLocationEnabled,
     cameraRef,
+    reduceMotion,
   });
   const {
     active: navigationActive,
@@ -582,7 +589,14 @@ function App(): React.JSX.Element {
     speedLimitMph,
     voice,
   } = navigation;
-  navigationActiveRef.current = navigationActive;
+  // Starting turn-by-turn suspends preview requests and keeps the chosen route.
+  useEffect(() => setPreviewSuspended(false), [origin, destination, costing, preferPaved]);
+  const { loading: routeLoading, error: routeError, cancel: cancelRoutePreview, retry: retryRoutePreview } = useRoutePreview({
+    origin, destination, costing, preferPaved, language: languageTag(lang),
+    alternatives: features.routeAlternatives,
+    enabled: routingActive && !navigationActive && !previewSuspended,
+    onRoutes: applyRoutePreview,
+  });
   // A reroute replaces the route under any open search-along-route results.
   useEffect(() => {
     if (rerouteCount > 0) alongRoute.close();
@@ -601,10 +615,14 @@ function App(): React.JSX.Element {
       return;
     }
     measure.setTrack(parsed.coordinates.map(([lon, lat]) => ({ lat, lon })));
-    cameraRef.current?.fitBounds(boundsFromRouteCoordinates(parsed.coordinates), { padding: ROUTE_FIT_PADDING, duration: 800 });
+    cameraRef.current?.fitBounds(boundsFromRouteCoordinates(parsed.coordinates), { padding: ROUTE_FIT_PADDING, duration: reduceMotion ? 0 : 450 });
   };
 
-  const handleStartNavigation = navigation.start;
+  const handleStartNavigation = () => {
+    cancelRoutePreview();
+    setPreviewSuspended(true);
+    navigation.start();
+  };
   const handleEndNavigation = navigation.end;
 
   // --- Place card travel-time preview ---
@@ -613,22 +631,31 @@ function App(): React.JSX.Element {
   // silent fallback to a fixed point, since that would misrepresent an
   // actual live estimate.
   const [travelPreview, setTravelPreview] = useState<TravelPreview>({ status: 'unavailable' });
-
+  const previewPosition = useRef(currentPosition);
+  previewPosition.current = currentPosition;
+  const hasPreviewPosition = currentPosition != null;
   useEffect(() => {
-    if (!selectedPlace) return;
-    if (!currentPosition) {
+    const position = previewPosition.current;
+    if (!selectedPlace || !position || routingActive) {
       setTravelPreview({ status: 'unavailable' });
       return;
     }
+    const controller = new AbortController();
     setTravelPreview({ status: 'loading' });
     fetchRoute(
-      { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude },
-      { lat: selectedPlace.lat, lon: selectedPlace.lon },
+      { lat: position.coords.latitude, lon: position.coords.longitude },
+      selectedPlace,
       'auto',
+      { signal: controller.signal },
     )
-      .then(r => setTravelPreview({ status: 'ready', distanceKm: r.distanceKm, durationMin: r.durationMin }))
-      .catch(() => setTravelPreview({ status: 'error' }));
-  }, [selectedPlace, currentPosition]);
+      .then(r => {
+        if (!controller.signal.aborted) setTravelPreview({ status: 'ready', distanceKm: r.distanceKm, durationMin: r.durationMin });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTravelPreview({ status: 'error' });
+      });
+    return () => controller.abort();
+  }, [selectedPlace, hasPreviewPosition, routingActive]);
 
   // --- Category browsing (Kakao/Naver-style quick-filter chips) ---
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
@@ -636,45 +663,55 @@ function App(): React.JSX.Element {
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
+  const categoryRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => categoryRequest.current?.abort(), []);
+
   const handleSelectCategory = async (key: string) => {
     if (activeCategory === key) {
-      // Tapping the already-active chip again turns category browsing off.
-      setActiveCategory(null);
-      setCategoryResults([]);
-      setCategoryError(null);
+      closeCategoryBrowsing();
       return;
     }
+    categoryRequest.current?.abort();
+    const controller = new AbortController();
+    categoryRequest.current = controller;
     setActiveCategory(key);
-    setSelectedPlace(null); // don't show a stale card over the new results
+    setSelectedPlace(null);
+    setCategoryResults([]);
     setCategoryLoading(true);
     setCategoryError(null);
     try {
-      // Search around what the user is currently looking at, not their GPS
-      // position — the same "search this area" behavior Kakao/Naver use,
-      // since you're often browsing somewhere other than where you are.
       const center = await mapRef.current?.getCenter();
+      if (controller.signal.aborted) return;
       if (!center) throw new Error('no map center');
       const [lon, lat] = center;
-      const nearby = await searchNearby(key, { lat, lon }, remoteConfig.map.categorySearchRadiusKm);
-      setCategoryResults(
-        nearby.map(r => ({ ...r, distanceKm: haversineKm({ lat, lon }, { lat: r.lat, lon: r.lon }) })),
+      const nearby = await searchNearby(
+        key, { lat, lon }, remoteConfig.map.categorySearchRadiusKm, controller.signal,
       );
-    } catch (e) {
-      logError('category:nearby', e, { category: key });
-      setCategoryResults([]);
-      setCategoryError(translate('Could not load nearby places.'));
+      if (!controller.signal.aborted) {
+        setCategoryResults(
+          nearby.map(result => ({ ...result, distanceKm: haversineKm({ lat, lon }, result) })),
+        );
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        logError('category:nearby', error, { category: key });
+        setCategoryError(translate('Could not load nearby places.'));
+      }
     } finally {
-      setCategoryLoading(false);
+      if (!controller.signal.aborted) setCategoryLoading(false);
     }
   };
 
   const handleSelectCategoryResult = (result: NearbyResult) => {
     setSelectedPlace(result);
     recordRecentSearch(result);
-    cameraRef.current?.flyTo({ center: [result.lon, result.lat], zoom: 17, duration: 800 });
+    cameraRef.current?.flyTo({ center: [result.lon, result.lat], zoom: 17, duration: reduceMotion ? 0 : 450 });
   };
 
   const closeCategoryBrowsing = () => {
+    categoryRequest.current?.abort();
+    categoryRequest.current = null;
+    setCategoryLoading(false);
     setActiveCategory(null);
     setCategoryResults([]);
     setCategoryError(null);
@@ -700,7 +737,7 @@ function App(): React.JSX.Element {
     // place's own card (Directions from here, etc.), not more comparing.
     meetup.reset();
     setSelectedPlace(candidate.place);
-    cameraRef.current?.flyTo({ center: [candidate.place.lon, candidate.place.lat], zoom: 16, duration: 1200 });
+    cameraRef.current?.flyTo({ center: [candidate.place.lon, candidate.place.lat], zoom: 16, duration: reduceMotion ? 0 : 500 });
   };
 
   // --- Distance/area measurement tool ---
@@ -729,7 +766,8 @@ function App(): React.JSX.Element {
   // pack system, not custom online/offline-switching logic — once a pack
   // covers the current view, the native SDK serves from it automatically
   // whenever a live tile request fails.
-  const offlineMaps = useOfflineMaps(mapRef, closeUtilityPanels, showSatellite, MIN_ZOOM, INITIAL_ZOOM);
+  const mapAvailability = useMapAvailability();
+  const offlineMaps = useOfflineMaps(mapRef, closeUtilityPanels, showSatellite, MIN_ZOOM, INITIAL_ZOOM, mapAvailability.unavailable);
 
   // --- Shareable saved-place lists (Naver's Dec 2022 favorites-folder upgrade) ---
   // Additive on top of the existing flat favorites (favorites.ts) — a list
@@ -741,12 +779,12 @@ function App(): React.JSX.Element {
   const handleSelectListPlace = (place: ListPlace) => {
     lists.closeViewSheet();
     setSelectedPlace({ ...place, kind: 'poi' });
-    cameraRef.current?.flyTo({ center: [place.lon, place.lat], zoom: 16, duration: 1200 });
+    cameraRef.current?.flyTo({ center: [place.lon, place.lat], zoom: 16, duration: reduceMotion ? 0 : 500 });
   };
 
   // --- Weather (low-effort polish, not a functional gap — see
   // docs/research/09-kakao-naver-feature-audit.md) ---
-  const weatherFeature = useWeather(mapRef, closeUtilityPanels);
+  const weatherFeature = useWeather(mapRef, closeUtilityPanels, FREE_WEATHER_AVAILABLE && features.weather);
 
   // --- iOS home screen widget (2026-09-11) ---
   // One-way mirror into a shared App Group store — see src/widget/api.ts's
@@ -776,6 +814,8 @@ function App(): React.JSX.Element {
   // right edge to 3-4 buttons, never seven-plus). Each row below just
   // calls the same toggle*() function its old standalone button used to.
   const moreMenu = useMoreMenu(closeUtilityPanels);
+  const mapStyleMenu = useMoreMenu(closeUtilityPanels);
+  const savedPlacesMenu = useMoreMenu(closeUtilityPanels);
 
   // --- Error log (2026-09-11) ---
   // Reached from the More menu — see src/errors/useErrorLog.ts /
@@ -836,7 +876,7 @@ function App(): React.JSX.Element {
     if (navFollowing && !navOverview && route) {
       setNavOverview(true);
       setNavFollowing(false);
-      cameraRef.current?.fitBounds(boundsFromRouteCoordinates(route.geometry.coordinates), { padding: ROUTE_FIT_PADDING, duration: 800 });
+      cameraRef.current?.fitBounds(boundsFromRouteCoordinates(route.geometry.coordinates), { padding: ROUTE_FIT_PADDING, duration: reduceMotion ? 0 : 450 });
     } else {
       setNavOverview(false);
       setNavFollowing(true);
@@ -857,7 +897,7 @@ function App(): React.JSX.Element {
     const spot = { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude, savedAt: Date.now() };
     setParkedSpot(spot);
     saveParkedSpot(spot);
-    cameraRef.current?.flyTo({ center: [spot.lon, spot.lat], zoom: 17, duration: 800 });
+    cameraRef.current?.flyTo({ center: [spot.lon, spot.lat], zoom: 17, duration: reduceMotion ? 0 : 450 });
   };
   const directionsToCar = () => {
     if (!parkedSpot) return;
@@ -893,7 +933,7 @@ function App(): React.JSX.Element {
   const handleSelect = (result: SearchResult) => {
     setSelectedPlace(result);
     recordRecentSearch(result);
-    cameraRef.current?.flyTo({ center: [result.lon, result.lat], zoom: 16, duration: 1200 });
+    cameraRef.current?.flyTo({ center: [result.lon, result.lat], zoom: 16, duration: reduceMotion ? 0 : 500 });
   };
 
   // --- DirectionsSearchPanel wiring ---
@@ -992,20 +1032,46 @@ function App(): React.JSX.Element {
     // Not routing: see if the user tapped a POI dot rendered on the map
     // itself (not just a search result) — the other half of "tap a place,
     // see its details" that Kakao/Naver rely on constantly.
-    const features = await mapRef.current?.queryRenderedFeatures(event.nativeEvent.point, {
-      layers: ['poi-circles'],
-    });
-    const place = features && features.length > 0 ? placeFromFeature(features[0]) : null;
+    pinLookup.current?.abort();
+    const request = ++mapTapSequence.current;
+    const rendered = await mapRef.current?.queryRenderedFeatures(event.nativeEvent.point, { layers: ['poi-circles', 'poi-labels'] }).catch(() => []);
+    if (request !== mapTapSequence.current) return;
+    const place = rendered && rendered.length > 0 ? placeFromFeature(rendered[0]) : null;
     setSelectedPlace(place);
     if (place) recordRecentSearch(place);
   };
 
-  const startDirectionsTo = (place: SearchResult) => {
+  const handleMapLongPress = (event: NativeSyntheticEvent<PressEvent>) => {
+    if (pickingMapPointFor || routingActive || navigationActive || meetup.active || measure.active || anyUtilityPanelOpen) return;
+    const [lon, lat] = event.nativeEvent.lngLat;
+    if (!isInMapArea(lon, lat)) return;
+    mapTapSequence.current += 1;
+    pinLookup.current?.abort();
+    const controller = new AbortController();
+    pinLookup.current = controller;
+    const pin: SearchResult = {
+      id: `pin-${lat.toFixed(6)},${lon.toFixed(6)}`,
+      name: t('Dropped pin'),
+      subtitle: '',
+      lat,
+      lon,
+      kind: 'place',
+    };
+    setFullPlaceId(null);
+    setSelectedPlace(pin);
+    cameraRef.current?.easeTo({ center: [lon, lat], duration: reduceMotion ? 0 : 250 });
+    void reverseGeocode(lat, lon, controller.signal).then(result => {
+      if (controller.signal.aborted || !result.subtitle) return;
+      setSelectedPlace(current => current?.id === pin.id ? { ...pin, subtitle: result.subtitle } : current);
+    }).catch(() => {});
+  };
+
+  const startDirectionsTo = (place: SearchResult, fromHere = false) => {
     setSelectedPlace(null);
     setRoutingActive(true);
-    setOrigin(null);
-    setDestination(place);
-    setActiveRouteField('origin');
+    setOrigin(fromHere ? place : null);
+    setDestination(fromHere ? null : place);
+    setActiveRouteField(fromHere ? 'destination' : 'origin');
   };
 
   // --- Report a POI correction (Tier 2 of docs/research/
@@ -1043,10 +1109,11 @@ function App(): React.JSX.Element {
   };
 
   const clearRoute = () => {
+    cancelRoutePreview();
+    setPreviewSuspended(false);
     setOrigin(null);
     setDestination(null);
     setRoute(null);
-    setRouteError(null);
     navigation.end();
     alongRoute.close();
   };
@@ -1098,7 +1165,7 @@ function App(): React.JSX.Element {
     if (!place) return; // stale shortcut (the place was removed since)
     setSelectedPlace(place);
     recordRecentSearch(place);
-    cameraRef.current?.flyTo({ center: [place.lon, place.lat], zoom: 16, duration: 1200 });
+    cameraRef.current?.flyTo({ center: [place.lon, place.lat], zoom: 16, duration: reduceMotion ? 0 : 500 });
   };
   useDeepLinks(link => {
     if (link.type === 'search') setSearchFocusTick(n => n + 1);
@@ -1128,6 +1195,8 @@ function App(): React.JSX.Element {
     emergency.visible ||
     profile.panelVisible ||
     moreMenu.visible ||
+    mapStyleMenu.visible ||
+    savedPlacesMenu.visible ||
     errorLog.visible;
 
   // Android hardware/gesture Back: close the top-most thing the user opened,
@@ -1145,6 +1214,7 @@ function App(): React.JSX.Element {
       else if (routingActive) toggleRouting();
       else if (meetup.active) toggleMeetup();
       else if (measure.active) toggleMeasure();
+      else if (fullPlaceVisible) setFullPlaceId(null);
       else if (selectedPlace) setSelectedPlace(null);
       else if (activeCategory) closeCategoryBrowsing();
       else return false; // nothing open — let Back do its normal thing
@@ -1152,8 +1222,6 @@ function App(): React.JSX.Element {
     });
     return () => sub.remove();
   });
-
-  const appearanceLabel = preference === 'system' ? 'System' : preference === 'light' ? 'Light' : 'Dark';
 
   // One row for both documents rather than two near-identical rows for a
   // rarely-tapped feature — see src/legal/api.ts's own comment for why
@@ -1168,7 +1236,9 @@ function App(): React.JSX.Element {
 
   // Console feature switches (see sharing/app/app_config.py) for the More-menu rows.
   const menuFeatureFlags: Record<string, boolean> = {
-    weather: features.weather,
+    meetup: features.meetup,
+    measure: features.measure,
+    weather: FREE_WEATHER_AVAILABLE && features.weather,
     lists: features.savedLists,
     offline: features.offlineMaps,
     sharing: features.locationSharing,
@@ -1185,13 +1255,16 @@ function App(): React.JSX.Element {
   };
 
   const moreMenuItems: MoreMenuItem[] = [
+    { key: 'meetup', icon: '🤝', label: t('Meet Up'), onPress: () => { moreMenu.close(); toggleMeetup(); } },
+    { key: 'measure', icon: '📏', label: t('Measure'), onPress: () => { moreMenu.close(); toggleMeasure(); } },
+    { key: 'mapStyle', icon: '◈', label: t('Map style'), onPress: mapStyleMenu.toggle },
+    { key: 'offline', icon: '⬇️', label: t('Offline maps'), onPress: offlineMaps.toggle },
     {
       key: 'profile',
       icon: profile.profile ? profile.profile.avatarEmoji : '👤',
       label: profile.profile ? profile.profile.nickname : translate('Sign in'),
       onPress: profile.toggle,
     },
-    { key: 'appearance', icon: '🌓', label: translate('Appearance: {mode}', { mode: translate(appearanceLabel) }), onPress: cyclePreference },
     ...(Platform.OS === 'android'
       ? [
           {
@@ -1218,7 +1291,6 @@ function App(): React.JSX.Element {
     { key: 'units', icon: '📏', label: translate('Units: {units}', { units: translate(units === 'km' ? 'Kilometers' : 'Miles') }), onPress: toggleUnits },
     { key: 'weather', icon: '🌤️', label: translate('Weather'), onPress: weatherFeature.toggle },
     { key: 'lists', icon: '📋', label: translate('Saved lists'), onPress: lists.toggleManager },
-    { key: 'offline', icon: '⬇️', label: translate('Offline maps'), onPress: offlineMaps.toggle },
     { key: 'sharing', icon: '📡', label: translate('Share my location'), onPress: sharing.toggle },
     {
       key: 'hazards',
@@ -1227,7 +1299,7 @@ function App(): React.JSX.Element {
       onPress: hazards.toggleLayer,
       active: hazards.layerVisible,
     },
-    { key: 'ferry', icon: '⛴️', label: translate('Ferry schedules'), onPress: ferries.toggle },
+    { key: 'ferry', icon: '⛴️', label: translate('Ferries & buses'), onPress: ferries.toggle },
     {
       key: 'dive',
       icon: '🤿',
@@ -1249,35 +1321,29 @@ function App(): React.JSX.Element {
       : [{ key: 'carSave', icon: '🅿️', label: translate('I parked here'), onPress: saveParking }]),
     { key: 'tour', icon: '👋', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
     { key: 'emergency', icon: '🌀', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
-    {
-      key: 'clearHistory',
-      icon: '🧹',
-      label: translate('Clear search history'),
-      onPress: () => {
-        moreMenu.close();
-        Alert.alert(translate('Clear search history'), translate('Your recent searches will be removed from this phone. Saved places are not affected.'), [
-          { text: translate('Cancel'), style: 'cancel' },
-          {
-            text: translate('Clear'),
-            style: 'destructive',
-            onPress: () => {
-              setRecentSearches([]);
-              clearRecentSearches();
-            },
-          },
-        ]);
-      },
-    },
     { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
     { key: 'contact', icon: '✉️', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
     { key: 'errorLog', icon: '🐞', label: translate('Error log'), onPress: errorLog.toggle },
   ];
 
+  const clearHistory = () => {
+    Alert.alert(t('Clear recent places'), t('Your recent searches will be removed from this phone. Saved places are not affected.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Clear'), style: 'destructive', onPress: () => void clearRecentSearches().then(setRecentSearches) },
+    ]);
+  };
+  const removeFromHistory = (id: string) => void removeRecentSearch(id).then(setRecentSearches);
+  const showBrowseHeader = !routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && !fullPlaceVisible;
+  const showBrowse = showBrowseHeader && !selectedPlace;
+  const railBottom = Math.max(28 + bottomInset, insets.bottom + 8);
+  const mapHeaderTop = Math.max(48, insets.top + 6);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={scheme === 'dark' || showSatellite ? 'light-content' : 'dark-content'} />
       <Map
         ref={mapRef}
-        style={styles.map}
+        style={[styles.map, { backgroundColor: colors.background }]}
         mapStyle={
           // Satellite/hybrid has no dark variant — real satellite
           // photography doesn't change with system dark mode in any map
@@ -1286,7 +1352,11 @@ function App(): React.JSX.Element {
           (showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic) as any
         }
         onPress={handleMapPress}
+        onLongPress={handleMapLongPress}
         onRegionDidChange={handleRegionDidChange}
+        onDidFailLoadingMap={mapAvailability.check}
+        onDidFinishRenderingFrame={recordMapLaunch}
+        onDidFinishRenderingFrameFully={recordMapLaunch}
         // Native compass control: appears when the map is rotated away from
         // north, hides itself when facing north again, and resets bearing
         // to north when tapped — all built into MapLibre Native, no custom
@@ -1295,7 +1365,7 @@ function App(): React.JSX.Element {
         // native map ornament, not an RN sibling view).
         compass
         compassHiddenFacingNorth
-        compassPosition={{ top: 60, right: 12 }}
+        compassPosition={{ top: mapHeaderTop + (showBrowseHeader ? (features.categories ? 117 : 67) : 132), left: 12 }}
         logoPosition={Platform.OS === 'android' ? { bottom: 8 + bottomInset, left: 8 } : undefined}
         // Using our own AttributionFooter (below) instead of MapLibre
         // Native's built-in attribution button — see that component's own
@@ -1330,7 +1400,7 @@ function App(): React.JSX.Element {
         )}
 
         {activeCategory && !routingActive && (
-          <CategoryLayer results={categoryResults} cameraRef={cameraRef} onSelect={handleSelectCategoryResult} />
+          <CategoryLayer results={categoryResults} cameraRef={cameraRef} onSelect={handleSelectCategoryResult} reduceMotion={reduceMotion} />
         )}
 
         {origin && (
@@ -1414,22 +1484,21 @@ function App(): React.JSX.Element {
         {route && (
           <GeoJSONSource id="route" data={route.geometry}>
             <Layer
+              id="route-casing"
+              type="line"
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{ 'line-color': scheme === 'dark' ? '#14232d' : '#ffffff', 'line-width': 9 }}
+            />
+            <Layer
               id="route-line"
               type="line"
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': '#2b6cb0', 'line-width': 5, 'line-opacity': 0.85 }}
+              paint={{ 'line-color': scheme === 'dark' ? '#48c8b5' : '#006f66', 'line-width': 5 }}
             />
           </GeoJSONSource>
         )}
 
-        {hazards.layerVisible &&
-          hazards.list.map(h => (
-            <Marker key={h.id} lngLat={[h.lon, h.lat]} onPress={() => hazards.select(h)}>
-              <View style={styles.hazardPin}>
-                <Text style={styles.hazardPinEmoji}>{HAZARD_TYPE_EMOJI[h.type]}</Text>
-              </View>
-            </Marker>
-          ))}
+        {hazards.layerVisible && <HazardLayer hazards={hazards.list} onSelect={hazards.select} />}
 
         {ferries.visible &&
           // Dedupe by name — the same stop (e.g. "San Pedro") appears
@@ -1493,8 +1562,32 @@ function App(): React.JSX.Element {
 
       <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
 
-      {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
-        <SearchBox id="main" focusTick={searchFocusTick} onSelect={handleSelect} recentSearches={recentSearches} favorites={favorites} />
+      {showBrowseHeader && (
+        <View pointerEvents="box-none" style={[styles.browseHeader, { top: mapHeaderTop }]}>
+          <View style={styles.searchRow}>
+            <SearchBox
+              id="main"
+              inline
+              focusTick={searchFocusTick}
+              onSelect={handleSelect}
+              recentSearches={recentSearches}
+              favorites={favorites}
+              onRemoveRecent={removeFromHistory}
+            />
+            {features.directions && (
+              <MapButton glyph="↱" label={t('Directions')} caption={t('Directions')} primary onPress={toggleRouting} />
+            )}
+          </View>
+          {features.categories && <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />}
+          <MapButton
+            glyph="layers"
+            label={t('Map style')}
+            caption={t('Map style')}
+            onPress={mapStyleMenu.toggle}
+            selected={showSatellite}
+            style={styles.mapStyleButton}
+          />
+        </View>
       )}
 
       {meetup.active && (
@@ -1573,44 +1666,22 @@ function App(): React.JSX.Element {
         />
       )}
 
-      {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
-        features.categories && <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />
-      )}
-
-      {!routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && (
-        <View style={styles.directionsButtonWrap}>
-          {features.directions && (
-          <Pressable
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
-            onPress={toggleRouting}
-            accessibilityRole="button"
-            accessibilityLabel={t('Directions')}>
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]} maxFontSizeMultiplier={1.3}>{t('🧭 Directions')}</Text>
-          </Pressable>
-          )}
-          {features.meetup && (
-          <Pressable
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            style={[styles.meetupButton, { backgroundColor: colors.textPrimary }]}
-            onPress={toggleMeetup}
-            accessibilityRole="button"
-            accessibilityLabel={t('Meet Up')}>
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]} maxFontSizeMultiplier={1.3}>{t('🤝 Meet Up')}</Text>
-          </Pressable>
-          )}
-          {features.measure && (
-          <Pressable
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            style={[styles.meetupButton, { backgroundColor: colors.textPrimary }]}
-            onPress={toggleMeasure}
-            accessibilityRole="button"
-            accessibilityLabel={t('Measure')}>
-            <Text style={[styles.directionsButtonText, { color: colors.onTextPrimary }]} maxFontSizeMultiplier={1.3}>{t('📏 Measure')}</Text>
-          </Pressable>
-          )}
-        </View>
-      )}
+      {mapAvailability.unavailable && !routingActive && !navigationActive && !meetup.active && !measure.active &&
+        !anyUtilityPanelOpen && !selectedPlace && !activeCategory && (
+          <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: 135 + bottomInset }]}>
+            <Text accessibilityLiveRegion="polite" style={[styles.offlineStatusText, { color: colors.textPrimary }]}>
+              {t(offlineMaps.coverage === 'covered' ? 'Offline map saved here'
+                : offlineMaps.coverage === 'uncovered' && features.offlineMaps
+                  ? showSatellite ? 'No satellite download here' : 'No downloaded map here'
+                : 'Map service unavailable')}
+            </Text>
+            {features.offlineMaps && (
+              <Pressable onPress={offlineMaps.toggle} accessibilityRole="button" style={styles.offlineStatusAction}>
+                <Text style={[styles.offlineStatusActionLabel, { color: colors.accent }]}>{t('Offline maps')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
 
       {navigationActive && !navigationArrived && (
         <Pressable
@@ -1656,93 +1727,48 @@ function App(): React.JSX.Element {
           arrivalTime && destination
             ? () =>
                 Share.share({
-                  message: t("I'm on my way to {place} and should arrive around {time}. — sent from BelizeMap", {
+                  message: t("I'm on my way to {place} and should arrive around {time} (Belize time). — sent from BelizeMap", {
                     place: destination.name,
-                    time: arrivalTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+                    time: formatBelizeArrivalTime(arrivalTime, lang),
                   }),
                 }).catch(() => {})
             : undefined
         }
       />
 
-      {/*
-       * Zoom control: a stacked +/- pill on the right edge, same shape as
-       * Kakao/Naver's own zoom buttons. Pinch-to-zoom and double-tap-zoom
-       * already work natively (MapLibre's touchZoom/doubleTapZoom defaults)
-       * — this is the explicit-tap alternative both apps also offer
-       * alongside gestures, not a replacement for them.
-       */}
-      {!pickingMapPointFor && (
-        <View style={[styles.zoomControl, { backgroundColor: colors.card, bottom: styles.zoomControl.bottom + bottomInset }]}>
-          <Pressable
-            style={[styles.zoomButton, currentZoom >= MAX_ZOOM && styles.zoomButtonDisabled]}
-            onPress={handleZoomIn}
-            disabled={currentZoom >= MAX_ZOOM}
-            accessibilityRole="button"
-            accessibilityLabel={t('Zoom in')}>
-            <Text style={[styles.zoomButtonText, { color: colors.textPrimary }]}>＋</Text>
-          </Pressable>
-          <View style={[styles.zoomDivider, { backgroundColor: colors.divider }]} />
-          <Pressable
-            style={[styles.zoomButton, currentZoom <= MIN_ZOOM && styles.zoomButtonDisabled]}
-            onPress={handleZoomOut}
-            disabled={currentZoom <= MIN_ZOOM}
-            accessibilityRole="button"
-            accessibilityLabel={t('Zoom out')}>
-            <Text style={[styles.zoomButtonText, { color: colors.textPrimary }]}>－</Text>
-          </Pressable>
+      {!anyUtilityPanelOpen && !fullPlaceVisible && !pickingMapPointFor && (
+        <View pointerEvents="box-none" style={[styles.mapRail, { bottom: selectedPlace ? placePeekHeight + 10 : railBottom }]}>
+          {showBrowse && (
+            <MapButton
+              glyph="···"
+              label={t('Map tools')}
+              onPress={moreMenu.toggle}
+              selected={hazards.layerVisible || diveSites.active}
+            />
+          )}
+          <View style={[styles.zoomControl, { backgroundColor: colors.card, borderColor: colors.dividerStrong }]}>
+            <MapButton glyph="+" label={t('Zoom in')} onPress={() => zoomControls.step(1)} disabled={!zoomControls.canZoomIn} flush />
+            <View style={[styles.zoomDivider, { backgroundColor: colors.dividerStrong }]} />
+            <MapButton glyph="−" label={t('Zoom out')} onPress={() => zoomControls.step(-1)} disabled={!zoomControls.canZoomOut} flush />
+          </View>
+          <MapButton
+            glyph="locate"
+            label={t('Show my location')}
+            onPress={handleLocateMe}
+            busy={flyToLocationPending}
+            selected={locationCentered && !selectedPlace}
+          />
         </View>
       )}
 
-      {!pickingMapPointFor && (
-        <Pressable
-          style={[styles.locateButton, { backgroundColor: colors.card, bottom: styles.locateButton.bottom + bottomInset }]}
-          onPress={handleLocateMe}
-          accessibilityRole="button"
-          accessibilityLabel={t('Show my location')}>
-          <Text style={styles.locateButtonText}>📍</Text>
-        </Pressable>
-      )}
-
-      {/*
-       * Basemap toggle: satellite imagery + roads/labels overlaid on top
-       * ("hybrid", matching Kakao's 스카이뷰/Naver's satellite view) vs. our
-       * normal vector map. See backend/martin-config.yaml's "satellite"
-       * source and scripts/build_satellite_mosaic.sh for where the imagery
-       * comes from.
-       */}
-      {!pickingMapPointFor && features.satellite && (
-        <Pressable
-          style={[styles.satelliteButton, { backgroundColor: colors.card, bottom: styles.satelliteButton.bottom + bottomInset }]}
-          onPress={() => setShowSatellite(v => !v)}
-          accessibilityRole="button"
-          accessibilityLabel={showSatellite ? t('Switch to map view') : t('Switch to satellite view')}
-          accessibilityState={{ selected: showSatellite }}>
-          <Text style={styles.satelliteButtonText}>{showSatellite ? '🗺️' : '🛰️'}</Text>
-        </Pressable>
-      )}
-
-      {/*
-       * One "More" button replaces what used to be seven separate ones
-       * here (weather/lists/offline/sharing/hazards/ferry/dive) — see
-       * src/menu/MoreMenu.tsx's header comment for why. moreMenuActive
-       * mirrors hazardsButtonActive/diveButtonActive's old highlight so
-       * the button still shows *something* is toggled on even while
-       * collapsed.
-       */}
-      {!pickingMapPointFor && (
-        <Pressable
-          style={[
-            styles.moreButton,
-            { backgroundColor: colors.card, bottom: styles.moreButton.bottom + bottomInset },
-            (hazards.layerVisible || diveSites.active) && styles.moreButtonActive,
-          ]}
-          onPress={moreMenu.toggle}
-          accessibilityRole="button"
-          accessibilityLabel={t('More')}
-          accessibilityState={{ selected: hazards.layerVisible || diveSites.active }}>
-          <Text style={styles.satelliteButtonText}>☰</Text>
-        </Pressable>
+      {showBrowse && (
+        <View pointerEvents="box-none" style={[styles.browseSecondary, { bottom: railBottom + 30 }]}>
+          {zoomControls.scale && <MapScale {...zoomControls.scale} />}
+          {FREE_WEATHER_AVAILABLE && features.weather && (
+            <MapButton glyph="☀" label={t('Weather at map center')} caption={t('Weather')} onPress={weatherFeature.toggle} />
+          )}
+          <MapButton glyph="☆" label={t('Your places')} caption={t('Saved')} onPress={savedPlacesMenu.toggle} />
+        </View>
       )}
 
       {hazards.layerVisible &&
@@ -1762,7 +1788,29 @@ function App(): React.JSX.Element {
           </View>
         )}
 
+      <SavedPlacesPanel
+        visible={savedPlacesMenu.visible}
+        favorites={favorites}
+        recentPlaces={recentSearches}
+        onClose={savedPlacesMenu.close}
+        onSelect={place => {
+          savedPlacesMenu.close();
+          closeCategoryBrowsing();
+          openSavedPlace(place);
+        }}
+        onRemoveRecent={removeFromHistory}
+        onClearRecent={clearHistory}
+        onOpenLists={features.savedLists ? lists.toggleManager : undefined}
+      />
+
       <MoreMenu visible={moreMenu.visible} onClose={moreMenu.close} items={moreMenuItems.filter(i => menuFeatureFlags[i.key] !== false)} />
+      <MapStylePanel
+        visible={mapStyleMenu.visible}
+        onClose={mapStyleMenu.close}
+        satelliteAvailable={features.satellite}
+        satellite={showSatellite}
+        onChangeSatellite={setSatelliteSelected}
+      />
 
       <ErrorLogPanel
         visible={errorLog.visible}
@@ -1809,12 +1857,16 @@ function App(): React.JSX.Element {
         visible={offlineMaps.visible}
         onClose={offlineMaps.close}
         label={offlineMaps.label}
+        suggestedLabel={offlineMaps.suggestedLabel}
         onChangeLabel={offlineMaps.setLabel}
         onDownloadCurrentArea={offlineMaps.downloadCurrentArea}
         downloading={offlineMaps.downloading}
+        mapUnavailable={mapAvailability.unavailable}
         downloadStatus={offlineMaps.downloadStatus}
         downloadError={offlineMaps.downloadError}
         packs={offlineMaps.packs}
+        estimatedTiles={offlineMaps.estimatedTiles}
+        estimatedBytes={offlineMaps.estimatedBytes}
         onDeletePack={offlineMaps.deletePack}
       />
 
@@ -1843,10 +1895,15 @@ function App(): React.JSX.Element {
       <PlaceCard
         visible={modals.placeCard.visible}
         place={routingActive ? null : selectedPlace}
+        expanded={fullPlaceVisible}
         travelPreview={travelPreview}
         isFavorite={isSelectedPlaceFavorite}
+        onExpand={() => setFullPlaceId(selectedPlace?.id ?? null)}
+        onCollapse={() => setFullPlaceId(null)}
+        onPeekHeightChange={setPlacePeekHeight}
         onClose={() => setSelectedPlace(null)}
         onDirections={() => selectedPlace && startDirectionsTo(selectedPlace)}
+        onDirectionsFrom={() => selectedPlace && startDirectionsTo(selectedPlace, true)}
         onToggleFavorite={handleToggleFavorite}
         onReportIssue={handleOpenCorrection}
         onDismiss={modals.placeCard.onDismiss}
@@ -1877,6 +1934,7 @@ function App(): React.JSX.Element {
         visible={modals.routePanel.visible}
         loading={routeLoading}
         error={routeError}
+        onRetry={retryRoutePreview}
         route={route}
         costing={costing}
         onChangeCosting={c => {
@@ -2034,19 +2092,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#ffffff',
   },
-  hazardPin: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#ffffff',
-    borderWidth: 2,
-    borderColor: '#b3261e',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hazardPinEmoji: {
-    fontSize: 14,
-  },
   ferryPin: {
     width: 26,
     height: 26,
@@ -2109,48 +2154,32 @@ const styles = StyleSheet.create({
   seasonalPinEmoji: {
     fontSize: 13,
   },
-  directionsButtonWrap: {
+  offlineStatus: {
     position: 'absolute',
-    top: 164,
-    left: 12,
-    right: 12,
-    zIndex: 8,
-    flexDirection: 'row',
-    // Three buttons can run wider than smaller screens fit on one line —
-    // wraps to a second row rather than silently overflowing off-screen
-    // (flexDirection: 'row' alone doesn't wrap by default in RN).
-    flexWrap: 'wrap',
-  },
-  directionsButton: {
-    backgroundColor: '#3a3226',
-    borderRadius: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    alignSelf: 'flex-start',
-    marginRight: 10,
+    left: 16,
+    maxWidth: '70%',
+    borderRadius: 14,
+    paddingTop: 10,
+    paddingHorizontal: 12,
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  meetupButton: {
-    backgroundColor: '#3a3226',
-    borderRadius: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    alignSelf: 'flex-start',
-    marginRight: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  directionsButtonText: {
-    color: '#ffffff',
-    fontWeight: '600',
+  offlineStatusText: {
     fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  offlineStatusAction: {
+    minHeight: 44,
+    justifyContent: 'center',
+    marginTop: -8,
+  },
+  offlineStatusActionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   meetupTopPickDot: {
     backgroundColor: '#d9a441',
@@ -2158,37 +2187,16 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
   },
+  browseHeader: { position: 'absolute', left: 0, right: 0, zIndex: 10, gap: 8 },
+  searchRow: { marginHorizontal: 12, flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  mapRail: { position: 'absolute', right: 12, alignItems: 'flex-end', gap: 8, zIndex: 8 },
+  browseSecondary: { position: 'absolute', left: 12, alignItems: 'flex-start', gap: 8, zIndex: 8 },
   zoomControl: {
-    position: 'absolute',
-    bottom: 92,
-    right: 16,
-    width: 48,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
+    borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, shadowColor: '#000',
+    shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
-  zoomButton: {
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  zoomButtonDisabled: {
-    opacity: 0.35,
-  },
-  zoomButtonText: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: '#3a3226',
-  },
-  zoomDivider: {
-    height: 1,
-    backgroundColor: '#f0ede4',
-  },
+  zoomDivider: { height: StyleSheet.hairlineWidth },
+  mapStyleButton: { alignSelf: 'flex-end', marginRight: 12 },
   navViewButton: {
     position: 'absolute',
     bottom: 110,
@@ -2207,66 +2215,6 @@ const styles = StyleSheet.create({
   navViewLabel: {
     fontSize: 14,
     fontWeight: '700',
-  },
-  locateButton: {
-    position: 'absolute',
-    bottom: 32,
-    right: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
-  },
-  locateButtonText: {
-    fontSize: 22,
-  },
-  satelliteButton: {
-    position: 'absolute',
-    bottom: 197,
-    right: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
-  },
-  satelliteButtonText: {
-    fontSize: 20,
-  },
-  // Replaces sharingButton/offlineButton/listsButton/weatherButton/
-  // hazardsButton(Active)/ferryButton/diveButton(Active) — seven
-  // right-edge buttons collapsed into the one that opens MoreMenu.
-  moreButton: {
-    position: 'absolute',
-    bottom: 262,
-    right: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
-  },
-  moreButtonActive: {
-    backgroundColor: '#e3f0ec',
   },
   reportHazardPillWrap: {
     position: 'absolute',

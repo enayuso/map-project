@@ -17,11 +17,12 @@ type Props = {
   results: NearbyResult[];
   cameraRef: RefObject<CameraRef | null>;
   onSelect: (result: NearbyResult) => void;
+  reduceMotion: boolean;
 };
 
 const COLOR = '#2f7d6c';
 
-export default function CategoryLayer({ results, cameraRef, onSelect }: Props) {
+export default function CategoryLayer({ results, cameraRef, onSelect, reduceMotion }: Props) {
   const sourceRef = useRef<GeoJSONSourceRef>(null);
 
   const data = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
@@ -52,8 +53,8 @@ export default function CategoryLayer({ results, cameraRef, onSelect }: Props) {
         if (props.cluster_id !== undefined) {
           const center = e.nativeEvent.lngLat as [number, number];
           sourceRef.current?.getClusterExpansionZoom(props.cluster_id as number).then(zoom => {
-            cameraRef.current?.easeTo({ center, zoom: zoom + 0.5, duration: 400 });
-          });
+            cameraRef.current?.easeTo({ center, zoom: zoom + 0.5, duration: reduceMotion ? 0 : 300 });
+          }).catch(() => {});
         } else if (props.id !== undefined) {
           const hit = results.find(r => r.id === props.id);
           if (hit) onSelect(hit);

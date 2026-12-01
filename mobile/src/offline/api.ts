@@ -23,16 +23,11 @@
 
 import { OfflineManager, OfflinePack, type OfflinePackStatus, type LngLatBounds } from '@maplibre/maplibre-react-native';
 import { MARTIN_URL } from '../config';
+import { MAX_OFFLINE_ZOOM } from './estimate';
 
 // NOTE: 127.0.0.1 resolves to the host Mac from the iOS Simulator only —
 // same caveat as every other *_URL constant in this app's src/*/api.ts
 // files.
-
-// This project's vector tiles cap out at maxzoom 16 (see mobile/README.md
-// and styles/basic.json) — downloading past that would just re-request
-// the same tiles MapLibre already upscales client-side, wasted storage
-// for zero extra detail.
-const MAX_OFFLINE_ZOOM = 16;
 
 export type OfflineStyle = 'basic' | 'hybrid';
 
@@ -44,6 +39,7 @@ export type PackMetadata = {
   label: string;
   style: OfflineStyle;
   createdAt: string;
+  minZoom?: number;
 };
 
 export async function downloadArea(
@@ -54,7 +50,7 @@ export async function downloadArea(
   onProgress: (status: OfflinePackStatus) => void,
   onError: (message: string) => void,
 ): Promise<OfflinePack> {
-  const metadata: PackMetadata = { label, style, createdAt: new Date().toISOString() };
+  const metadata: PackMetadata = { label, style, createdAt: new Date().toISOString(), minZoom };
   return OfflineManager.createPack(
     {
       mapStyle: styleUrlFor(style),

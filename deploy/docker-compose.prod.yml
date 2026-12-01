@@ -1,7 +1,5 @@
-# Public edge for the existing service stacks. Does NOT replace them: start
-# backend/, geocoding/, search/, routing/ and sharing/ as usual (their ports stay
-# bound to loopback), then add this. Caddy joins each stack's network by name so
-# it can reach the containers, and is the only thing exposed to the internet.
+# Public edge for the app API, search, and versioned map candidates.
+# Only Caddy publishes ports outside loopback.
 #
 #   cp deploy/.env.example deploy/.env   # then edit
 #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
@@ -10,6 +8,8 @@ services:
     image: caddy:2
     container_name: belize-edge
     restart: unless-stopped
+    # Resume the last validated map release after a container restart.
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile", "--resume"]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
     ports:
@@ -21,10 +21,9 @@ services:
       - caddy_config:/config
     networks:
       - backend_default
-      - routing_default
-      - geocoding_default
       - search_default
       - sharing_default
+      - belizemap_data_edge
 
 volumes:
   caddy_data:
@@ -33,11 +32,9 @@ volumes:
 networks:
   backend_default:
     external: true
-  routing_default:
-    external: true
-  geocoding_default:
-    external: true
   search_default:
     external: true
   sharing_default:
+    external: true
+  belizemap_data_edge:
     external: true

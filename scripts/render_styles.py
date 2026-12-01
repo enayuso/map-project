@@ -10,6 +10,7 @@ URLs become https://api.example.com/martin/... Writes in place to styles/ and
 mobile/src/styles/ (both are checked in with the dev origin; re-run with
 http://127.0.0.1:3000 to go back).
 """
+import argparse
 import pathlib
 import sys
 
@@ -17,20 +18,28 @@ DEV = "http://127.0.0.1:3000"
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or not sys.argv[1].startswith(("http://", "https://")):
-        print(__doc__)
-        return 2
-    target = sys.argv[1].rstrip("/")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("origin")
+    parser.add_argument("--output-dir", type=pathlib.Path)
+    args = parser.parse_args()
+    if not args.origin.startswith(("http://", "https://")):
+        parser.error("Expected an HTTP(S) origin.")
+    target = args.origin.rstrip("/")
     new_base = DEV if target == DEV else f"{target}/martin"
     root = pathlib.Path(__file__).resolve().parent.parent
     changed = 0
-    for folder in ("styles", "mobile/src/styles"):
-        for path in sorted((root / folder).glob("*.json")):
+    folders = ("styles",) if args.output_dir else ("styles", "mobile/src/styles")
+    if args.output_dir:
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+    for folder in folders:
+        for name in ("basic.json", "basic-dark.json", "hybrid.json"):
+            path = root / folder / name
             text = path.read_text()
             # Whatever origin is currently in the file (dev or a previous render).
             for old in {DEV} | {m for m in _origins(text)}:
                 text = text.replace(old, new_base)
-            path.write_text(text)
+            output = args.output_dir / path.name if args.output_dir else path
+            output.write_text(text)
             changed += 1
     print(f"Rewrote {changed} style files to {new_base}")
     return 0

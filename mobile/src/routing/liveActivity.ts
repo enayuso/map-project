@@ -22,9 +22,20 @@ export type LiveActivityUpdate = {
   distanceToManeuverKm: number;
   etaMinutes: number;
   maneuverEmoji: string;
+  arrivalLabel?: string;
 };
 
 let activityRunning = false;
+let activityWork = Promise.resolve();
+
+function queueActivityWork(work: () => Promise<void>): Promise<void> {
+  // GPS and render updates can arrive while ActivityKit is still starting.
+  // Keep starts, updates and ends in order across that native call.
+  activityWork = activityWork.then(work).catch(() => {
+    // Live Activity failures should leave turn-by-turn guidance available.
+  });
+  return activityWork;
+}
 
 /**
  * Starts the activity on first call, updates it on every call after —
@@ -36,27 +47,21 @@ export async function syncLiveActivity(
   update: LiveActivityUpdate,
 ): Promise<void> {
   if (Platform.OS !== 'ios' || !LiveActivityModule) return;
-  try {
+  return queueActivityWork(async () => {
     if (!activityRunning) {
       const started: boolean = await LiveActivityModule.startActivity({ costingLabel, ...update });
       activityRunning = started;
     } else {
       await LiveActivityModule.updateActivity(update);
     }
-  } catch {
-    // Best-effort — a missed start/update just means no (or slightly
-    // stale) Island/Lock Screen info, not a real failure; turn-by-turn
-    // navigation itself doesn't depend on this in any way.
-  }
+  });
 }
 
 export async function endLiveActivity(): Promise<void> {
-  if (Platform.OS !== 'ios' || !LiveActivityModule || !activityRunning) return;
-  activityRunning = false;
-  try {
+  if (Platform.OS !== 'ios' || !LiveActivityModule) return;
+  return queueActivityWork(async () => {
+    // ActivityKit can still hold activities after the app process exits.
+    activityRunning = false;
     await LiveActivityModule.endActivity();
-  } catch {
-    // Nothing to recover — the activity will eventually get cleared by the
-    // system's own stale-activity handling even if this call fails.
-  }
+  });
 }

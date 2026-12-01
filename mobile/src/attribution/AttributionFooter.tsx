@@ -35,20 +35,21 @@ type Props = {
 export default function AttributionFooter({ showSatelliteCredit, bottomInset = 0 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
+  const creditStyle = [styles.text, { color: colors.textPrimary, backgroundColor: colors.card }];
   return (
     <View style={[styles.container, { bottom: styles.container.bottom + bottomInset }]} pointerEvents="box-none">
       <Pressable
         onPress={() => Linking.openURL(OSM_COPYRIGHT_URL)}
         accessibilityRole="button"
         accessibilityLabel={t('Open OpenStreetMap copyright page')}>
-        <Text style={[styles.text, { color: colors.textPrimary }]}>{t('© OpenStreetMap contributors')}</Text>
+        <Text style={creditStyle}>{t('© OpenStreetMap contributors')}</Text>
       </Pressable>
       {showSatelliteCredit && (
         <Pressable
           onPress={() => Linking.openURL(COPERNICUS_URL)}
           accessibilityRole="button"
           accessibilityLabel={t('Open Copernicus Sentinel data information page')}>
-          <Text style={[styles.text, { color: colors.textPrimary }]}>
+          <Text style={creditStyle}>
             {t('Contains modified Copernicus Sentinel data 2025-2026')}
           </Text>
         </Pressable>
@@ -68,8 +69,7 @@ const styles = StyleSheet.create({
   text: {
     fontSize: 9,
     lineHeight: 12,
-    color: '#3a3226',
-    backgroundColor: '#ffffffcc',
+    paddingHorizontal: 3,
     textDecorationLine: 'underline',
     alignSelf: 'flex-start',
   },

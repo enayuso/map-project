@@ -11,6 +11,7 @@ class NavigationPackage : BaseReactPackage() {
     when (name) {
       "NavigationNotificationModule" -> NavigationNotificationModule(reactContext)
       "WidgetDataModule" -> WidgetDataModule(reactContext)
+      "MapPerformanceModule" -> MapPerformanceModule(reactContext)
       else -> null
     }
 
@@ -22,6 +23,10 @@ class NavigationPackage : BaseReactPackage() {
       ),
       "WidgetDataModule" to ReactModuleInfo(
         "WidgetDataModule", "WidgetDataModule",
+        canOverrideExistingModule = false, needsEagerInit = false, isCxxModule = false, isTurboModule = false,
+      ),
+      "MapPerformanceModule" to ReactModuleInfo(
+        "MapPerformanceModule", "MapPerformanceModule",
         canOverrideExistingModule = false, needsEagerInit = false, isCxxModule = false, isTurboModule = false,
       )
     )

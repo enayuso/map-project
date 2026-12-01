@@ -1,11 +1,7 @@
-/**
- * Weather overlay — low-effort polish per docs/research/
- * 09-kakao-naver-feature-audit.md (a real feature both apps have, but not
- * a functional gap the way most of this project's other work has been).
- * Open-Meteo: free, no API key, no account, commercial-use-permitted —
- * confirmed by fetching it live before building anything, not assumed.
- */
+import { withRequestTimeout } from '../network/request';
 
+// The free hosted endpoint is for non-commercial use.
+// Keep this integration available only in the local development build.
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
 export type CurrentWeather = {
@@ -13,6 +9,7 @@ export type CurrentWeather = {
   weatherCode: number;
   windKmh: number;
   humidityPct: number;
+  conditionTime?: number;
 };
 
 export async function fetchCurrentWeather(lat: number, lon: number): Promise<CurrentWeather> {
@@ -20,17 +17,23 @@ export async function fetchCurrentWeather(lat: number, lon: number): Promise<Cur
     latitude: String(lat),
     longitude: String(lon),
     current: 'temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m',
-    timezone: 'auto',
+    timezone: 'America/Belize',
+    timeformat: 'unixtime',
   });
-  const res = await fetch(`${OPEN_METEO_URL}?${params}`);
-  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
-  const body = await res.json();
-  return {
-    tempC: body.current.temperature_2m,
-    weatherCode: body.current.weather_code,
-    windKmh: body.current.wind_speed_10m,
-    humidityPct: body.current.relative_humidity_2m,
-  };
+  return withRequestTimeout(async signal => {
+    const res = await fetch(`${OPEN_METEO_URL}?${params}`, { signal });
+    if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+    const { current } = await res.json();
+    const values = [current?.temperature_2m, current?.weather_code, current?.wind_speed_10m, current?.relative_humidity_2m];
+    if (!values.every(Number.isFinite)) throw new Error('Missing weather conditions');
+    return {
+      tempC: current.temperature_2m,
+      weatherCode: current.weather_code,
+      windKmh: current.wind_speed_10m,
+      humidityPct: current.relative_humidity_2m,
+      conditionTime: Number.isFinite(current.time) ? current.time * 1000 : undefined,
+    };
+  }, 6500);
 }
 
 export type TempUnit = 'C' | 'F';

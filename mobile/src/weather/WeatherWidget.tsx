@@ -1,5 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import MoreMenu from '../menu/MoreMenu';
+import MapButton from '../map/MapButton';
 import { weatherCodeInfo } from './weatherCodes';
 import { formatTemp, type CurrentWeather, type TempUnit } from './api';
 import { useTheme } from '../theme/ThemeContext';
@@ -16,202 +18,67 @@ type Props = {
   onToggleUnit: () => void;
 };
 
-export default function WeatherWidget({
-  visible,
-  onClose,
-  loading,
-  weather,
-  error,
-  onRefresh,
-  unit,
-  onToggleUnit,
-}: Props) {
-  const { t } = useI18n();
+export default function WeatherWidget({ visible, onClose, loading, weather, error, onRefresh, unit, onToggleUnit }: Props) {
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
-  if (!visible) return null;
-
   const info = weather ? weatherCodeInfo(weather.weatherCode) : null;
-
   return (
-    <View style={styles.container}>
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Weather here')}</Text>
-          {/* Its own pressable, deliberately outside weatherRow below —
-           * that whole row is tap-to-refresh, and this shouldn't also
-           * trigger a refetch just for switching units (formatTemp is a
-           * pure display conversion, no new request needed). */}
-          <Pressable
-            style={[styles.unitToggle, { backgroundColor: colors.divider }]}
-            onPress={onToggleUnit}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={unit === 'C' ? t('Switch to Fahrenheit') : t('Switch to Celsius')}>
-            <Text
-              style={[
-                styles.unitLabel,
-                unit === 'C' && styles.unitLabelActive,
-                { color: unit === 'C' ? colors.textPrimary : colors.textSecondary },
-              ]}>
-              {t('°C')}
-            </Text>
-            <Text style={styles.unitSeparator}>/</Text>
-            <Text
-              style={[
-                styles.unitLabel,
-                unit === 'F' && styles.unitLabelActive,
-                { color: unit === 'F' ? colors.textPrimary : colors.textSecondary },
-              ]}>
-              {t('°F')}
-            </Text>
-          </Pressable>
-          <Pressable
-            hitSlop={10}
-            style={[styles.closeButton, { backgroundColor: colors.divider }]}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
-          </Pressable>
+    <MoreMenu visible={visible} onClose={onClose} title="Weather at map center">
+      {loading && (
+        <View style={styles.loading} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.accent} />
+          <Text style={{ color: colors.textSecondary }}>{t('Checking conditions…')}</Text>
         </View>
-
-        {loading && (
-          <View style={styles.centerRow}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Checking conditions…')}</Text>
+      )}
+      {error && !loading && (
+        <View style={styles.empty}>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{error}</Text>
+          <MapButton glyph="↻" label={t('Retry')} caption={t('Retry')} onPress={onRefresh} />
+        </View>
+      )}
+      {weather && info && !loading && !error && (
+        <>
+          <View style={styles.summary}>
+            <Text style={styles.emoji} accessible={false}>{info.emoji}</Text>
+            <Text style={[styles.temp, { color: colors.textPrimary }]}>{formatTemp(weather.tempC, unit)}</Text>
+            <Text style={[styles.condition, { color: colors.textPrimary }]}>{t(info.label)}</Text>
+            <Text style={{ color: colors.textSecondary }}>
+              {t('{humidity}% humidity · {wind} km/h wind', { humidity: weather.humidityPct, wind: Math.round(weather.windKmh) })}
+            </Text>
           </View>
-        )}
-
-        {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
-
-        {weather && info && !loading && (
-          <Pressable
-            style={styles.weatherRow}
-            onPress={onRefresh}
-            accessibilityRole="button"
-            accessibilityLabel={t('Refresh weather')}>
-            <Text style={styles.emoji}>{info.emoji}</Text>
-            <View style={styles.details}>
-              <Text style={[styles.temp, { color: colors.textPrimary }]}>{formatTemp(weather.tempC, unit)}</Text>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>{t(info.label)}</Text>
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                {t('💧 {hum}% · 💨 {wind} km/h', { hum: weather.humidityPct, wind: Math.round(weather.windKmh) })}
-              </Text>
-            </View>
-            <Text style={[styles.refreshHint, { color: colors.textSecondary }]}>↻</Text>
-          </Pressable>
-        )}
-      </View>
-    </View>
+          <View style={styles.actions}>
+            <Pressable
+              style={[styles.unit, { backgroundColor: colors.divider }]}
+              onPress={onToggleUnit}
+              accessibilityRole="button"
+              accessibilityLabel={t(unit === 'C' ? 'Switch to Fahrenheit' : 'Switch to Celsius')}>
+              <Text style={{ color: colors.textPrimary }}>{t(unit === 'C' ? '°F' : '°C')}</Text>
+            </Pressable>
+            <MapButton glyph="↻" label={t('Refresh weather')} caption={t('Refresh')} onPress={onRefresh} />
+          </View>
+          <Text style={[styles.footnote, { color: colors.textSecondary }]}>
+            {weather.conditionTime
+              ? t('Open-Meteo · {time} Belize time', {
+                  time: new Date(weather.conditionTime).toLocaleTimeString(lang, {
+                    timeZone: 'America/Belize', hour: 'numeric', minute: '2-digit',
+                  }),
+                })
+              : 'Open-Meteo'}
+          </Text>
+        </>
+      )}
+    </MoreMenu>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    top: 60,
-    left: 12,
-    right: 12,
-    zIndex: 10,
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  title: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#3a3226',
-  },
-  closeButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#f0ede4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
-  },
-  unitToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f0ede4',
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    marginRight: 8,
-  },
-  unitLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#8a8578',
-  },
-  unitLabelActive: {
-    color: '#3a3226',
-  },
-  unitSeparator: {
-    fontSize: 12,
-    color: '#c7c2b4',
-    marginHorizontal: 3,
-  },
-  centerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  loadingText: {
-    marginLeft: 8,
-    color: '#8a8578',
-  },
-  errorText: {
-    color: '#b3261e',
-    fontSize: 12,
-    paddingVertical: 8,
-  },
-  weatherRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 4,
-  },
-  emoji: {
-    fontSize: 36,
-    marginRight: 12,
-  },
-  details: {
-    flex: 1,
-  },
-  temp: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#3a3226',
-  },
-  label: {
-    fontSize: 13,
-    color: '#3a3226',
-    marginTop: 2,
-  },
-  meta: {
-    fontSize: 12,
-    color: '#8a8578',
-    marginTop: 4,
-  },
-  refreshHint: {
-    fontSize: 18,
-    color: '#8a8578',
-  },
+  loading: { minHeight: 100, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  empty: { alignItems: 'flex-start', gap: 12, paddingVertical: 12 },
+  summary: { alignItems: 'center', gap: 6, paddingVertical: 14 },
+  emoji: { fontSize: 30 },
+  temp: { fontSize: 38, fontWeight: '700' },
+  condition: { fontSize: 17, fontWeight: '600' },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  unit: { minWidth: 48, minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  footnote: { fontSize: 12, textAlign: 'center', paddingTop: 16, paddingBottom: 6 },
 });

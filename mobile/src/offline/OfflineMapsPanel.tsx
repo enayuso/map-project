@@ -8,27 +8,34 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { OfflinePackStatus } from '@maplibre/maplibre-react-native';
+import type { LngLatBounds, OfflinePackStatus } from '@maplibre/maplibre-react-native';
 import type { PackMetadata } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
 export type PackListItem = {
   id: string;
+  bounds: LngLatBounds;
   metadata: PackMetadata;
   sizeBytes: number;
+  tileCount: number;
+  resourceCount: number;
 };
 
 type Props = {
   visible: boolean;
   onClose: () => void;
   label: string;
+  suggestedLabel: string;
   onChangeLabel: (label: string) => void;
   onDownloadCurrentArea: () => void;
   downloading: boolean;
+  mapUnavailable: boolean;
   downloadStatus: OfflinePackStatus | null;
   downloadError: string | null;
   packs: PackListItem[];
+  estimatedTiles: number | null;
+  estimatedBytes: number | null;
   onDeletePack: (id: string) => void;
 };
 
@@ -41,99 +48,133 @@ export default function OfflineMapsPanel({
   visible,
   onClose,
   label,
+  suggestedLabel,
   onChangeLabel,
   onDownloadCurrentArea,
   downloading,
+  mapUnavailable,
   downloadStatus,
   downloadError,
   packs,
+  estimatedTiles,
+  estimatedBytes,
   onDeletePack,
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
   if (!visible) return null;
+  const downloadDisabled = downloading || mapUnavailable || !estimatedTiles;
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('⬇️ Offline maps')}</Text>
-          <Pressable
-            hitSlop={10}
-            style={[styles.closeButton, { backgroundColor: colors.divider }]}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
-          </Pressable>
-        </View>
+    <View pointerEvents="box-none" style={styles.selection}>
+      <View pointerEvents="none" style={[styles.coverageFrame, { borderColor: colors.accent }]} />
+      <View style={styles.container}>
+        <View style={[styles.card, { backgroundColor: colors.card }]}>
+          <View style={styles.header}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('⬇️ Offline maps')}</Text>
+            <Pressable
+              hitSlop={10}
+              style={[styles.closeButton, { backgroundColor: colors.divider }]}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={t('Close')}>
+              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+            </Pressable>
+          </View>
 
-        <Text style={[styles.hint, { color: colors.textSecondary }]}>
-          {t('Downloads what\'s currently on screen — pan/zoom to the area you want first, then download it. Works offline afterward, no signal needed.')}
-        </Text>
-
-        <View style={styles.downloadRow}>
-          <TextInput
-            style={[styles.labelInput, { borderColor: colors.dividerStrong, color: colors.textPrimary }]}
-            placeholder={t('Name this area (optional)')}
-            placeholderTextColor={colors.textSecondary}
-            value={label}
-            onChangeText={onChangeLabel}
-            editable={!downloading}
-          />
-          <Pressable
-            style={[styles.downloadButton, { backgroundColor: colors.textPrimary }]}
-            onPress={onDownloadCurrentArea}
-            disabled={downloading}
-            accessibilityRole="button"
-            accessibilityLabel={t('Download')}>
-            {downloading ? (
-              <ActivityIndicator size="small" color={colors.onTextPrimary} />
-            ) : (
-              <Text style={[styles.downloadLabel, { color: colors.onTextPrimary }]}>{t('Download')}</Text>
-            )}
-          </Pressable>
-        </View>
-
-        {downloading && downloadStatus && (
-          <Text style={[styles.progressText, { color: colors.accent }]}>
-            {t('{pct}% — {size} so far', { pct: downloadStatus.percentage.toFixed(0), size: formatBytes(downloadStatus.completedResourceSize) })}
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            {t('Move or zoom the map to choose the area inside the outline. Saved places work offline. New routes need a connection.')}
           </Text>
-        )}
-        {downloadError && <Text style={[styles.errorText, { color: colors.danger }]}>{downloadError}</Text>}
+          {mapUnavailable ? (
+            <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Connect to download a new area.')}</Text>
+          ) : estimatedTiles !== null && estimatedTiles > 0 && (
+            <Text style={[styles.hint, { color: colors.textSecondary }]}>
+              {estimatedBytes !== null
+                ? t('About {size} based on past downloads.', { size: formatBytes(estimatedBytes) })
+                : t('About {count} map tiles. Zoom in for a smaller download.', { count: estimatedTiles.toLocaleString() })}
+            </Text>
+          )}
 
-        {packs.length > 0 && (
-          <>
-            <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Downloaded areas')}</Text>
-            <ScrollView style={styles.list}>
-              {packs.map(pack => (
-                <View key={pack.id} style={[styles.packRow, { borderBottomColor: colors.divider }]}>
-                  <View style={styles.packInfo}>
-                    <Text style={[styles.packLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {pack.metadata.label || t('Unnamed area')}
-                    </Text>
-                    <Text style={[styles.packSize, { color: colors.textSecondary }]}>{formatBytes(pack.sizeBytes)}</Text>
+          <View style={styles.downloadRow}>
+            <TextInput
+              style={[styles.labelInput, { borderColor: colors.dividerStrong, color: colors.textPrimary }]}
+              placeholder={suggestedLabel || t('Name this area (optional)')}
+              accessibilityLabel={t('Name this area (optional)')}
+              placeholderTextColor={colors.textSecondary}
+              value={label}
+              onChangeText={onChangeLabel}
+              editable={!downloading}
+            />
+            <Pressable
+              style={[styles.downloadButton, { backgroundColor: colors.textPrimary }, downloadDisabled && !downloading && styles.disabled]}
+              onPress={onDownloadCurrentArea}
+              disabled={downloadDisabled}
+              accessibilityState={{ disabled: downloadDisabled }}
+              accessibilityRole="button"
+              accessibilityLabel={t('Download')}>
+              {downloading ? (
+                <ActivityIndicator size="small" color={colors.onTextPrimary} />
+              ) : (
+                <Text style={[styles.downloadLabel, { color: colors.onTextPrimary }]}>{t('Download')}</Text>
+              )}
+            </Pressable>
+          </View>
+
+          {downloading && downloadStatus && (
+            <Text style={[styles.progressText, { color: colors.accent }]}>
+              {t('{pct}% — {size} so far', { pct: downloadStatus.percentage.toFixed(0), size: formatBytes(downloadStatus.completedResourceSize) })}
+            </Text>
+          )}
+          {downloadError && <Text style={[styles.errorText, { color: colors.danger }]}>{downloadError}</Text>}
+
+          {packs.length > 0 && (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Downloaded areas')}</Text>
+              <ScrollView style={styles.list}>
+                {packs.map(pack => (
+                  <View key={pack.id} style={[styles.packRow, { borderBottomColor: colors.divider }]}>
+                    <View style={styles.packInfo}>
+                      <Text style={[styles.packLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                        {pack.metadata?.label || t('Unnamed area')}
+                      </Text>
+                      <Text style={[styles.packSize, { color: colors.textSecondary }]}>
+                        {pack.resourceCount > 0 ? formatBytes(pack.sizeBytes) : t('Download incomplete')}
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={[styles.deleteButton, { backgroundColor: colors.divider }]}
+                      onPress={() => onDeletePack(pack.id)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('Delete {area}', { area: pack.metadata?.label || t('Unnamed area') })}>
+                      <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
+                    </Pressable>
                   </View>
-                  <Pressable
-                    style={[styles.deleteButton, { backgroundColor: colors.divider }]}
-                    onPress={() => onDeletePack(pack.id)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${pack.metadata.label || t('Unnamed area')}`}>
-                    <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
-                  </Pressable>
-                </View>
-              ))}
-            </ScrollView>
-          </>
-        )}
+                ))}
+              </ScrollView>
+            </>
+          )}
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  disabled: {
+    opacity: 0.5,
+  },
+  selection: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 10,
+  },
+  coverageFrame: {
+    ...StyleSheet.absoluteFill,
+    margin: 5,
+    borderWidth: 2,
+    borderRadius: 18,
+  },
   container: {
     position: 'absolute',
     top: 60,

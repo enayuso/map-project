@@ -7,6 +7,7 @@
  */
 
 import { VALHALLA_URL } from '../config';
+import { withRequestTimeout } from '../network/request';
 import { getActiveUnits, lengthToKm } from '../units/units';
 
 
@@ -82,6 +83,7 @@ function decodePolyline(encoded: string, precision = 6): [number, number][] {
 }
 
 export type RouteOptions = {
+  signal?: AbortSignal;
   /**
    * Belize-specific "prefer paved roads" option (see mobile/README.md's
    * "Prefer paved roads" section for the full writeup) — Kakao's own
@@ -149,34 +151,37 @@ export async function fetchRoutes(
   costing: Costing,
   options?: RouteOptions,
 ): Promise<RouteResult[]> {
-  const res = await fetch(`${VALHALLA_URL}/route`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      locations: [
-        {
-          lat: origin.lat,
-          lon: origin.lon,
-          ...(options?.heading != null ? { heading: Math.round(options.heading), heading_tolerance: 60 } : {}),
+  return withRequestTimeout(async signal => {
+    const res = await fetch(`${VALHALLA_URL}/route`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        locations: [
+          {
+            lat: origin.lat,
+            lon: origin.lon,
+            ...(options?.heading != null ? { heading: Math.round(options.heading), heading_tolerance: 60 } : {}),
+          },
+          { lat: destination.lat, lon: destination.lon },
+        ],
+        costing,
+        directions_options: {
+          units: getActiveUnits() === 'mi' ? 'miles' : 'kilometers',
+          ...(options?.language ? { language: options.language } : {}),
         },
-        { lat: destination.lat, lon: destination.lon },
-      ],
-      costing,
-      directions_options: {
-        units: getActiveUnits() === 'mi' ? 'miles' : 'kilometers',
-        ...(options?.language ? { language: options.language } : {}),
-      },
-      ...(options?.alternates ? { alternates: options.alternates } : {}),
-      ...(costing === 'auto' && options?.preferPaved
-        ? { costing_options: { auto: { exclude_unpaved: true } } }
-        : {}),
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.trip) {
-    throw new Error(body.error || `Valhalla ${res.status}`);
-  }
-  return [parseTrip(body.trip), ...((body.alternates ?? []) as { trip: unknown }[]).map(a => parseTrip(a.trip))];
+        ...(options?.alternates ? { alternates: options.alternates } : {}),
+        ...(costing === 'auto' && options?.preferPaved
+          ? { costing_options: { auto: { exclude_unpaved: true } } }
+          : {}),
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok || !body.trip) {
+      throw new Error(body.error || `Valhalla ${res.status}`);
+    }
+    return [parseTrip(body.trip), ...((body.alternates ?? []) as { trip: unknown }[]).map(a => parseTrip(a.trip))];
+  }, 12000, options?.signal);
 }
 
 export async function fetchRoute(

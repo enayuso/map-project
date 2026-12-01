@@ -18,13 +18,18 @@ const FETCH_TIMEOUT_MS = 6000;
 
 const RemoteConfigContext = createContext<RemoteConfig>(DEFAULT_CONFIG);
 
-async function fetchConfig(): Promise<unknown> {
+async function fetchConfig(): Promise<Record<string, unknown>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const res = await fetch(`${SHARING_URL}/config`, { signal: controller.signal });
     if (!res.ok) throw new Error(`config ${res.status}`);
-    return (await res.json()).config;
+    const body = (await res.json()) as { config?: unknown } | null;
+    const config = body?.config;
+    if (config === null || typeof config !== 'object' || Array.isArray(config)) {
+      throw new Error('Invalid remote configuration');
+    }
+    return config as Record<string, unknown>;
   } finally {
     clearTimeout(timer);
   }

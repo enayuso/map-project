@@ -96,7 +96,8 @@ class LiveActivityModule: NSObject, RCTBridgeModule {
       nextInstruction: data["nextInstruction"] as? String ?? "",
       distanceToManeuverKm: data["distanceToManeuverKm"] as? Double ?? 0,
       etaMinutes: data["etaMinutes"] as? Int ?? 0,
-      maneuverEmoji: data["maneuverEmoji"] as? String ?? "➡️"
+      maneuverEmoji: data["maneuverEmoji"] as? String ?? "➡️",
+      arrivalLabel: data["arrivalLabel"] as? String
     )
   }
 }

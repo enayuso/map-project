@@ -8,9 +8,8 @@ import UniformTypeIdentifiers
 /// the shortlist (no new Xcode target needed, unlike Live Activity/
 /// CarPlay/Watch). Indexes favorites + recent searches as CSSearchableItem
 /// so they surface in the system-wide Spotlight search (swipe down on the
-/// home screen); tapping one launches/foregrounds the app via
-/// `application(_:continue:restorationHandler:)` in AppDelegate.swift,
-/// which hands the tapped item's id back here for JS to pick up.
+/// home screen); SceneDelegate hands the tapped item's id back here
+/// when the app launches or returns to the foreground.
 ///
 /// Exposed to JS the legacy RCTEventEmitter/RCT_EXTERN_MODULE way (see
 /// SpotlightModule.m) rather than a full Codegen'd TurboModule spec — the
@@ -87,7 +86,7 @@ class SpotlightModule: RCTEventEmitter {
     SpotlightModule.pendingItemId = nil
   }
 
-  /// Called from AppDelegate when a Spotlight result is tapped. Emits
+  /// Called from SceneDelegate when a Spotlight result is tapped. Emits
   /// straight to JS if a listener is already attached (app was already
   /// running); otherwise stashes it for getPendingItemId to pick up once
   /// the JS side has mounted and asks.

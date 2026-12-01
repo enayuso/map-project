@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated, not live — see docs/research/12-ferry-dive-site-data-sourcing.md. No API/feed exists for Belize water-taxi schedules anywhere (government or private); this is manually transcribed from each operator's own published schedule and needs re-checking every 2-3 months or after any hurricane-season disruption (Jun-Nov). Always update lastVerifiedAt when you touch a route. Spanish fields (…Es) were machine-drafted on 2026-10-12 and have NOT been reviewed by a native speaker; the app falls back to English wherever one is missing.",
+  "_comment": "Scheduled departures are transcribed from the linked operator. Keep each published timetable dated. Route stop coordinates are representative locations.",
   "routes": [
     {
       "id": "belize-city-caye-caulker-san-pedro",
@@ -25,7 +25,7 @@
       "operators": [
         {
           "name": "San Pedro Belize Express",
-          "url": "https://belizewatertaxi.com/schedule/",
+          "url": "https://ticks.spbe.bz/info/schedule",
           "phone": "+501-226-2194"
         },
         {
@@ -34,31 +34,65 @@
           "phone": "+501-226-4506"
         }
       ],
-      "notes": "The two operators run overlapping but not identical schedules — check both. Confirmed live drift between Caribbean Sprinter's own published times and any cached/third-party copy (including OpenStreetMap's), so treat any time below as approximate.",
+      "notes": "Sailings use Belize local time. Operators have different departure times and docks. Confirm the departure and terminal before traveling.",
       "sampleDepartures": [
         {
-          "from": "Belize City",
+          "operator": "San Pedro Belize Express",
+          "from": "Belize City → Caye Caulker → San Pedro",
           "times": [
             "08:00",
+            "09:00",
             "10:30",
+            "12:00",
+            "13:30",
+            "15:00",
+            "16:30",
+            "17:30"
+          ]
+        },
+        {
+          "operator": "San Pedro Belize Express",
+          "from": "San Pedro → Caye Caulker → Belize City",
+          "times": [
+            "06:00",
+            "07:00",
+            "08:30",
+            "10:00",
+            "11:30",
             "13:00",
             "15:00",
             "16:30"
           ]
         },
         {
-          "from": "San Pedro",
+          "operator": "San Pedro Belize Express",
+          "from": "Caye Caulker → Belize City",
           "times": [
-            "07:00",
+            "06:30",
+            "07:30",
             "09:00",
-            "11:30",
-            "14:30",
-            "16:30"
+            "10:30",
+            "12:00",
+            "13:30",
+            "15:30",
+            "17:00"
+          ]
+        },
+        {
+          "operator": "Caribbean Sprinter",
+          "from": "Belize City → Caye Caulker → San Pedro",
+          "times": [
+            "08:00",
+            "10:30",
+            "13:30",
+            "15:00",
+            "16:30",
+            "17:40"
           ]
         }
       ],
-      "lastVerifiedAt": "2026-09-11",
-      "notesEs": "Los dos operadores tienen horarios que se solapan pero no son idénticos: consulta ambos. Se confirmó que los horarios publicados por Caribbean Sprinter difieren de cualquier copia en caché o de terceros (incluida la de OpenStreetMap), así que toma cualquier hora de abajo como aproximada."
+      "lastVerifiedAt": "2026-12-01",
+      "notesEs": "Los horarios indican la hora de Belice. Las salidas y los muelles varían según la empresa. Confirma la salida y la terminal antes de viajar."
     },
     {
       "id": "san-pedro-chetumal",
@@ -78,15 +112,35 @@
       ],
       "operators": [
         {
+          "name": "San Pedro Belize Express",
+          "url": "https://ticks.spbe.bz/info/schedule",
+          "phone": null
+        },
+        {
           "name": "San Pedro Water Jets International",
           "url": "https://sanpedrowatertaxi.com/",
           "phone": null
         }
       ],
-      "notes": "International leg — passengers must clear Belize immigration at San Pedro's Point of Entry, confirmed open only 8:00 AM–5:00 PM daily. No boat can legally arrive or depart outside that window, regardless of what an operator's own posted time says. Runs roughly every other day rather than daily per multiple independent reports — confirm directly before planning around a specific date.",
-      "sampleDepartures": [],
-      "lastVerifiedAt": "2026-09-11",
-      "notesEs": "Tramo internacional: los pasajeros deben pasar migración de Belice en el Punto de Entrada de San Pedro, que se confirmó abierto solo de 8:00 a 17:00 todos los días. Ningún barco puede legalmente llegar ni salir fuera de ese horario, sin importar la hora que publique el operador. Según varios reportes independientes, sale más o menos cada dos días y no a diario: confirma directamente antes de planear una fecha concreta."
+      "notes": "San Pedro Belize Express publishes departures on Tuesdays, Thursdays and Sundays. Confirm the date, terminal, and check-in requirements with the operator.",
+      "sampleDepartures": [
+        {
+          "operator": "San Pedro Belize Express",
+          "from": "San Pedro → Chetumal",
+          "times": [
+            "08:30"
+          ]
+        },
+        {
+          "operator": "San Pedro Belize Express",
+          "from": "Chetumal → San Pedro",
+          "times": [
+            "15:30"
+          ]
+        }
+      ],
+      "lastVerifiedAt": "2026-12-01",
+      "notesEs": "San Pedro Belize Express publica salidas los martes, jueves y domingos. Confirma con la empresa la fecha, la terminal y los requisitos para registrarte."
     },
     {
       "id": "corozal-san-pedro",

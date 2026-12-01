@@ -28,18 +28,14 @@ type ThemeContextValue = {
   colors: ThemeColors;
   scheme: Scheme;
   preference: AppearancePreference;
-  /** Cycles System → Light → Dark → System. Exposed as a single action
-   * (not a setter) because the only UI for this is one More-menu row
-   * that advances through the three states on tap — see App.tsx's
-   * moreMenuItems' "appearance" entry. */
-  cyclePreference: () => void;
+  setPreference: (preference: AppearancePreference) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue>({
   colors: LightColors,
   scheme: 'light',
   preference: 'system',
-  cyclePreference: () => {},
+  setPreference: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -53,15 +49,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const scheme: Scheme = preference === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : preference;
   const colors = scheme === 'dark' ? DarkColors : LightColors;
 
-  const cyclePreference = () => {
-    const next: AppearancePreference =
-      preference === 'system' ? 'light' : preference === 'light' ? 'dark' : 'system';
+  const choosePreference = (next: AppearancePreference) => {
     setPreference(next);
     setAppearancePreference(next);
   };
 
   return (
-    <ThemeContext.Provider value={{ colors, scheme, preference, cyclePreference }}>
+    <ThemeContext.Provider value={{ colors, scheme, preference, setPreference: choosePreference }}>
       {children}
     </ThemeContext.Provider>
   );

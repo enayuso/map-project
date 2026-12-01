@@ -62,6 +62,7 @@ each expected node still exists near its expected coordinate before
 patching, and refuses to run silently against a changed extract.
 """
 
+import argparse
 import math
 import os
 import sys
@@ -86,14 +87,11 @@ EXPECTED_NODES = [
 ]
 TOLERANCE_DEG = 0.0005  # ~50m at this latitude
 
-# New connector ways: (id, [start_node, end_node], tags). IDs are chosen
-# safely above this extract's real max way ID (1,557,252,992) and appended
-# at the very end of the ways block — Valhalla's PBF parser rejects
-# negative/placeholder IDs outright ("Detected unsorted input data"),
-# confirmed the hard way this session, regardless of their relative order.
-NEW_WAYS = [
-    (1600000001, [10225925740, 4542363162]),
-    (1600000002, [8264999909, 626242481]),
+# The new ways get IDs above the maximum source way ID and are inserted
+# before relations to preserve the source's node/way/relation ordering.
+CONNECTORS = [
+    [10225925740, 4542363162],
+    [8264999909, 626242481],
 ]
 CONNECTOR_TAGS = {
     "highway": "service",
@@ -117,7 +115,7 @@ class Injector(osmium.SimpleHandler):
     def __init__(self, writer):
         super().__init__()
         self.writer = writer
-        self.last_way = None
+        self.max_way = 0
         self.injected = False
 
     def node(self, n):
@@ -125,25 +123,29 @@ class Injector(osmium.SimpleHandler):
 
     def way(self, w):
         self.writer.add_way(w)
-        self.last_way = w.id
+        self.max_way = max(self.max_way, w.id)
+
+    def inject(self):
+        if self.injected:
+            return
+        for offset, nodes in enumerate(CONNECTORS, start=1):
+            self.writer.add_way(mutable.Way(id=self.max_way + offset, nodes=nodes, tags=CONNECTOR_TAGS))
+        self.injected = True
 
     def relation(self, r):
-        if not self.injected:
-            for wid, nodes in NEW_WAYS:
-                self.writer.add_way(mutable.Way(id=wid, nodes=nodes, tags=CONNECTOR_TAGS))
-            self.injected = True
+        self.inject()
         self.writer.add_relation(r)
 
 
-def verify_extract_unchanged():
+def verify_extract_unchanged(source):
     checker = NodeChecker({n[0] for n in EXPECTED_NODES})
-    checker.apply_file(SRC, locations=True)
+    checker.apply_file(source)
 
     for node_id, exp_lon, exp_lat, desc in EXPECTED_NODES:
         got = checker.found.get(node_id)
         if got is None:
             sys.exit(
-                f"ABORT: node {node_id} ({desc}) not found in {SRC}.\n"
+                f"ABORT: node {node_id} ({desc}) not found in {source}.\n"
                 "The extract has changed since this patch was diagnosed — "
                 "re-diagnose before patching (see this script's own docstring)."
             )
@@ -157,25 +159,29 @@ def verify_extract_unchanged():
             )
 
 
+def patch_ferries(source, destination, overwrite=False):
+    if not os.path.isfile(source):
+        sys.exit(f"Missing OSM extract: {source}")
+    if os.path.realpath(source) == os.path.realpath(destination):
+        sys.exit("The routing output must differ from the input extract.")
+
+    verify_extract_unchanged(source)
+    os.makedirs(os.path.dirname(os.path.abspath(destination)), exist_ok=True)
+    with osmium.io.Reader(source) as reader:
+        header = reader.header()
+    with osmium.SimpleWriter(destination, header=header, overwrite=overwrite) as writer:
+        handler = Injector(writer)
+        handler.apply_file(source)
+        handler.inject()  # Handles an extract without relations.
+    print(f"Wrote {destination} with {len(CONNECTORS)} ferry-terminal connector ways.")
+
+
 def main():
-    if not os.path.exists(SRC):
-        sys.exit(f"ABORT: {SRC} not found — fetch the OSM extract first (see docs/PLAN.md Phase 0).")
-
-    print("Verifying the extract still matches this patch's own diagnosis...")
-    verify_extract_unchanged()
-    print("OK — all 4 expected nodes found at their expected positions.")
-
-    os.makedirs(os.path.dirname(DST), exist_ok=True)
-    writer = osmium.SimpleWriter(DST, overwrite=True)
-    handler = Injector(writer)
-    handler.apply_file(SRC, locations=False)
-    if not handler.injected:
-        # No relations in the file at all - append after the last way instead.
-        for wid, nodes in NEW_WAYS:
-            writer.add_way(mutable.Way(id=wid, nodes=nodes, tags=CONNECTOR_TAGS))
-    writer.close()
-    print(f"Wrote {DST} with {len(NEW_WAYS)} ferry-terminal connector ways added.")
-    print("Next: cd routing && docker compose up -d --build (or restart, to pick up the new file).")
+    parser = argparse.ArgumentParser(description="Patch the verified Belize ferry terminal connections.")
+    parser.add_argument("--source", default=SRC)
+    parser.add_argument("--output", default=DST)
+    args = parser.parse_args()
+    patch_ferries(args.source, args.output, overwrite=True)
 
 
 if __name__ == "__main__":

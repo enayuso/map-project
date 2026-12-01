@@ -1,54 +1,80 @@
-# Deploying BelizeMap (preparation only)
+# Deploying BelizeMap
 
-Nothing here has been deployed — it needs a server and a domain, which are yours
-to provide. This folder makes the step mechanical. Everything runs on one small
-machine today (Postgres+PostGIS, Martin, Nominatim, Typesense, Valhalla, the
-`sharing` FastAPI service); sizing from the current data: roughly 4 GB RAM and
-10-15 GB disk for the Belize extract, more headroom if you add the satellite
-mosaic (`data/satellite/*.mbtiles`).
+The public edge serves tiles, routing, geocoding, POI search, and the app API
+from one HTTPS origin. Run the app database, Typesense, and sharing services
+on private Docker networks. Prepare and test a candidate before sending
+public traffic to it.
 
-## 1. The server
-- Any Linux VM with Docker + Docker Compose; open ports 80 and 443 only.
-- Clone the repo; build the data exactly as in each service's README
-  (`backend/`, `geocoding/`, `search/`, `routing/`, `sharing/`), or copy the
-  prepared volumes/data directories over.
+## Release settings
 
-## 2. Secrets and hardening (never the dev defaults)
-| Where | Set |
-|---|---|
-| `backend/.env` | a real `DB_PASSWORD` (the dev one is `devpass123`) |
-| `sharing/.env` | `DB_PASSWORD` (same), `ADMIN_TOKEN` (long random; gates `/admin` and the console), `RESEND_API_KEY` (email codes), **`TRUSTED_PROXIES=*`** (so the rate limiter keys on the real client behind Caddy — safe only because the port is bound to loopback / the internal docker network), **`CORS_ORIGINS=`** (empty: the app is not a browser and `/admin` is same-origin, so production needs no cross-origin access), `TYPESENSE_API_KEY` (the real admin key the service uses to apply approved edits), and `TTS_API_KEY`/`TTS_BASE_URL` only if you want the optional cloud voice |
-| Typesense | run `TYPESENSE_ADMIN_KEY=<admin key> scripts/create_typesense_search_key.sh`, paste the printed **search-only** key into `TYPESENSE_SEARCH_KEY` in `mobile/src/config.ts`, then rebuild the app. (An app bundle is public; this key can search `pois` and nothing else — verified: search 200, write/delete/list-keys 401.) Change the Typesense bootstrap key in `search/docker-compose.yml` away from the dev value. |
+- Set the production Postgres password, `MARTIN_DATABASE_URL` with the
+  percent-encoded password where the legacy Martin stack is used, and the
+  matching `sharing/.env` database password.
+- Use a non-development Typesense admin key for indexing and moderation.
+  Run `scripts/create_typesense_search_key.sh` with that key to mint the public
+  search-only key. The public edge exposes the POI search path.
+- For FastAPI behind the Docker-network Caddy edge, configure its trusted proxy
+  setting and set `CORS_ORIGINS=` when browser clients use the same origin.
+  Check the resolved Compose configuration without including secrets in logs.
+- The mobile release bundle requires `BELIZEMAP_API_ORIGIN` and
+  `BELIZEMAP_SEARCH_KEY`. Export them in the shell or CI job that invokes
+  Xcode, Gradle, or Metro. A release build rejects the development key.
+  The free Open-Meteo endpoint is available in development builds only.
 
-Verified locally with `DOMAIN=localhost` (Caddy's internal CA): all five path prefixes answer over HTTPS, and 21 requests each spoofing a different `X-Forwarded-For` still hit the rate limit on the 21st (Caddy overwrites the header with the real client address, and the service only believes a trusted proxy's last entry).
+## Map data releases
 
-## 3. HTTPS edge
+Use an isolated candidate for each data refresh. The pinned Overture Places
+release is selected from its [release calendar](https://docs.overturemaps.org/release-calendar/).
+Use Python 3.11 or later with the data build dependencies.
+
 ```bash
-cp deploy/.env.example deploy/.env      # set DOMAIN=your.domain
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
+python3 -m pip install 'osmium==4.3.2' 'overturemaps==2.1.1' 'shapely==2.2.0'
+python3 scripts/prepare_map_release.py 2026-11-18.0 data/releases/2026-12-01
 ```
-Caddy obtains the certificate and serves one origin:
 
-| Path | Service |
-|---|---|
-| `/martin/*` | Martin — tiles, fonts, style JSON |
-| `/valhalla/*` | routing |
-| `/nominatim/*` | geocoding |
-| `/typesense/*` | POI search |
-| `/api/*` | `sharing` (config, hazards, lists, profiles, `/admin`) |
+Set `BELIZEMAP_API_ORIGIN`, `TILE_DB_PASSWORD`, `TYPESENSE_ADMIN_KEY`, and
+`VALHALLA_IMAGE` in the build environment. Set `VALHALLA_IMAGE` to the selected
+image digest. The candidate uses a separate tile database and geocoder volume.
+On ARM hosts use a native PostGIS 16 image via `POSTGIS_IMAGE`; the original
+`postgis/postgis:16-3.4` tag is AMD64. The candidate also needs the clipped
+water polygon, satellite archive, and glyph fonts described in
+[the tile backend README](../backend/README.md).
 
-## 4. Point the app at it
-1. Set `PRODUCTION_ORIGIN = 'https://your.domain'` in `mobile/src/config.ts`.
-2. Re-render the map styles for that origin and restart Martin (it serves the
-   offline-download style too): `python3 scripts/render_styles.py https://your.domain`
-   (writes `styles/*.json` and the app's bundled copies).
-3. Build release binaries (`./gradlew assembleRelease` / Xcode archive). With
-   `https://` the Android network-security config no longer needs its loopback
-   cleartext exception.
+```bash
+scripts/build_map_release.sh 2026-12-01
+python3 scripts/verify_map_release.py --manifest data/releases/2026-12-01
+```
 
-## 5. Before real users
-- **Backups** (scripts exist and are tested): `scripts/backup_db.sh` dumps the app's own tables (profiles, sessions, lists, hazards, corrections, config, client errors — not the rebuildable OSM tables) to `backups/`, keeping the newest 14. Cron it nightly, e.g. `0 3 * * * /path/to/repo/scripts/backup_db.sh >> /var/log/belize-backup.log 2>&1`, and copy `backups/` off the machine. **Test a restore before you need it:** `scripts/restore_db.sh backups/<file>.sql.gz` restores into a scratch database (`belize_restore_test`) and refuses the live one without `--force`; compare row counts, then `dropdb`. (Verified here: all 9 tables matched.)
-- Cron the cleanup jobs: `scripts/cleanup_expired_shares.sh` (hourly) and `scripts/purge_deleted_profiles.sh` (daily).
-- An uptime check on `https://your.domain/api/health`.
-- Re-import OSM / rebuild Nominatim & Valhalla on a schedule (still manual scripts — see each service's README).
-- Turn on `errorReporting` in the console only after the Privacy Policy and App Store privacy answers match (see `docs/research/15`, section 8).
+The builder exports POIs into a new Typesense collection. Each candidate
+stores its source checksum, source timestamp, Overture release and search
+collection. Candidate ports default to 3300 for tiles, 8302 for routing and
+8382 for geocoding. Set `MAP_TILE_PORT`, `MAP_ROUTE_PORT`, and
+`MAP_GEOCODER_PORT` to run multiple candidates side-by-side, and pass the
+matching URLs to the verifier.
+
+## Promote and roll back
+
+Create the `belizemap_data_edge` Docker network during the first build. Set
+`DOMAIN` in `deploy/.env` and start the edge with
+`docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d`.
+Run the promotion command before directing public traffic to a new edge.
+For a legacy deployment retaining its original router and geocoder, attach
+their existing Compose networks to `belize-edge` until the first promotion.
+
+```bash
+python3 scripts/promote_map_release.py data/releases/2026-12-01 \
+  --tiles http://127.0.0.1:3300 --routing http://127.0.0.1:8302 \
+  --geocoder http://127.0.0.1:8382
+```
+
+Promotion repeats the checks, replays approved edits, and changes the public
+tile, geocoding, routing, and search destinations in one Caddy reload. Keep
+the former candidate and collection available. To roll back, rerun promotion
+against that candidate and its ports. Caddy resumes the last applied routes
+from its persistent configuration volume.
+
+Schedule nightly app database backups with `scripts/backup_db.sh`, run
+`cleanup_expired_shares.sh` and `purge_deleted_profiles.sh` at the intervals
+documented in those scripts, and monitor `/api/health` and the actual map
+service endpoints. Review new OSM data regularly and publish only when the
+candidate passes. Recheck operator schedules at least every 60 days.

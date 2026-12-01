@@ -16,7 +16,7 @@ type I18nValue = {
   t: (text: string, vars?: Record<string, string | number>) => string;
   lang: Language;
   preference: LanguagePreference;
-  /** Cycles Auto → English → Español → Auto (one More-menu row, like Appearance). */
+  /** Cycles Auto → English → Español → Auto from the More menu. */
   cyclePreference: () => void;
   /** Sets the preference directly (first-run language choice). */
   setPreference: (pref: LanguagePreference) => void;

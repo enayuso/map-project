@@ -1,9 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDistance } from '../units/units';
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
+  useWindowDimensions,
   Modal,
   PanResponder,
   Pressable,
@@ -15,6 +15,7 @@ import {
 import type { Costing, RouteResult } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { useReduceMotion } from '../theme/useReduceMotion';
 
 export const COSTING_LABELS: Record<Costing, string> = {
   auto: '🚗 Drive',
@@ -39,7 +40,7 @@ const COSTING_ACCESSIBILITY_LABELS: Record<Costing, string> = {
 // this panel actually occupies at rest, rather than an independent guess
 // that can drift out of sync with this file's own layout.
 export const PEEK_HEIGHT = 210;
-const ALTERNATIVES_ROW_HEIGHT = 44;
+export const ALTERNATIVES_ROW_HEIGHT = 74;
 const EXPANDED_FRACTION = 0.68; // of screen height, for the dragged-open state
 // Past the halfway point between the two heights (or a fast enough upward
 // flick), a release snaps to expanded rather than back to peek.
@@ -49,6 +50,7 @@ type Props = {
   visible: boolean;
   loading: boolean;
   error: string | null;
+  onRetry: () => void;
   route: RouteResult | null;
   costing: Costing;
   onChangeCosting: (c: Costing) => void;
@@ -77,6 +79,7 @@ export default function RoutePanel({
   visible,
   loading,
   error,
+  onRetry,
   route,
   costing,
   onChangeCosting,
@@ -94,58 +97,56 @@ export default function RoutePanel({
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const expandedHeight = Dimensions.get('window').height * EXPANDED_FRACTION;
+  const { height: windowHeight } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
+  const fastestDuration = Math.min(...alternatives.map(option => option.durationMin));
   // Extra room for the alternatives row so the Start button stays inside the collapsed sheet.
   const peek = PEEK_HEIGHT + (alternatives.length > 1 ? ALTERNATIVES_ROW_HEIGHT : 0);
+  const expandedHeight = Math.max(peek, windowHeight * EXPANDED_FRACTION);
   const midpoint = (peek + expandedHeight) / 2;
 
   const heightAnim = useRef(new Animated.Value(peek)).current;
   const isExpandedRef = useRef(false);
+  const [expanded, setExpanded] = useState(false);
   const dragStartHeightRef = useRef(peek);
 
-  const snapTo = (height: number) => {
+  const snapTo = useCallback((height: number) => {
     isExpandedRef.current = height > peek;
-    Animated.spring(heightAnim, {
-      toValue: height,
-      useNativeDriver: false, // animating a layout property (height), not transform/opacity
-      bounciness: 4,
-    }).start();
-  };
+    setExpanded(isExpandedRef.current);
+    heightAnim.stopAnimation();
+    if (reduceMotion) {
+      heightAnim.setValue(height);
+    } else {
+      Animated.spring(heightAnim, {
+        toValue: height,
+        useNativeDriver: false,
+        bounciness: 0,
+      }).start();
+    }
+  }, [heightAnim, peek, reduceMotion]);
 
-  // A new route (including a costing-switch refetch) always reopens at
-  // peek — staying expanded from whatever the *previous* route was left at
-  // would be a surprising, not-actually-requested state.
   useEffect(() => {
-    if (route) snapTo(peek);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route]);
+    snapTo(peek);
+  }, [route, peek, snapTo]);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      // Only claims the gesture once it's clearly a vertical drag — a plain
-      // tap on a costing button underneath this handle area still reaches
-      // that button untouched, since PanResponder hasn't claimed anything
-      // until movement past this threshold actually happens.
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 6,
-      onPanResponderGrant: () => {
-        dragStartHeightRef.current = isExpandedRef.current ? expandedHeight : peek;
-      },
-      onPanResponderMove: (_, gesture) => {
-        // Dragging up (negative dy) grows the sheet; clamp to the two snap
-        // points as bounds rather than letting it overshoot either end.
-        const next = dragStartHeightRef.current - gesture.dy;
-        heightAnim.setValue(Math.max(peek, Math.min(expandedHeight, next)));
-      },
-      onPanResponderRelease: (_, gesture) => {
-        const current = dragStartHeightRef.current - gesture.dy;
-        const shouldExpand =
-          gesture.vy < -VELOCITY_FLICK_THRESHOLD ||
-          (gesture.vy <= VELOCITY_FLICK_THRESHOLD && current > midpoint);
-        snapTo(shouldExpand ? expandedHeight : peek);
-      },
-    }),
-  ).current;
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 6,
+    onPanResponderGrant: () => {
+      heightAnim.stopAnimation();
+      dragStartHeightRef.current = isExpandedRef.current ? expandedHeight : peek;
+    },
+    onPanResponderMove: (_, gesture) => {
+      const next = dragStartHeightRef.current - gesture.dy;
+      heightAnim.setValue(Math.max(peek, Math.min(expandedHeight, next)));
+    },
+    onPanResponderRelease: (_, gesture) => {
+      const current = dragStartHeightRef.current - gesture.dy;
+      const shouldExpand = gesture.vy < -VELOCITY_FLICK_THRESHOLD ||
+        (gesture.vy <= VELOCITY_FLICK_THRESHOLD && current > midpoint);
+      snapTo(shouldExpand ? expandedHeight : peek);
+    },
+    onPanResponderTerminate: () => snapTo(isExpandedRef.current ? expandedHeight : peek),
+  }), [heightAnim, expandedHeight, peek, midpoint, snapTo]);
 
   return (
     // Rendered in a Modal, not a plain overlay View — a native MapView
@@ -160,7 +161,7 @@ export default function RoutePanel({
     // hides this Modal first and waits for onDismiss (this callback) before
     // presenting AlongRouteSheet's own Modal, rather than guessing at a
     // delay long enough for the slide-out animation to finish.
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClear} onDismiss={onDismiss}>
+    <Modal transparent visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClear} onDismiss={onDismiss}>
       <View style={styles.backdrop} pointerEvents="box-none">
         <Animated.View style={[styles.panel, { backgroundColor: colors.card, height: heightAnim }]}>
           {/* Drag handle + header are the only pan-responder surface — the
@@ -173,7 +174,8 @@ export default function RoutePanel({
               onPress={() => snapTo(isExpandedRef.current ? peek : expandedHeight)}
               hitSlop={{ top: 8, bottom: 8, left: 60, right: 60 }}
               accessibilityRole="button"
-              accessibilityLabel={isExpandedRef.current ? t('Collapse directions') : t('Expand directions')}>
+              accessibilityLabel={expanded ? t('Collapse directions') : t('Expand directions')}
+              accessibilityState={{ expanded }}>
               <View style={[styles.dragHandle, { backgroundColor: colors.dividerStrong }]} />
             </Pressable>
             <View style={styles.costingRow}>
@@ -211,24 +213,33 @@ export default function RoutePanel({
             </View>
 
             {alternatives.length > 1 && (
-              <View style={styles.alternativesRow}>
-                {alternatives.map((alt, i) => (
-                  <Pressable
-                    key={i}
-                    style={[
-                      styles.alternativeChip,
-                      { backgroundColor: i === selectedIndex ? colors.textPrimary : colors.divider },
-                    ]}
-                    onPress={() => onSelectAlternative?.(i)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: i === selectedIndex }}
-                    accessibilityLabel={t('Route {n}: {min} min, {dist}', { n: i + 1, min: Math.round(alt.durationMin), dist: formatDistance(alt.distanceKm) })}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: i === selectedIndex ? colors.onTextPrimary : colors.textPrimary }}>
-                      {t('Route {n}', { n: i + 1 })} · {Math.round(alt.durationMin)} {t('min')}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+              <ScrollView horizontal style={styles.alternativesScroll} contentContainerStyle={styles.alternativesRow}
+                showsHorizontalScrollIndicator={false} nestedScrollEnabled>
+                {alternatives.map((option, index) => {
+                  const selected = index === selectedIndex;
+                  const minutes = Math.round(option.durationMin);
+                  const distance = formatDistance(option.distanceKm);
+                  const extraMinutes = minutes - Math.round(fastestDuration);
+                  const comparison = option.durationMin === fastestDuration ? t('Fastest')
+                    : extraMinutes > 0 ? t('+{min} min', { min: extraMinutes }) : '';
+                  const labelColor = selected ? colors.onTextPrimary : colors.textPrimary;
+                  const routeLabel = t('Route {n}: {min} min, {dist}', { n: index + 1, min: minutes, dist: distance });
+                  return (
+                    <Pressable
+                      key={index}
+                      style={[styles.alternativeChip, { backgroundColor: selected ? colors.textPrimary : colors.divider }]}
+                      onPress={() => onSelectAlternative?.(index)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={[routeLabel, comparison].filter(Boolean).join(', ')}>
+                      <Text style={[styles.alternativeTime, { color: labelColor }]}>{minutes} {t('min')}</Text>
+                      <Text style={[styles.alternativeDetail, { color: selected ? labelColor : colors.textSecondary }]}>
+                        {[distance, comparison].filter(Boolean).join(' · ')}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             )}
 
             {costing === 'auto' && (
@@ -259,7 +270,20 @@ export default function RoutePanel({
               </View>
             )}
 
-            {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
+            {error && !loading && (
+              <View style={styles.errorRow}>
+                <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: colors.danger }]}>
+                  {t(error)}
+                </Text>
+                <Pressable
+                  style={[styles.retryButton, { backgroundColor: colors.divider }]}
+                  onPress={onRetry}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Retry route')}>
+                  <Text style={[styles.retryLabel, { color: colors.textPrimary }]}>{t('Retry')}</Text>
+                </Pressable>
+              </View>
+            )}
 
             {route && !loading && (
               <>
@@ -368,17 +392,18 @@ const styles = StyleSheet.create({
   costingLabelActive: {
     color: '#ffffff',
   },
-  alternativesRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-    marginBottom: 6,
-  },
+  alternativesScroll: { flexGrow: 0, marginBottom: 10 },
+  alternativesRow: { gap: 8 },
   alternativeChip: {
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minWidth: 100,
+    minHeight: 52,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
   },
+  alternativeTime: { fontSize: 16, fontWeight: '700' },
+  alternativeDetail: { fontSize: 12, fontWeight: '500' },
   clearButton: {
     marginLeft: 'auto',
     width: 32,
@@ -424,9 +449,23 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     color: '#8a8578',
   },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
   errorText: {
-    color: '#b3261e',
-    paddingVertical: 12,
+    flex: 1,
+  },
+  retryButton: {
+    minHeight: 44,
+    borderRadius: 20,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
+  retryLabel: {
+    fontWeight: '600',
   },
   summaryRow: {
     flexDirection: 'row',

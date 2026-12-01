@@ -11,8 +11,6 @@ struct BelizeMapWidgetsLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: NavigationActivityAttributes.self) { context in
       LockScreenView(context: context)
-        .activityBackgroundTint(Color(red: 0.996, green: 0.996, blue: 0.996))
-        .activitySystemActionForegroundColor(Color(red: 0.227, green: 0.196, blue: 0.149))
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
@@ -22,9 +20,14 @@ struct BelizeMapWidgetsLiveActivity: Widget {
           Text("\(context.state.etaMinutes) min").font(.headline)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          Text(context.state.nextInstruction)
-            .font(.subheadline)
-            .lineLimit(2)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(context.state.nextInstruction)
+              .font(.subheadline)
+              .lineLimit(2)
+            if let arrival = context.state.arrivalLabel {
+              Text(arrival).font(.caption)
+            }
+          }
         }
       } compactLeading: {
         Text(context.state.maneuverEmoji)
@@ -60,6 +63,11 @@ private struct LockScreenView: View {
         )
         .font(.caption)
         .foregroundStyle(.secondary)
+        if let arrival = context.state.arrivalLabel {
+          Text(arrival)
+            .font(.caption)
+            .fontWeight(.medium)
+        }
       }
       Spacer()
     }

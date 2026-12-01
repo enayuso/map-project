@@ -27,6 +27,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Use the running server for SQL. This preserves stdin and uses the
+# container's configured credentials without copying them onto the host.
+if [[ "${1:-}" == psql ]]; then
+  shift
+  exec docker exec -i "${POSTGIS_CONTAINER:-belize-postgis}" sh -c \
+    'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' _ "$@"
+fi
+
 docker run --rm --network backend_default \
   -e PGPASSWORD=devpass123 \
   -e PGHOST=postgis -e PGPORT=5432 -e PGUSER=belize -e PGDATABASE=belize \

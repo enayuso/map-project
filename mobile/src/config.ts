@@ -15,13 +15,9 @@
  */
 export const APP_VERSION = '0.0.1';
 
-/**
- * Set to the public https origin for a deployed build (see deploy/README.md),
- * e.g. 'https://api.example.com'. Empty = local dev against 127.0.0.1.
- * The Caddy edge serves each service under a path prefix on that one origin.
- */
-export const PRODUCTION_ORIGIN = '';
-
+// The release bundle replaces this object from validated build settings.
+const release = { origin: '', searchKey: '' };
+export const PRODUCTION_ORIGIN = release.origin;
 export const BACKEND_HOST = '127.0.0.1';
 
 const service = (devPort: number, prefix: string) =>
@@ -32,13 +28,8 @@ export const VALHALLA_URL = service(8002, 'valhalla');
 export const NOMINATIM_URL = service(8082, 'nominatim');
 export const TYPESENSE_URL = service(8108, 'typesense');
 export const SHARING_URL = service(8090, 'api');
-
-/**
- * The Typesense key shipped inside the app. Local dev uses the dev key; a deployed build
- * MUST replace it with a search-only key from scripts/create_typesense_search_key.sh
- * (an app bundle is public — anything in it can be extracted, so it must not be able to write).
- */
-export const TYPESENSE_SEARCH_KEY = 'typesense_dev_local_only';
+export const TYPESENSE_SEARCH_KEY = __DEV__ ? 'typesense_dev_local_only' : release.searchKey;
+export const FREE_WEATHER_AVAILABLE = __DEV__;
 
 /**
  * The bundled style JSONs carry the dev Martin origin (they're also served

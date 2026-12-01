@@ -36,7 +36,7 @@ fonts:
     - /fonts
 
 postgres:
-  connection_string: postgres://belize:devpass123@postgis:5432/belize
+  connection_string: ${DATABASE_URL}
   auto_publish: false
   tables:
     planet_osm_line:

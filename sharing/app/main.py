@@ -72,6 +72,7 @@ import jwt
 import psycopg2
 import psycopg2.errors
 import psycopg2.extras
+from urllib.parse import quote
 import requests
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -1069,7 +1070,9 @@ def admin_approve_correction(request: Request, correction_id: int, _admin: None 
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT * FROM poi_corrections WHERE id = %s", (correction_id,))
+            # Serializes approvals with staging replay and the alias switch.
+            cur.execute("SELECT pg_advisory_xact_lock(64420001)")
+            cur.execute("SELECT * FROM poi_corrections WHERE id = %s FOR UPDATE", (correction_id,))
             row = cur.fetchone()
         if not row:
             raise HTTPException(404, "Correction not found")
@@ -1079,10 +1082,15 @@ def admin_approve_correction(request: Request, correction_id: int, _admin: None 
         manual_action = None
         if row["field"] in AUTO_APPLIED_FIELDS:
             try:
+                headers = {"X-TYPESENSE-API-KEY": TYPESENSE_API_KEY}
+                alias = requests.get(f"{TYPESENSE_URL}/aliases/pois_live", headers=headers, timeout=5)
+                if alias.status_code != 404:
+                    alias.raise_for_status()
+                collection = "pois" if alias.status_code == 404 else "pois_live"
                 resp = requests.patch(
-                    f"{TYPESENSE_URL}/collections/pois/documents/{row['poi_id']}",
+                    f"{TYPESENSE_URL}/collections/{collection}/documents/{quote(row['poi_id'], safe='')}",
                     json={row["field"]: row["suggested_value"]},
-                    headers={"X-TYPESENSE-API-KEY": TYPESENSE_API_KEY},
+                    headers=headers,
                     timeout=5,
                 )
                 resp.raise_for_status()

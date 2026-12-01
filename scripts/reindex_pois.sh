@@ -1,30 +1,61 @@
 #!/usr/bin/env bash
-# Full Phase 2 POI-index pipeline: export named POI points from PostGIS,
-# categorize them, and (re)load them into Typesense.
-# Requires: backend/ (PostGIS) and search/ (Typesense) stacks both running.
-#
-# This rebuilds the collection from scratch (OSM only). To also merge in
-# Overture Maps' supplementary POI data afterwards, run
-# `python3 scripts/merge_overture_places.py` right after this script finishes
-# — see search/README.md's "Optional supplement: Overture Maps" section for
-# the one-time setup and why. Order matters: this script drops and recreates
-# the collection, so the Overture merge must always come after, never before.
+# Stage and validate a new POI collection before changing the live alias.
+# Set POI_STAGE_ONLY=1 to leave a candidate available for a wider data release.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CSV_PATH="/tmp/pois_raw.csv"
+COLLECTION="${1:?usage: scripts/reindex_pois.sh pois_VERSION OSM_SOURCE_VERSION}"
+SOURCE_VERSION="${2:?provide the OSM extract timestamp or release ID}"
+CSV_PATH="$(mktemp -t belizemap-pois.XXXXXX)"
+trap 'rm -f "$CSV_PATH"' EXIT
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 echo "==> Exporting named POI points from PostGIS..."
 "$ROOT_DIR/scripts/db_exec.sh" psql -A -F',' -c "
 COPY (
-  SELECT osm_id, COALESCE(name,''), COALESCE(amenity,''), COALESCE(shop,''), COALESCE(tourism,''),
-         ST_Y(ST_Transform(way,4326)), ST_X(ST_Transform(way,4326)),
-         -- OSM's own opening_hours text (only ~6% of POIs carry it) — shown
-         -- as-is on the place card; people can also suggest hours in-app.
-         COALESCE(replace(tags->'opening_hours', ',', ';'), '')
-  FROM planet_osm_point
-  WHERE (amenity IS NOT NULL OR shop IS NOT NULL OR tourism IS NOT NULL)
-    AND name IS NOT NULL AND name <> ''
+  WITH named_areas AS (
+    SELECT DISTINCT ON (area.osm_id) 'area-' || area.osm_id AS id, area.name, area.amenity, area.shop, area.tourism,
+           area.tags, ST_PointOnSurface(area.way) AS way
+    FROM planet_osm_polygon AS area
+    WHERE (area.amenity IS NOT NULL OR area.shop IS NOT NULL OR area.tourism IS NOT NULL)
+      AND area.name IS NOT NULL AND area.name <> ''
+      AND NOT EXISTS (
+        SELECT 1 FROM planet_osm_point AS point
+        WHERE lower(point.name) = lower(area.name) AND ST_Covers(area.way, point.way)
+      )
+    ORDER BY area.osm_id, ST_Area(area.way) DESC, ST_XMin(area.way), ST_YMin(area.way)
+  ), candidates AS (
+    SELECT osm_id::text AS id, name, amenity, shop, tourism, tags, way
+    FROM planet_osm_point
+    WHERE name IS NOT NULL AND (amenity IS NOT NULL OR shop IS NOT NULL OR tourism IS NOT NULL)
+    UNION ALL
+    SELECT id, name, amenity, shop, tourism, tags, way FROM named_areas
+  )
+  SELECT poi.id, poi.name,
+         COALESCE(poi.amenity,'') AS amenity, COALESCE(poi.shop,'') AS shop, COALESCE(poi.tourism,'') AS tourism,
+         ST_Y(ST_Transform(poi.way,4326)) AS lat, ST_X(ST_Transform(poi.way,4326)) AS lon,
+         COALESCE(poi.tags->'opening_hours', '') AS hours,
+         concat_ws(';', poi.tags->'alt_name', poi.tags->'short_name', poi.tags->'official_name', poi.tags->'name:en', poi.tags->'name:es') AS aliases,
+         COALESCE(poi.tags->'addr:city', poi.tags->'addr:town', poi.tags->'addr:village', poi.tags->'addr:place', locality.name, '') AS locality,
+         COALESCE(poi.tags->'addr:district', poi.tags->'addr:county', district.name, '') AS district
+  FROM candidates AS poi
+  LEFT JOIN LATERAL (
+    SELECT boundary.name
+    FROM planet_osm_polygon AS boundary
+    WHERE boundary.boundary = 'administrative' AND boundary.admin_level IN ('7', '8', '9')
+      AND boundary.name IS NOT NULL AND ST_Covers(boundary.way, poi.way)
+    ORDER BY boundary.admin_level DESC, ST_Area(boundary.way), boundary.osm_id
+    LIMIT 1
+  ) AS locality ON true
+  LEFT JOIN LATERAL (
+    SELECT boundary.name
+    FROM planet_osm_polygon AS boundary
+    WHERE boundary.boundary = 'administrative' AND boundary.admin_level = '4'
+      AND boundary.name IS NOT NULL AND ST_Covers(boundary.way, poi.way)
+    ORDER BY ST_Area(boundary.way), boundary.osm_id
+    LIMIT 1
+  ) AS district ON true
+  WHERE poi.name <> ''
     -- Street furniture: OSM tags these the same way it tags real places, so
     -- they pass the 'has a name' check above whenever a contributor copies
     -- the tag itself into the name (amenity=bench name=bench, etc. — this is
@@ -53,5 +84,13 @@ COPY (
 ) TO STDOUT WITH (FORMAT csv, HEADER true)
 " > "$CSV_PATH"
 
-echo "==> Building and loading the Typesense index..."
-python3 "$ROOT_DIR/scripts/build_poi_index.py" "$CSV_PATH"
+"$PYTHON_BIN" "$ROOT_DIR/scripts/build_poi_index.py" "$CSV_PATH" "$COLLECTION" "$SOURCE_VERSION"
+
+if [[ -n "${OVERTURE_PLACES_PATH:-}" ]]; then
+  "$PYTHON_BIN" "$ROOT_DIR/scripts/merge_overture_places.py" "$COLLECTION" "$OVERTURE_PLACES_PATH" \
+    "${OVERTURE_SOURCE_VERSION:?provide the Overture release ID}" \
+    "${BELIZE_BOUNDARY_PATH:-$ROOT_DIR/data/overture/belize-boundary.geojson}"
+fi
+if [[ "${POI_STAGE_ONLY:-0}" != 1 ]]; then
+  "$PYTHON_BIN" "$ROOT_DIR/scripts/publish_poi_index.py" "$COLLECTION"
+fi

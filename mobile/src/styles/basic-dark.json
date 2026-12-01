@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "name": "Belize Basic Dark (Phase 1 dev style)",
+  "name": "BelizeMap Standard Dark",
   "glyphs": "http://127.0.0.1:3000/font/{fontstack}/{range}",
   "sources": {
     "polygons": {
@@ -41,7 +41,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#14171a"
+        "background-color": "#20292e"
       }
     },
     {
@@ -50,7 +50,7 @@
       "source": "water-ocean",
       "source-layer": "water_polygons",
       "paint": {
-        "fill-color": "#0d2b40"
+        "fill-color": "#142f44"
       }
     },
     {
@@ -58,35 +58,20 @@
       "type": "fill",
       "source": "polygons",
       "source-layer": "planet_osm_polygon",
-      "filter": [
-        "any",
-        [
-          "==",
-          [
-            "get",
-            "natural"
-          ],
-          "wood"
-        ],
-        [
-          "==",
-          [
-            "get",
-            "landuse"
-          ],
-          "forest"
-        ],
-        [
-          "==",
-          [
-            "get",
-            "leisure"
-          ],
-          "park"
-        ]
-      ],
+      "filter": ["any", ["==", ["get", "natural"], "wood"], ["==", ["get", "landuse"], "forest"], ["==", ["get", "leisure"], "park"]],
       "paint": {
-        "fill-color": "#16241a"
+        "fill-color": "#294038"
+      }
+    },
+    {
+      "id": "wetlands",
+      "type": "fill",
+      "source": "polygons",
+      "source-layer": "planet_osm_polygon",
+      "minzoom": 9,
+      "filter": ["==", ["get", "natural"], "wetland"],
+      "paint": {
+        "fill-color": "#293b3c"
       }
     },
     {
@@ -94,27 +79,25 @@
       "type": "fill",
       "source": "polygons",
       "source-layer": "planet_osm_polygon",
-      "filter": [
-        "any",
-        [
-          "==",
-          [
-            "get",
-            "natural"
-          ],
-          "water"
-        ],
-        [
-          "==",
-          [
-            "get",
-            "landuse"
-          ],
-          "reservoir"
-        ]
-      ],
+      "filter": ["any", ["==", ["get", "natural"], "water"], ["==", ["get", "landuse"], "reservoir"]],
       "paint": {
-        "fill-color": "#0d2b40"
+        "fill-color": "#142f44"
+      }
+    },
+    {
+      "id": "waterways",
+      "type": "line",
+      "source": "lines",
+      "source-layer": "planet_osm_line",
+      "minzoom": 11,
+      "filter": ["in", ["get", "waterway"], ["literal", ["river", "canal", "stream"]]],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#325c76",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.55, 15, 1.25, 18, 2.5]
       }
     },
     {
@@ -122,14 +105,12 @@
       "type": "fill",
       "source": "polygons",
       "source-layer": "planet_osm_polygon",
-      "minzoom": 13,
-      "filter": [
-        "has",
-        "building"
-      ],
+      "minzoom": 14,
+      "filter": ["has", "building"],
       "paint": {
-        "fill-color": "#2a2d33",
-        "fill-outline-color": "#3a3e46"
+        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, 1],
+        "fill-color": "#2a353c",
+        "fill-outline-color": "#324148"
       }
     },
     {
@@ -137,50 +118,48 @@
       "type": "line",
       "source": "lines",
       "source-layer": "planet_osm_line",
-      "filter": [
-        "all",
-        [
-          "==",
-          [
-            "get",
-            "boundary"
-          ],
-          "administrative"
-        ],
-        [
-          "==",
-          [
-            "get",
-            "admin_level"
-          ],
-          "2"
-        ]
-      ],
+      "filter": ["all", ["==", ["get", "boundary"], "administrative"], ["==", ["get", "admin_level"], "2"]],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#d97b73",
-        "line-width": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          3,
-          1.5,
-          8,
-          2.5,
-          14,
-          4
-        ],
-        "line-dasharray": [
-          3,
-          2
-        ]
+        "line-color": "#ba8890",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.2, 10, 1.6, 15, 2.4],
+        "line-dasharray": [3, 2]
+      }
+    },
+    {
+      "id": "ferry-lines",
+      "type": "line",
+      "source": "lines",
+      "source-layer": "planet_osm_line",
+      "minzoom": 8,
+      "filter": ["==", ["get", "route"], "ferry"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#719ab0",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.75, 13, 1.1, 17, 1.75],
+        "line-dasharray": [2, 2.5],
+        "line-opacity": 0.72
+      }
+    },
+    {
+      "id": "walking-paths",
+      "type": "line",
+      "source": "lines",
+      "source-layer": "planet_osm_line",
+      "minzoom": 14,
+      "filter": ["in", ["get", "highway"], ["literal", ["footway", "path", "cycleway", "pedestrian", "steps", "bridleway"]]],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#768c83",
+        "line-dasharray": [1.5, 2.3],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.75, 17, 1.4, 19, 2.1],
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.45, 16, 0.9]
       }
     },
     {
@@ -189,62 +168,72 @@
       "source": "lines",
       "source-layer": "planet_osm_line",
       "filter": [
-        "has",
-        "highway"
+        "in",
+        ["get", "highway"],
+        [
+          "literal",
+          [
+            "motorway",
+            "motorway_link",
+            "trunk",
+            "trunk_link",
+            "primary",
+            "primary_link",
+            "secondary",
+            "secondary_link",
+            "tertiary",
+            "tertiary_link",
+            "residential",
+            "living_street",
+            "unclassified",
+            "road",
+            "service",
+            "track"
+          ]
+        ]
       ],
       "layout": {
         "line-cap": "round",
-        "line-join": "round"
+        "line-join": "round",
+        "line-sort-key": [
+          "match", ["get", "highway"],
+          ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 5,
+          ["secondary", "secondary_link"], 4,
+          ["tertiary", "tertiary_link"], 3,
+          ["residential", "living_street", "unclassified", "road"], 2,
+          ["service", "track"], 1,
+          0
+        ]
       },
       "paint": {
-        "line-color": "#0a0b0c",
+        "line-color": [
+          "match", ["get", "highway"],
+          ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], "#604d39",
+          ["secondary", "secondary_link"], "#554a3b",
+          ["tertiary", "tertiary_link"], "#413f37",
+          ["residential", "living_street", "unclassified", "road"], "#263139",
+          ["service", "track"], "#253037",
+          "#20292e"
+        ],
         "line-width": [
-          "step",
-          [
-            "zoom"
+          "let", "roadClass", [
+            "match", ["get", "highway"],
+            ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 1,
+            ["secondary", "secondary_link"], 2,
+            ["tertiary", "tertiary_link"], 3,
+            ["residential", "living_street", "unclassified", "road"], 4,
+            ["service", "track"], 5,
+            0
           ],
-          0.5,
-          10,
           [
-            "match",
-            [
-              "get",
-              "highway"
-            ],
-            [
-              "trunk",
-              "primary",
-              "secondary"
-            ],
-            3,
-            [
-              "tertiary",
-              "unclassified",
-              "residential"
-            ],
-            2,
-            1
-          ],
-          16,
-          [
-            "match",
-            [
-              "get",
-              "highway"
-            ],
-            [
-              "trunk",
-              "primary",
-              "secondary"
-            ],
-            10,
-            [
-              "tertiary",
-              "unclassified",
-              "residential"
-            ],
-            7,
-            4
+            "interpolate", ["linear"], ["zoom"],
+            6, ["match", ["var", "roadClass"], 1, 1.1, 2, 0, 3, 0, 4, 0, 5, 0, 0],
+            9, ["match", ["var", "roadClass"], 1, 2.4, 2, 1.5, 3, 0, 4, 0, 5, 0, 0],
+            11, ["match", ["var", "roadClass"], 1, 3.45, 2, 2.5, 3, 1.8, 4, 0, 5, 0, 0],
+            13, ["match", ["var", "roadClass"], 1, 4.95, 2, 3.7, 3, 2.9, 4, 2.2, 5, 0, 0],
+            15, ["match", ["var", "roadClass"], 1, 7.45, 2, 5.95, 3, 4.9, 4, 3.8, 5, 2.5, 0],
+            17, ["match", ["var", "roadClass"], 1, 11.6, 2, 9.8, 3, 8.2, 4, 6.95, 5, 4.6, 0],
+            19, ["match", ["var", "roadClass"], 1, 18, 2, 15, 3, 12, 4, 10, 5, 7, 0]
           ]
         ]
       }
@@ -255,85 +244,72 @@
       "source": "lines",
       "source-layer": "planet_osm_line",
       "filter": [
-        "has",
-        "highway"
+        "in",
+        ["get", "highway"],
+        [
+          "literal",
+          [
+            "motorway",
+            "motorway_link",
+            "trunk",
+            "trunk_link",
+            "primary",
+            "primary_link",
+            "secondary",
+            "secondary_link",
+            "tertiary",
+            "tertiary_link",
+            "residential",
+            "living_street",
+            "unclassified",
+            "road",
+            "service",
+            "track"
+          ]
+        ]
       ],
       "layout": {
         "line-cap": "round",
-        "line-join": "round"
+        "line-join": "round",
+        "line-sort-key": [
+          "match", ["get", "highway"],
+          ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 5,
+          ["secondary", "secondary_link"], 4,
+          ["tertiary", "tertiary_link"], 3,
+          ["residential", "living_street", "unclassified", "road"], 2,
+          ["service", "track"], 1,
+          0
+        ]
       },
       "paint": {
         "line-color": [
-          "match",
-          [
-            "get",
-            "highway"
-          ],
-          [
-            "trunk",
-            "primary"
-          ],
-          "#f0ad4e",
-          [
-            "secondary",
-            "tertiary"
-          ],
-          "#f2c86b",
-          [
-            "footway",
-            "path",
-            "pedestrian"
-          ],
-          "#6b6558",
-          "#c9c4b8"
+          "match", ["get", "highway"],
+          ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], "#c5a16c",
+          ["secondary", "secondary_link"], "#a28a63",
+          ["tertiary", "tertiary_link"], "#77715f",
+          ["residential", "living_street", "unclassified", "road"], "#4e5b64",
+          ["service", "track"], "#434e55",
+          "#20292e"
         ],
         "line-width": [
-          "step",
-          [
-            "zoom"
+          "let", "roadClass", [
+            "match", ["get", "highway"],
+            ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 1,
+            ["secondary", "secondary_link"], 2,
+            ["tertiary", "tertiary_link"], 3,
+            ["residential", "living_street", "unclassified", "road"], 4,
+            ["service", "track"], 5,
+            0
           ],
-          0.3,
-          10,
           [
-            "match",
-            [
-              "get",
-              "highway"
-            ],
-            [
-              "trunk",
-              "primary",
-              "secondary"
-            ],
-            2,
-            [
-              "tertiary",
-              "unclassified",
-              "residential"
-            ],
-            1.2,
-            0.6
-          ],
-          16,
-          [
-            "match",
-            [
-              "get",
-              "highway"
-            ],
-            [
-              "trunk",
-              "primary",
-              "secondary"
-            ],
-            8,
-            [
-              "tertiary",
-              "unclassified",
-              "residential"
-            ],
-            5,
-            2.5
+            "interpolate", ["linear"], ["zoom"],
+            6, ["match", ["var", "roadClass"], 1, 0.65, 2, 0, 3, 0, 4, 0, 5, 0, 0],
+            9, ["match", ["var", "roadClass"], 1, 1.7, 2, 0.8, 3, 0, 4, 0, 5, 0, 0],
+            11, ["match", ["var", "roadClass"], 1, 2.6, 2, 1.65, 3, 0.95, 4, 0, 5, 0, 0],
+            13, ["match", ["var", "roadClass"], 1, 3.9, 2, 2.65, 3, 1.85, 4, 1.15, 5, 0, 0],
+            15, ["match", ["var", "roadClass"], 1, 6.2, 2, 4.7, 3, 3.65, 4, 2.55, 5, 1.25, 0],
+            17, ["match", ["var", "roadClass"], 1, 10, 2, 8.2, 3, 6.6, 4, 5.35, 5, 3, 0],
+            19, ["match", ["var", "roadClass"], 1, 16, 2, 13, 3, 10, 4, 8, 5, 5, 0]
           ]
         ]
       }
@@ -343,39 +319,15 @@
       "type": "symbol",
       "source": "points",
       "source-layer": "planet_osm_point",
-      "filter": [
-        "==",
-        [
-          "get",
-          "place"
-        ],
-        "city"
-      ],
+      "filter": ["==", ["get", "place"], "city"],
       "layout": {
-        "text-field": [
-          "get",
-          "name"
-        ],
-        "text-font": [
-          "Noto Sans Bold"
-        ],
-        "text-size": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          4,
-          12,
-          10,
-          16
-        ]
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 4, 12, 10, 16]
       },
       "paint": {
-        "text-color": "#f0ede4",
-        "text-halo-color": "#14171a",
+        "text-color": "#e5edf0",
+        "text-halo-color": "#20292e",
         "text-halo-width": 1.4
       }
     },
@@ -385,27 +337,15 @@
       "source": "points",
       "source-layer": "planet_osm_point",
       "minzoom": 7,
-      "filter": [
-        "==",
-        [
-          "get",
-          "place"
-        ],
-        "town"
-      ],
+      "filter": ["==", ["get", "place"], "town"],
       "layout": {
-        "text-field": [
-          "get",
-          "name"
-        ],
-        "text-font": [
-          "Noto Sans Regular"
-        ],
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
         "text-size": 13
       },
       "paint": {
-        "text-color": "#f0ede4",
-        "text-halo-color": "#14171a",
+        "text-color": "#e5edf0",
+        "text-halo-color": "#20292e",
         "text-halo-width": 1.2
       }
     },
@@ -415,27 +355,15 @@
       "source": "points",
       "source-layer": "planet_osm_point",
       "minzoom": 10,
-      "filter": [
-        "==",
-        [
-          "get",
-          "place"
-        ],
-        "village"
-      ],
+      "filter": ["==", ["get", "place"], "village"],
       "layout": {
-        "text-field": [
-          "get",
-          "name"
-        ],
-        "text-font": [
-          "Noto Sans Regular"
-        ],
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
         "text-size": 12
       },
       "paint": {
-        "text-color": "#f0ede4",
-        "text-halo-color": "#14171a",
+        "text-color": "#e5edf0",
+        "text-halo-color": "#20292e",
         "text-halo-width": 1.1
       }
     },
@@ -445,37 +373,96 @@
       "source": "points",
       "source-layer": "planet_osm_point",
       "minzoom": 13,
+      "filter": ["in", ["get", "place"], ["literal", ["hamlet", "locality", "suburb", "neighbourhood", "quarter"]]],
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 11
+      },
+      "paint": {
+        "text-color": "#aabac0",
+        "text-halo-color": "#20292e",
+        "text-halo-width": 1
+      }
+    },
+    {
+      "id": "road-labels",
+      "type": "symbol",
+      "source": "lines",
+      "source-layer": "planet_osm_line",
+      "minzoom": 14,
       "filter": [
-        "in",
+        "all",
+        ["has", "name"],
         [
-          "get",
-          "place"
-        ],
-        [
-          "literal",
+          "in",
+          ["get", "highway"],
           [
-            "hamlet",
-            "locality",
-            "suburb",
-            "neighbourhood",
-            "quarter"
+            "literal",
+            [
+              "motorway",
+              "motorway_link",
+              "trunk",
+              "trunk_link",
+              "primary",
+              "primary_link",
+              "secondary",
+              "secondary_link",
+              "tertiary",
+              "tertiary_link",
+              "residential",
+              "living_street",
+              "unclassified",
+              "road",
+              "service",
+              "track"
+            ]
           ]
         ]
       ],
       "layout": {
-        "text-field": [
-          "get",
-          "name"
+        "symbol-placement": "line",
+        "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 14, 420, 18, 280],
+        "symbol-sort-key": [
+          "match", ["get", "highway"],
+          ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 0,
+          ["secondary", "secondary_link"], 1,
+          ["tertiary", "tertiary_link"], 2,
+          ["residential", "living_street", "unclassified", "road"], 3,
+          ["service", "track"], 4,
+          5
         ],
-        "text-font": [
-          "Noto Sans Regular"
-        ],
-        "text-size": 11
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 14, 10.5, 17, 12.5],
+        "text-max-angle": 30,
+        "text-padding": 5
       },
       "paint": {
-        "text-color": "#a39d8c",
-        "text-halo-color": "#14171a",
-        "text-halo-width": 1
+        "text-color": "#bccbd0",
+        "text-halo-color": "#20292e",
+        "text-halo-width": 1.25,
+        "text-opacity": [
+          "interpolate", ["linear"], ["zoom"],
+          14, [
+            "match", ["get", "highway"],
+            ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 1,
+            ["secondary", "secondary_link"], 1,
+            ["tertiary", "tertiary_link"], 0.85,
+            ["residential", "living_street", "unclassified", "road"], 0,
+            ["service", "track"], 0,
+            0
+          ],
+          16, [
+            "match", ["get", "highway"],
+            ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link"], 1,
+            ["secondary", "secondary_link"], 1,
+            ["tertiary", "tertiary_link"], 1,
+            ["residential", "living_street", "unclassified", "road"], 0.95,
+            ["service", "track"], 0.65,
+            0
+          ]
+        ]
       }
     },
     {
@@ -484,38 +471,12 @@
       "source": "points",
       "source-layer": "planet_osm_point",
       "minzoom": 15,
-      "filter": [
-        "any",
-        [
-          "has",
-          "amenity"
-        ],
-        [
-          "has",
-          "shop"
-        ],
-        [
-          "has",
-          "tourism"
-        ]
-      ],
+      "filter": ["any", ["has", "amenity"], ["has", "shop"], ["has", "tourism"]],
       "paint": {
-        "circle-radius": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          15,
-          3,
-          18,
-          6
-        ],
-        "circle-color": "#d9824a",
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 15, 3, 18, 6],
+        "circle-color": ["match", ["coalesce", ["get", "amenity"], ["get", "shop"], ["get", "tourism"], ""], ["bus_station", "ferry_terminal", "taxi", "fuel", "parking", "car_rental"], "#80bace", ["hospital", "clinic", "doctors", "pharmacy", "dentist", "veterinary"], "#de92a4", ["restaurant", "cafe", "fast_food", "bar", "pub", "supermarket", "convenience", "bakery", "marketplace"], "#d3ac75", ["hotel", "guest_house", "hostel", "motel", "museum", "gallery", "attraction", "viewpoint"], "#b7abe1", "#96b9a7"],
         "circle-stroke-width": 1.2,
-        "circle-stroke-color": "#14171a"
+        "circle-stroke-color": "#20292e"
       }
     },
     {
@@ -524,46 +485,18 @@
       "source": "points",
       "source-layer": "planet_osm_point",
       "minzoom": 16,
-      "filter": [
-        "all",
-        [
-          "any",
-          [
-            "has",
-            "amenity"
-          ],
-          [
-            "has",
-            "shop"
-          ],
-          [
-            "has",
-            "tourism"
-          ]
-        ],
-        [
-          "has",
-          "name"
-        ]
-      ],
+      "filter": ["all", ["any", ["has", "amenity"], ["has", "shop"], ["has", "tourism"]], ["has", "name"]],
       "layout": {
-        "text-field": [
-          "get",
-          "name"
-        ],
-        "text-font": [
-          "Noto Sans Regular"
-        ],
-        "text-size": 11,
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 16, 11, 19, 13],
+        "symbol-sort-key": ["match", ["coalesce", ["get", "amenity"], ["get", "shop"], ["get", "tourism"], ""], ["ferry_terminal", "bus_station", "hospital", "clinic"], 0, ["pharmacy", "fuel", "supermarket", "museum", "attraction"], 1, 2],
         "text-anchor": "top",
-        "text-offset": [
-          0,
-          0.6
-        ]
+        "text-offset": [0, 0.6]
       },
       "paint": {
-        "text-color": "#d9a06a",
-        "text-halo-color": "#14171a",
+        "text-color": ["match", ["coalesce", ["get", "amenity"], ["get", "shop"], ["get", "tourism"], ""], ["bus_station", "ferry_terminal", "taxi", "fuel", "parking", "car_rental"], "#80bace", ["hospital", "clinic", "doctors", "pharmacy", "dentist", "veterinary"], "#de92a4", ["restaurant", "cafe", "fast_food", "bar", "pub", "supermarket", "convenience", "bakery", "marketplace"], "#d3ac75", ["hotel", "guest_house", "hostel", "motel", "museum", "gallery", "attraction", "viewpoint"], "#b7abe1", "#96b9a7"],
+        "text-halo-color": "#20292e",
         "text-halo-width": 1.2
       }
     }

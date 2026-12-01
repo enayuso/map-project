@@ -310,7 +310,9 @@ class TestAdminModeration:
         import requests as rq
 
         ts = {"X-TYPESENSE-API-KEY": main.TYPESENSE_API_KEY}
-        base = f"{main.TYPESENSE_URL}/collections/pois/documents"
+        alias = rq.get(f"{main.TYPESENSE_URL}/aliases/pois_live", headers=ts, timeout=5)
+        collection = "pois" if alias.status_code == 404 else "pois_live"
+        base = f"{main.TYPESENSE_URL}/collections/{collection}/documents"
         poi = rq.get(f"{base}/search", params={"q": "*", "query_by": "name", "per_page": 1}, headers=ts, timeout=5).json()["hits"][0]["document"]
         original = poi.get("hours")
         resp = client.post(

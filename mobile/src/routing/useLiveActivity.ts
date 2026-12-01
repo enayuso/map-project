@@ -14,7 +14,8 @@ import { useEffect } from 'react';
 import { formatDistance } from '../units/units';
 import { syncLiveActivity, endLiveActivity } from './liveActivity';
 import { syncNavNotification, endNavNotification } from './androidNavNotification';
-import { translate } from '../i18n/translate';
+import { useI18n } from '../i18n/I18nContext';
+import { formatBelizeArrivalTime } from './arrivalTime';
 import { COSTING_LABELS } from './RoutePanel';
 import { maneuverIcon, type UpcomingManeuver } from './navigation';
 import type { Costing } from './api';
@@ -29,29 +30,30 @@ export function useLiveActivity(
   costing: Costing,
   arrivalTime: Date | null = null,
 ): void {
-  // A Date is a new object every render; key the effect on the minute it points at instead.
-  const arrivalMinute = arrivalTime ? Math.floor(arrivalTime.getTime() / 60000) : null;
+  const { t, lang } = useI18n();
+  const arrivalLabel = arrivalTime
+    ? t('Arrive {time} (Belize time)', { time: formatBelizeArrivalTime(arrivalTime, lang) })
+    : undefined;
 
   useEffect(() => {
     if (!navigationActive) return;
     // Android: ongoing notification + foreground service (no-op on iOS).
     if (navigationArrived) {
-      syncNavNotification(translate("You've arrived"), translate('Trip complete'));
+      syncNavNotification(t("You've arrived"), t('Trip complete'));
     } else if (upcomingManeuver && remainingTrip) {
       const dist = upcomingManeuver.distanceToManeuverKm;
       const distLabel = formatDistance(dist);
-      const summary = translate('{min} min · {dist} remaining', {
+      const summary = t('{min} min · {dist} remaining', {
         min: Math.round(remainingTrip.durationMin),
         dist: formatDistance(remainingTrip.distanceKm),
       });
-      const arrive = arrivalTime
-        ? ` · ${translate('Arrive {time}', { time: arrivalTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) })}`
-        : '';
-      syncNavNotification(`${maneuverIcon(upcomingManeuver.maneuver.type)} ${upcomingManeuver.maneuver.instruction}`, `${distLabel} · ${summary}${arrive}`);
+      const details = `${distLabel} · ${summary}`;
+      const text = arrivalLabel ? `${arrivalLabel} · ${details}` : details;
+      syncNavNotification(`${maneuverIcon(upcomingManeuver.maneuver.type)} ${upcomingManeuver.maneuver.instruction}`, text);
     }
     if (navigationArrived) {
       syncLiveActivity(COSTING_LABELS[costing], {
-        nextInstruction: "You've arrived",
+        nextInstruction: t("You've arrived"),
         distanceToManeuverKm: 0,
         etaMinutes: 0,
         maneuverEmoji: '🏁',
@@ -64,10 +66,9 @@ export function useLiveActivity(
       distanceToManeuverKm: upcomingManeuver.distanceToManeuverKm,
       etaMinutes: Math.round(remainingTrip.durationMin),
       maneuverEmoji: maneuverIcon(upcomingManeuver.maneuver.type),
+      arrivalLabel,
     });
-    // arrivalTime is covered by arrivalMinute (a Date is a new object every render).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalMinute]);
+  }, [navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalLabel, t]);
 
   useEffect(() => {
     if (!navigationActive) {

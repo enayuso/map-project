@@ -7,13 +7,13 @@
 
 services:
   valhalla:
-    image: ghcr.io/valhalla/valhalla-scripted:latest
+    image: ghcr.io/valhalla/valhalla-scripted@sha256:dc1af2bbb61dbc9b8fda66a10cd32eaa85cbf473d19506ff73c542053c479fbc
     container_name: belize-valhalla
     restart: unless-stopped
     ports:
       - "127.0.0.1:8002:8002"
     volumes:
-      - ./custom_files:/custom_files
+      - ${BELIZEMAP_ROUTING_DIR:-./custom_files}:/custom_files
     environment:
       # Belize borders Mexico/Guatemala — worth having border-crossing-aware
       # routing and correct driving-side detection from day one.

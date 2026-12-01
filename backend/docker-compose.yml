@@ -4,7 +4,7 @@
 
 services:
   postgis:
-    image: postgis/postgis:16-3.4
+    image: ${POSTGIS_IMAGE:-postgis/postgis:16-3.4}
     container_name: belize-postgis
     restart: unless-stopped
     environment:
@@ -27,18 +27,20 @@ services:
       retries: 10
 
   martin:
-    image: ghcr.io/maplibre/martin:latest
+    image: ghcr.io/maplibre/martin@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
     container_name: belize-martin
     restart: unless-stopped
     depends_on:
       postgis:
         condition: service_healthy
     command: ["--config", "/config/martin-config.yaml"]
+    environment:
+      DATABASE_URL: ${MARTIN_DATABASE_URL:-postgres://belize:devpass123@postgis:5432/belize}
     volumes:
       - ./martin-config.yaml:/config/martin-config.yaml:ro
       - ../data/satellite:/data/satellite:ro
       - ../data/fonts:/fonts:ro
-      - ../styles:/styles:ro
+      - ${MARTIN_STYLES_DIR:-../styles}:/styles:ro
     ports:
       - "127.0.0.1:3000:3000"
 

@@ -17,12 +17,13 @@ services:
       # Belize is tiny — no need for the multi-hour "import-full-planet" defaults.
       NOMINATIM_IMPORT_STYLE: full
       IMPORT_WIKIPEDIA: "false"
+      # This volume is a snapshot. A new source release gets a fresh volume.
       FREEZE: "true"
     ports:
       - "127.0.0.1:8082:8080"
     volumes:
       - nominatim_data:/var/lib/postgresql/16/main
-      - ../data/raw:/data:ro
+      - ${BELIZEMAP_OSM_DIR:-../data/raw}:/data:ro
 
 volumes:
   nominatim_data:

@@ -99,6 +99,8 @@ class NavigationService : Service() {
         val stop = Intent(context, NavigationService::class.java).setAction(ACTION_STOP_SHARING)
         val stopPending = PendingIntent.getService(context, 1, stop, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         builder.addAction(Notification.Action.Builder(null, stopLabel ?: context.getString(R.string.stop_sharing), stopPending).build())
+      } else {
+        builder.setStyle(Notification.BigTextStyle().bigText(text))
       }
       return builder
         .setSmallIcon(if (sharingOnly) android.R.drawable.ic_menu_mylocation else android.R.drawable.ic_menu_directions)

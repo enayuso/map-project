@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { maneuverIcon } from './navigation';
+import { formatBelizeArrivalTime } from './arrivalTime';
 import { formatDistance } from '../units/units';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -17,7 +18,7 @@ type Props = {
   /** Voice guidance: whether it's on, whether to show the toggle at all, and the toggle. */
   /** Posted limit (mph) for the current road when known, shown as a sign beside the speedometer. */
   speedLimitMph?: number | null;
-  /** Estimated wall-clock arrival (phone's local time, matching the status bar). */
+  /** Estimated wall-clock arrival (displayed in Belize time). */
   arrivalTime?: Date | null;
   /** A reroute is being calculated: the banner says so instead of the stale instruction. */
   rerouting?: boolean;
@@ -65,7 +66,7 @@ export default function NavigationBar({
   voiceAvailable = false,
   onToggleVoice,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const spoken = arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction;
 
   // Android announces changes of this text through accessibilityLiveRegion below; iOS has no live
@@ -139,7 +140,7 @@ export default function NavigationBar({
           </Text>
           {!arrived && arrivalTime && (
             <Text style={styles.arrival}>
-              {t('Arrive {time}', { time: arrivalTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) })}
+              {t('Arrive {time} (Belize time)', { time: formatBelizeArrivalTime(arrivalTime, lang) })}
             </Text>
           )}
         </View>

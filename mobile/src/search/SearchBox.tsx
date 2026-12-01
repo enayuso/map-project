@@ -1,19 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform,
   ActivityIndicator,
   Keyboard,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { searchAll, type SearchResult } from './api';
+import type { SearchResult } from './api';
+import { useSearchResults } from './useSearchResults';
+import { findSavedPlaces, indexSavedPlaces } from './savedPlaces';
 import { useTheme } from '../theme/ThemeContext';
 import { useCoordinatedModal } from '../modals/useModalCoordinator';
+import MapGlyph from '../map/MapGlyph';
 import { useI18n } from '../i18n/I18nContext';
 import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
 import { useHomeWork } from '../places/homeWork';
@@ -24,19 +26,11 @@ import { clearOverlay, setOverlay } from '../overlay/overlayStore';
 // headers) rather than reading it out character-by-character.
 export const stripLeadingEmoji = (label: string) => label.replace(/^[^\p{L}\p{N}]+/u, '');
 
-const DEBOUNCE_MS = 300;
-// Guards against the exact tap that opens the dropdown also closing it —
-// see openResults's comment for the full mechanism. Comfortably longer
-// than a single tap's own down-to-up time, comfortably shorter than a
-// deliberate second tap to dismiss.
-const DISMISS_GUARD_MS = 300;
-
 type Props = {
   /** Unique across every simultaneously-mounted SearchBox — this app has
    * several at once (the main search bar, each DirectionsSearchPanel
    * field, one per MeetupPanel participant row) — so this component can
-   * register its own slot with src/modals/useModalCoordinator.ts, the
-   * same one every other Modal-owning component in the app shares.
+   * register its own dropdown slot and coordinate with native sheets.
    * Callers that render a variable number of instances (MeetupPanel)
    * must make theirs distinct per instance (e.g. a template string keyed
    * on index), not reuse one id across renders of different rows. */
@@ -59,9 +53,9 @@ type Props = {
    * like DirectionsSearchPanel's two stacked fields, instead of floating
    * on its own over the map. */
   embedded?: boolean;
-  /** Overrides the results dropdown's fixed `top` offset (see
-   * modalResultsWrapper below) — only relevant when `embedded`, since the
-   * default assumes the normal single-search-box layout's own position. */
+  inline?: boolean;
+  onRemoveRecent?: (id: string) => void;
+  /** Keeps embedded results below sibling fields when the caller has a fixed card. */
   dropdownTop?: number;
   /** Extra, always-first rows in the shortcuts section (shown alongside/
    * above favorites and recents whenever the query's under 2 characters) —
@@ -92,25 +86,25 @@ export default function SearchBox({
   onSelect,
   recentSearches,
   favorites,
-  placeholder = 'Search Belize — address or place...',
+  placeholder = 'Search Belize',
   clearOnSelect = true,
   embedded = false,
-  dropdownTop = 112,
+  inline = false,
+  onRemoveRecent,
+  dropdownTop = 0,
   extraShortcuts,
   onFocus,
   focusTick,
   value,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { features } = useRemoteConfig();
   const homeWork = useHomeWork();
   const { colors } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
   const [showResults, setShowResults] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openedAtRef = useRef(0);
+  const wasVisible = useRef(false);
   const barRef = useRef<React.ElementRef<typeof View>>(null);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   useEffect(() => {
@@ -126,6 +120,17 @@ export default function SearchBox({
   }, [value]);
 
   const trimmed = query.trim();
+  const { results, status } = useSearchResults(trimmed, lang, showResults);
+  const home = features.homeWork ? homeWork.home : null;
+  const work = features.homeWork ? homeWork.work : null;
+  const savedIndex = useMemo(() => indexSavedPlaces(favorites, [
+    { place: home, label: `Home ${t('Home')}` },
+    { place: work, label: `Work ${t('Work')}` },
+  ]), [favorites, home, work, t]);
+  const savedMatches = showResults ? findSavedPlaces(trimmed, savedIndex) : [];
+  const onlineMatches = results.filter(result => !savedMatches.some(saved => saved.id === result.id));
+
+  const loading = status === 'loading';
   // Below 2 characters there's nothing to search yet — this is also exactly
   // when Kakao/Naver show a "recent searches" / saved-places shortcut list
   // instead of leaving the dropdown empty, so we do the same here.
@@ -133,47 +138,16 @@ export default function SearchBox({
     trimmed.length < 2 &&
     (!!extraShortcuts?.length || favorites.length > 0 || recentSearches.length > 0);
 
-  // This instance's own "would like to be shown" signal, unchanged from
-  // what used to drive the Modal's `visible` prop directly — the
-  // coordinator (shared with every other Modal-owning component in the
-  // app) decides whether it's actually this slot's turn.
-  const modal = useCoordinatedModal(id, showResults && (results.length > 0 || showShortcuts));
-
+  const modal = useCoordinatedModal(
+    id,
+    showResults && (showShortcuts || savedMatches.length > 0 || results.length > 0 || status === 'ready' || status === 'error'),
+  );
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
+    // Search uses a root overlay, so it has no native onDismiss callback.
+    if (wasVisible.current && !modal.visible) modal.onDismiss();
+    wasVisible.current = modal.visible;
+  }, [modal]);
 
-    if (trimmed.length < 2) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    debounceRef.current = setTimeout(() => {
-      searchAll(trimmed)
-        .then(r => setResults(r))
-        .catch(() => setResults([]))
-        .finally(() => setLoading(false));
-    }, DEBOUNCE_MS);
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [trimmed]);
-
-  // Closes the dropdown Modal and dismisses the keyboard — but NOT in the
-  // same tick. Calling Keyboard.dismiss() synchronously alongside the
-  // setState that hides a <Modal> races two independent native UIKit
-  // transitions (the modal's own dismiss animation, and the keyboard's)
-  // against each other; iOS can drop or stall one, and on this app that
-  // manifested as a fully reproducible, permanently-stuck-open transparent
-  // full-screen Modal — invisible, but still capturing every touch on
-  // screen, anywhere, until a force-quit. (A real, documented React
-  // Native/UIKit failure class, not specific to this app — see e.g.
-  // facebook/react-native#8562, "Attempt to dismiss from view controller
-  // while a presentation or dismiss is in progress!") Fix: let the
-  // Modal's own hide transition start and commit on its own tick first;
-  // only ask the OS to dismiss the keyboard afterward.
   const closeResults = () => {
     setShowResults(false);
     setTimeout(Keyboard.dismiss, 0);
@@ -196,59 +170,33 @@ export default function SearchBox({
     onPress();
   };
 
-  // Marks the dropdown as opened *now* — dismiss() below won't act until
-  // this guard window has passed, and openResults() (used for onFocus)
-  // additionally defers the state update itself until the opening tap's
-  // gesture has fully settled. Two layers for the same race condition,
-  // deliberately: see openResults's comment for why relying on just one
-  // felt too fragile to trust without being able to test interactively.
-  const markOpened = () => {
-    if (Platform.OS === 'android') {
-      barRef.current?.measureInWindow((x, y, width, height) => setBarRect({ x, y, width, height }));
-    }
-    openedAtRef.current = Date.now();
-    setShowResults(true);
+  const measureBar = () => {
+    barRef.current?.measureInWindow((x, y, width, height) => setBarRect({ x, y, width, height }));
   };
 
   const openResults = () => {
-    // A native Modal (below) mounting synchronously on TextInput focus can
-    // let the very tap that focused the input also land on the Modal's
-    // full-screen backdrop the instant it appears — that touch's "up"
-    // gets delivered to whatever's now topmost at that screen point, which
-    // is the backdrop, whose onPress calls dismiss(). The dropdown opens
-    // and is immediately closed by the same physical tap that opened it.
-    // Deferring the state update by a tick means the Modal mounts only
-    // after this tap's touch-up has already been fully processed, so
-    // there's no in-flight touch left to bleed through to the backdrop.
-    // (Would use InteractionManager.runAfterInteractions for this — it's
-    // the API RN had for exactly this purpose — but it's been removed
-    // from RN core as of this project's version, per react-native's own
-    // index.js; confirmed directly, not assumed, before reaching for
-    // setTimeout instead.)
-    setTimeout(markOpened, 50);
-    // A clearOnSelect={false} field (a directions row) shows the previously
-    // picked place's name rather than staying empty — clear it on refocus,
-    // same as Naver/Kakao, so re-tapping it to change your mind offers
-    // recents/favorites immediately instead of making you delete the old
-    // name by hand first. Safe to do synchronously — this only touches
-    // local text state, not the Modal-mounting race markOpened defers for.
+    measureBar();
+    setShowResults(true);
     if (!clearOnSelect && query) setQuery('');
     onFocus?.();
   };
 
-  const dismiss = () => {
-    // Belt-and-suspenders alongside openResults's setTimeout defer above —
-    // ignore a dismiss that arrives suspiciously soon after opening,
-    // rather than trusting that defer alone to fully close the race in
-    // every case.
-    if (Date.now() - openedAtRef.current < DISMISS_GUARD_MS) return;
-    closeResults();
-  };
+  const renderResult = (item: SearchResult) => (
+    <Pressable
+      key={item.id}
+      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+      onPress={() => handleSelect(item)}
+      accessibilityRole="button"
+      accessibilityLabel={item.subtitle ? `${item.name}, ${item.subtitle}` : item.name}>
+      <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
+      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{item.subtitle}</Text>
+    </Pressable>
+  );
 
-  // The dropdown's contents, shared by the iOS Modal and the Android root overlay below.
-  const dropdownTree = (wrapperStyle: object | null) => (
-    <Pressable style={styles.backdrop} onPress={dismiss}>
-      <View style={[styles.modalResultsWrapper, wrapperStyle]} pointerEvents="box-none">
+  const dropdownTree = (top: number, left: number, width: number) => (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Pressable style={[styles.backdrop, { top }]} onPress={closeResults} accessible={false} />
+      <View style={[styles.resultsWrapper, { top, left, width }]} pointerEvents="box-none">
         <ScrollView
           style={[styles.resultsBox, { backgroundColor: colors.card }]}
           keyboardShouldPersistTaps="handled">
@@ -291,7 +239,7 @@ export default function SearchBox({
                       style={[styles.resultRow, { borderBottomColor: colors.divider }]}
                       onPress={() => handleSelect(item)}
                       accessibilityRole="button"
-                      accessibilityLabel={item.name}>
+                      accessibilityLabel={item.subtitle ? `${item.name}, ${item.subtitle}` : item.name}>
                       <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
                       <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
                         {item.subtitle}
@@ -304,51 +252,66 @@ export default function SearchBox({
                 <>
                   <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('🕐 Recent')}</Text>
                   {recentSearches.map(item => (
-                    <Pressable
-                      key={item.id}
-                      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                      onPress={() => handleSelect(item)}
-                      accessibilityRole="button"
-                      accessibilityLabel={item.name}>
-                      <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-                      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                        {item.subtitle}
-                      </Text>
-                    </Pressable>
+                    <View key={item.id} style={[styles.recentRow, { borderBottomColor: colors.divider }]}>
+                      <Pressable
+                        style={[styles.resultRow, styles.recentResult]}
+                        onPress={() => handleSelect(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={item.subtitle ? `${item.name}, ${item.subtitle}` : item.name}>
+                        <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
+                        <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {item.subtitle}
+                        </Text>
+                      </Pressable>
+                      {onRemoveRecent && (
+                        <Pressable
+                          style={styles.removeRecent}
+                          onPress={() => onRemoveRecent(item.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('Remove {place} from recent places', { place: item.name })}>
+                          <Text style={{ color: colors.textSecondary }}>×</Text>
+                        </Pressable>
+                      )}
+                    </View>
                   ))}
                 </>
               )}
             </>
           ) : (
-            results.map(item => (
-              <Pressable
-                key={item.id}
-                style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-                onPress={() => handleSelect(item)}
-                accessibilityRole="button"
-                accessibilityLabel={item.name}>
-                <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-                <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {item.subtitle}
+            <>
+              {savedMatches.length > 0 && (
+                <>
+                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>
+                  {savedMatches.map(renderResult)}
+                </>
+              )}
+              {onlineMatches.map(renderResult)}
+              {status === 'error' && (
+                <Text accessibilityLiveRegion="polite" style={[styles.resultRow, { color: colors.textSecondary }]}>
+                  {t(savedMatches.length > 0
+                    ? 'Online search unavailable. Showing saved places.'
+                    : 'Search is unavailable. Check your connection and try again.')}
                 </Text>
-              </Pressable>
-            ))
+              )}
+              {status === 'ready' && results.length === 0 && savedMatches.length === 0 && (
+                <Text accessibilityLiveRegion="polite" style={[styles.resultRow, { color: colors.textSecondary }]}>
+                  {t('No places found.')}
+                </Text>
+              )}
+            </>
           )}
         </ScrollView>
       </View>
-    </Pressable>
+    </View>
   );
 
-  // Android: a Modal is its own window and would steal the keyboard from the input (see
-  // src/overlay/overlayStore.ts), so draw the same dropdown as a root-level overlay placed
-  // under the measured input. Runs every render so the overlay always reflects current state.
+  // Present in the same native window so results can appear while typing.
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
     if (modal.visible && barRect) {
       setOverlay(
         `search:${id}`,
-        dropdownTree({ top: barRect.y + barRect.height + 6, left: barRect.x, right: undefined, width: barRect.width }),
-        dismiss,
+        dropdownTree(Math.max(dropdownTop, barRect.y + barRect.height + 6), barRect.x, inline ? windowWidth - 2 * barRect.x : barRect.width),
+        closeResults,
       );
     } else {
       clearOverlay(`search:${id}`);
@@ -357,10 +320,13 @@ export default function SearchBox({
   useEffect(() => () => clearOverlay(`search:${id}`), [id]);
 
   return (
-    <View style={embedded ? styles.embeddedContainer : styles.container}>
+    <View style={embedded || inline ? styles.embeddedContainer : styles.container}>
       <View
         ref={barRef}
+        collapsable={false}
+        onLayout={showResults ? measureBar : undefined}
         style={[styles.searchBar, { backgroundColor: colors.card }, embedded && styles.searchBarEmbedded]}>
+        {!embedded && <View style={styles.searchGlyph}><MapGlyph name="search" color={colors.textSecondary} /></View>}
         <TextInput
           ref={inputRef}
           style={[styles.input, { color: colors.textPrimary }]}
@@ -371,34 +337,22 @@ export default function SearchBox({
           value={query}
           onChangeText={text => {
             setQuery(text);
-            markOpened();
+            if (!showResults) {
+              measureBar();
+              setShowResults(true);
+            }
           }}
           onFocus={openResults}
+          onBlur={() => setShowResults(false)}
+          accessibilityLabel={t(placeholder)}
+          accessibilityRole="search"
           autoCorrect={false}
           returnKeyType="search"
+          submitBehavior="submit"
         />
         {loading && <ActivityIndicator size="small" color={colors.textSecondary} />}
       </View>
 
-      {/*
-       * Results render in a Modal rather than a plain absolutely-positioned
-       * sibling View. A native MapView sibling can otherwise swallow touches
-       * meant for an RN overlay above it — a known React Native issue
-       * (facebook/react-native#35612) that no pointerEvents combination
-       * reliably works around. A Modal is a genuinely separate native layer,
-       * which sidesteps it. Only mounted while there's something to show, so
-       * the map underneath stays fully interactive the rest of the time.
-       */}
-      {Platform.OS !== 'android' && (
-      <Modal
-        transparent
-        visible={modal.visible}
-        animationType="none"
-        onRequestClose={dismiss}
-        onDismiss={modal.onDismiss}>
-        {dropdownTree(embedded ? { top: dropdownTop } : null)}
-      </Modal>
-      )}
     </View>
   );
 }
@@ -423,7 +377,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
-    borderRadius: 10,
+    borderRadius: 16,
     paddingHorizontal: 14,
     minHeight: 48,
     shadowColor: '#000',
@@ -439,19 +393,20 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
   },
+  searchGlyph: { marginRight: 8 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
+  recentResult: { flex: 1, borderBottomWidth: 0 },
+  removeRecent: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     fontSize: 16,
     color: '#3a3226',
   },
   backdrop: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
   },
-  modalResultsWrapper: {
+  resultsWrapper: {
     position: 'absolute',
-    top: 112, // search bar's top (60) + height (46) + gap (6)
-    left: 12,
-    right: 12,
   },
   resultsBox: {
     backgroundColor: '#ffffff',

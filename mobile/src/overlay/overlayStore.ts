@@ -1,11 +1,6 @@
 /**
- * Root-level overlay slots for Android. A React Native <Modal> is a separate
- * window on Android, which steals focus and the soft keyboard from a
- * TextInput that is still underneath it — so a search dropdown rendered in a
- * Modal makes the search box untypeable. Components that need a dropdown
- * *without* a new window register it here instead; <OverlayHost/> (mounted at
- * the end of App.tsx) draws it as an ordinary absolutely-positioned view, and
- * the keyboard stays with the input. (iOS keeps the Modal — see SearchBox.)
+ * Root-level dropdowns share the app's native window so search can keep its
+ * text field focused. OverlayHost presents them above the map.
  */
 import type { ReactNode } from 'react';
 

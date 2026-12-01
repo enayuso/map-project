@@ -1,15 +1,6 @@
-/**
- * Phase 2 search-box client: queries Nominatim (addresses/places) and
- * Typesense (POIs) in parallel and returns one merged, ranked list.
- *
- * NOTE: 127.0.0.1 here resolves to the host Mac from the iOS Simulator (same
- * as the tile server in src/styles/basic.json) — this only works because
- * we're targeting the Simulator, not a physical device. See docs/PLAN.md
- * Phase 4/production notes for what changes when this ships for real
- * (these URLs become real API endpoints, not localhost).
- */
-
 import { NOMINATIM_URL, TYPESENSE_URL, TYPESENSE_SEARCH_KEY } from '../config';
+import { withRequestTimeout } from '../network/request';
+import { haversineKm } from '../categories/categories';
 
 import { parsePlusCodeQuery } from '../pluscodes/pluscodes';
 import { parseCoordinateQuery } from './coordinates';
@@ -24,6 +15,9 @@ export type SearchResult = {
   lat: number;
   lon: number;
   kind: 'place' | 'poi';
+  category?: string;
+  locality?: string;
+  osmRef?: string;
   /** Free-text opening hours (OSM syntax where known) — only for our own POIs. */
   hours?: string;
 };
@@ -34,7 +28,10 @@ type NominatimHit = {
   name?: string;
   lat: string;
   lon: string;
+  osm_id?: number;
+  osm_type?: string;
   addresstype?: string;
+  type?: string;
 };
 
 type TypesenseHit = {
@@ -42,46 +39,114 @@ type TypesenseHit = {
     id: string;
     name: string;
     category: string;
+    osm_tag?: string;
+    source?: string;
     location: [number, number]; // [lat, lon]
     hours?: string;
+    locality?: string;
+    district?: string;
   };
 };
 
-async function searchPlaces(query: string): Promise<SearchResult[]> {
-  const url = `${NOMINATIM_URL}/search?q=${encodeURIComponent(
-    query,
-  )}&format=json&limit=5&countrycodes=bz`;
-  const res = await fetch(url, { headers: { 'Accept-Language': getActiveLanguage() === 'es' ? 'es,en;q=0.5' : 'en' } });
-  if (!res.ok) throw new Error(`Nominatim ${res.status}`);
-  const hits: NominatimHit[] = await res.json();
-  return hits.map(h => ({
-    id: `place-${h.place_id}`,
-    name: h.name || h.display_name.split(',')[0],
-    subtitle: h.display_name,
-    lat: parseFloat(h.lat),
-    lon: parseFloat(h.lon),
-    kind: 'place' as const,
-  }));
+const SEARCH_TIMEOUT_MS = 6500;
+
+function placeFromHit(hit: NominatimHit): SearchResult {
+  return {
+    id: `place-${hit.place_id}`,
+    name: hit.name || hit.display_name.split(',')[0],
+    subtitle: hit.display_name,
+    lat: Number(hit.lat),
+    lon: Number(hit.lon),
+    kind: 'place',
+    category: hit.addresstype ?? hit.type,
+    osmRef: hit.osm_type && hit.osm_id ? `${hit.osm_type}/${hit.osm_id}` : undefined,
+  };
 }
 
-async function searchPOIs(query: string): Promise<SearchResult[]> {
-  const url =
-    `${TYPESENSE_URL}/collections/pois/documents/search?` +
-    `q=${encodeURIComponent(query)}&query_by=name&per_page=5`;
-  const res = await fetch(url, {
-    headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY },
-  });
-  if (!res.ok) throw new Error(`Typesense ${res.status}`);
-  const body: { hits: TypesenseHit[] } = await res.json();
-  return body.hits.map(h => ({
-    id: `poi-${h.document.id}`,
-    name: h.document.name,
-    subtitle: h.document.category.replace('_', ' '),
-    lat: h.document.location[0],
-    lon: h.document.location[1],
-    kind: 'poi' as const,
-    hours: h.document.hours,
-  }));
+async function searchPlaces(query: string, parent?: AbortSignal): Promise<SearchResult[]> {
+  const { lat, lon } = getSearchReference();
+  // Bias the map's vicinity without excluding candidates elsewhere in Belize.
+  const viewbox = [lon - 0.15, lat + 0.15, lon + 0.15, lat - 0.15].join(',');
+  const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '7', countrycodes: 'bz', viewbox });
+  return withRequestTimeout(async signal => {
+    const res = await fetch(`${NOMINATIM_URL}/search?${params}`, {
+      signal,
+      headers: { 'Accept-Language': getActiveLanguage() === 'es' ? 'es,en;q=0.5' : 'en' },
+    });
+    if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+    const hits: NominatimHit[] = await res.json();
+    return hits.map(placeFromHit);
+  }, SEARCH_TIMEOUT_MS, parent);
+}
+
+function poiFromHit({ document }: TypesenseHit): SearchResult {
+  const locality = [...new Set([document.locality, document.district].filter(Boolean))];
+  const tag = document.source === 'osm' ? document.osm_tag?.split('=')[1] : undefined;
+  const category = document.category === 'other' ? tag : document.category;
+  const osmRef = document.source === 'osm' && /^area-\d+$/.test(document.id) ? `way/${document.id.slice(5)}` : undefined;
+  return {
+    id: `poi-${document.id}`,
+    name: document.name,
+    subtitle: [category?.replaceAll('_', ' '), ...locality].filter(Boolean).join(' · '),
+    lat: document.location[0],
+    lon: document.location[1],
+    kind: 'poi',
+    category,
+    osmRef,
+    locality: locality.join(' · ') || undefined,
+    hours: document.hours,
+  };
+}
+
+async function fetchPois(params: URLSearchParams, parent?: AbortSignal): Promise<SearchResult[]> {
+  return withRequestTimeout(async signal => {
+    const request = (collection: string) =>
+      fetch(`${TYPESENSE_URL}/collections/${collection}/documents/search?${params}`, {
+        signal,
+        headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY },
+      });
+    let res = await request('pois_live');
+    if ([401, 403, 404].includes(res.status)) {
+      // The first release can still read a server with the original collection.
+      params.set('query_by', 'name');
+      params.delete('query_by_weights');
+      res = await request('pois');
+    }
+    if (!res.ok) throw new Error(`Typesense ${res.status}`);
+    const body: { hits: TypesenseHit[] } = await res.json();
+    return body.hits.map(poiFromHit);
+  }, SEARCH_TIMEOUT_MS, parent);
+}
+
+function searchPOIs(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
+  const { lat, lon } = getSearchReference();
+  return fetchPois(new URLSearchParams({
+    q: query,
+    query_by: 'name,aliases,locality,district',
+    query_by_weights: '8,5,2,1',
+    text_match_type: 'max_weight',
+    sort_by: `_text_match:desc,location(${lat},${lon}):asc`,
+    per_page: '7',
+  }), signal);
+}
+
+export function mergeSearchResults(query: string, places: SearchResult[], pois: SearchResult[]): SearchResult[] {
+  const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const exact = normalize(query);
+  const results = [...pois];
+  for (const place of places) {
+    const duplicateIndex = results.findIndex(poi =>
+      poi.kind === 'poi' &&
+      normalize(place.name) === normalize(poi.name) &&
+      haversineKm(place, poi) <= 0.05,
+    );
+    if (duplicateIndex === -1) results.push(place);
+    else {
+      const poi = results[duplicateIndex];
+      results[duplicateIndex] = { ...poi, subtitle: place.subtitle };
+    }
+  }
+  return results.sort((a, b) => Number(normalize(b.name) === exact) - Number(normalize(a.name) === exact));
 }
 
 /**
@@ -95,29 +160,22 @@ async function searchPOIs(query: string): Promise<SearchResult[]> {
  * type. Always resolves to exactly one SearchResult — never an array,
  * since a single point has one "best" address, not a ranked list.
  */
-export async function reverseGeocode(lat: number, lon: number): Promise<SearchResult> {
-  const url = `${NOMINATIM_URL}/reverse?lat=${lat}&lon=${lon}&format=jsonv2`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Nominatim ${res.status}`);
-  const hit: NominatimHit = await res.json();
-  return {
-    id: `place-${hit.place_id}`,
-    name: hit.name || hit.display_name.split(',')[0],
-    subtitle: hit.display_name,
-    lat,
-    lon, // the point the user actually picked, not hit.lat/hit.lon (Nominatim
-    // can snap to the nearest feature's own coordinate — e.g. a road
-    // centerline point some meters away — which would visibly disagree
-    // with where the on-screen pin was actually sitting)
-    kind: 'place' as const,
-  };
+export function reverseGeocode(lat: number, lon: number, parent?: AbortSignal): Promise<SearchResult> {
+  return withRequestTimeout(async signal => {
+    const res = await fetch(`${NOMINATIM_URL}/reverse?lat=${lat}&lon=${lon}&format=jsonv2`, { signal });
+    if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+    return { ...placeFromHit(await res.json()), lat, lon };
+  }, SEARCH_TIMEOUT_MS, parent);
 }
 
 /**
  * Runs both searches in parallel. Either can fail independently (e.g. one
  * service down) without losing the other's results.
  */
-export async function searchAll(query: string): Promise<SearchResult[]> {
+export async function searchAll(
+  query: string,
+  { signal, onResults }: { signal?: AbortSignal; onResults?: (results: SearchResult[]) => void } = {},
+): Promise<SearchResult[]> {
   // A pasted Plus Code is an exact location, not a text query — answer it
   // locally (offline, instant) instead of sending it to Nominatim, which
   // would just fuzzy-match it against place names.
@@ -147,16 +205,17 @@ export async function searchAll(query: string): Promise<SearchResult[]> {
       },
     ];
   }
-  const [places, pois] = await Promise.allSettled([
-    searchPlaces(query),
-    searchPOIs(query),
+  let places: SearchResult[] = [];
+  let pois: SearchResult[] = [];
+  const publish = () => {
+    if (!signal?.aborted) onResults?.(mergeSearchResults(query, places, pois));
+  };
+  const pending = await Promise.allSettled([
+    searchPlaces(query, signal).then(results => { places = results; publish(); }),
+    searchPOIs(query, signal).then(results => { pois = results; publish(); }),
   ]);
-  const results: SearchResult[] = [];
-  if (places.status === 'fulfilled') results.push(...places.value);
-  if (pois.status === 'fulfilled') results.push(...pois.value);
-  // POIs first — a named-business match ("Sinatra Restaurant") is usually
-  // more useful than a broad place match for the same query.
-  return results.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'poi' ? -1 : 1));
+  if (pending[0].status === 'rejected' && pending[1].status === 'rejected') throw pending[0].reason;
+  return mergeSearchResults(query, places, pois);
 }
 
 /**
@@ -171,24 +230,13 @@ export async function searchNearby(
   category: string,
   center: { lat: number; lon: number },
   radiusKm = 8,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
-  const filterBy = `category:=${category} && location:(${center.lat}, ${center.lon}, ${radiusKm} km)`;
-  const sortBy = `location(${center.lat},${center.lon}):asc`;
-  const url =
-    `${TYPESENSE_URL}/collections/pois/documents/search?q=*&query_by=name` +
-    `&filter_by=${encodeURIComponent(filterBy)}&sort_by=${encodeURIComponent(sortBy)}&per_page=50`;
-  const res = await fetch(url, {
-    headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY },
-  });
-  if (!res.ok) throw new Error(`Typesense ${res.status}`);
-  const body: { hits: TypesenseHit[] } = await res.json();
-  return body.hits.map(h => ({
-    id: `poi-${h.document.id}`,
-    name: h.document.name,
-    subtitle: h.document.category.replace('_', ' '),
-    lat: h.document.location[0],
-    lon: h.document.location[1],
-    kind: 'poi' as const,
-    hours: h.document.hours,
-  }));
+  return fetchPois(new URLSearchParams({
+    q: '*',
+    query_by: 'name',
+    filter_by: `category:=${category} && location:(${center.lat}, ${center.lon}, ${radiusKm} km)`,
+    sort_by: `location(${center.lat},${center.lon}):asc`,
+    per_page: '50',
+  }), signal);
 }

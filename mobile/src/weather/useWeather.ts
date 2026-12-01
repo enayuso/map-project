@@ -7,7 +7,7 @@
  * favorites feature's own state, so it stays in App.tsx rather than living
  * in here — it's a cross-feature concern, not this feature's own.
  */
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { MapRef } from '@maplibre/maplibre-react-native';
 import { fetchCurrentWeather, type CurrentWeather, type TempUnit } from './api';
 import { getTempUnitPreference, setTempUnitPreference } from './tempUnitPreference';
@@ -26,12 +26,13 @@ export type UseWeather = {
   refresh: () => Promise<void>;
 };
 
-export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels: () => void): UseWeather {
+export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels: () => void, enabled: boolean): UseWeather {
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [weather, setWeather] = useState<CurrentWeather | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tempUnit, setTempUnit] = useState<TempUnit>('C');
+  const inFlight = useRef(false);
 
   useEffect(() => {
     getTempUnitPreference().then(setTempUnit);
@@ -44,6 +45,8 @@ export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels:
   };
 
   const refresh = async () => {
+    if (!enabled || inFlight.current) return;
+    inFlight.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -56,11 +59,13 @@ export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels:
       setWeather(null);
       setError(translate('Could not check the weather — try again.'));
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   };
 
   const toggle = () => {
+    if (!enabled) return;
     if (visible) {
       setVisible(false);
     } else {
@@ -70,5 +75,5 @@ export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels:
     }
   };
 
-  return { visible, toggle, close: () => setVisible(false), loading, weather, error, tempUnit, toggleTempUnit, refresh };
+  return { visible: enabled && visible, toggle, close: () => setVisible(false), loading, weather, error, tempUnit, toggleTempUnit, refresh };
 }

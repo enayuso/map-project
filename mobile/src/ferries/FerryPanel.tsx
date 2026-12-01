@@ -1,15 +1,11 @@
 import React from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { FerryRoute } from './api';
+import { scheduleNeedsVerification, type FerryRoute } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 import { localized } from '../i18n/localized';
 
-// Bottom-sheet Modal, same pattern as src/lists/ListViewSheet.tsx. Content
-// is deliberately upfront about being curated, not live — see api.ts's
-// header comment — every route card shows "Last verified" and links out
-// to the operator's own current page rather than pretending this app's
-// copy is the source of truth.
+const BUS_BOOKING_URL = 'https://nationalbusbelize.com/nbc';
 
 type Props = {
   visible: boolean;
@@ -37,7 +33,7 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('⛴️ Water taxis & ferries')}</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Ferries & buses')}</Text>
             <Pressable
               hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
@@ -49,8 +45,15 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            {t('Curated from operators\' own published schedules, not a live feed — always confirm times directly before traveling.')}
+            {t('Scheduled sailings. Confirm departure times and terminals with your operator.')}
           </Text>
+
+          <Pressable
+            style={styles.busLink}
+            onPress={() => Linking.openURL(BUS_BOOKING_URL)}
+            accessibilityRole="link">
+            <Text style={[styles.operatorName, { color: colors.accent }]}>{t('National Bus Company booking')} ↗</Text>
+          </Pressable>
 
           {loading && (
             <View style={styles.centerRow}>
@@ -92,10 +95,11 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
                     </Pressable>
                   ))}
 
-                  {route.sampleDepartures.length > 0 && (
+                  {!scheduleNeedsVerification(route.lastVerifiedAt) && route.sampleDepartures.length > 0 && (
                     <View style={styles.departuresBlock}>
                       {route.sampleDepartures.map(d => (
-                        <Text key={d.from} style={[styles.departureLine, { color: colors.textPrimary }]}>
+                        <Text key={`${d.operator ?? ''}:${d.from}`} style={[styles.departureLine, { color: colors.textPrimary }]}>
+                          {d.operator ? `${d.operator} · ` : ''}
                           {t('From {place}: {times}', { place: d.from, times: d.times.join(', ') })}
                         </Text>
                       ))}
@@ -103,7 +107,12 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
                   )}
 
                   <Text style={[styles.routeNotes, { color: colors.textSecondary }]}>{localized(route, 'notes', lang)}</Text>
-                  <Text style={styles.lastVerified}>{t('Last verified {date}', { date: route.lastVerifiedAt })}</Text>
+                  {scheduleNeedsVerification(route.lastVerifiedAt) && (
+                    <Text style={[styles.departureLine, { color: colors.textSecondary }]}>
+                      {t('Schedule needs rechecking. Confirm with the operator.')}
+                    </Text>
+                  )}
+                  <Text style={[styles.lastVerified, { color: colors.textSecondary }]}>{t('Last verified {date}', { date: route.lastVerifiedAt })}</Text>
                 </View>
               ))}
             </ScrollView>
@@ -115,6 +124,7 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
 }
 
 const styles = StyleSheet.create({
+  busLink: { minHeight: 44, justifyContent: 'center' },
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',

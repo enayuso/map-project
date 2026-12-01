@@ -77,13 +77,14 @@ scripts/import_water_polygons.sh
 
 # 3. 지오코딩 / 검색 / 길찾기
 (cd geocoding && docker compose up -d)                          # :8082
-(cd search && docker compose up -d) && scripts/reindex_pois.sh  # :8108
+(cd search && docker compose up -d)                              # :8108
 pip3 install osmium && python3 scripts/patch_ferry_connectors.py
 (cd routing && docker compose up -d)                            # :8002
 
 # 4. 앱 백엔드 — 테이블은 한 번만 생성, 그다음 :8090 실행
 for s in location_shares shared_lists hazard_reports poi_corrections profiles; do scripts/create_${s}_table.sh; done
 (cd sharing && cp .env.example .env && docker compose up -d --build)
+scripts/reindex_pois.sh pois_initial "$(osmium fileinfo -g header.option.osmosis_replication_timestamp data/raw/belize-latest.osm.pbf)"
 
 # 5. 모바일 앱 (iOS 시뮬레이터) — 자세한 절차는 mobile/README.md
 cd mobile && npm install && (cd ios && bundle install && bundle exec pod install)

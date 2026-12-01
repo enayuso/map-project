@@ -1,51 +1,16 @@
 #!/usr/bin/env python3
-"""
-Phase 2 supplement: merge Overture Maps' Places theme into the same Typesense
-"pois" collection build_poi_index.py already builds from OSM — a second,
-independent data source, not a replacement (see docs/research/
-08-comparative-data-sourcing-landscape.md for why Overture: its
-Places/Addresses theme is CDLA-Permissive-2.0-licensed, more permissive than
-OSM's own ODbL, and includes real, current Belize business data — including
-postcodes OSM often lacks — sourced in part from Meta).
-
-Must run AFTER build_poi_index.py in the same reindex: that script drops and
-recreates the collection from a fresh OSM export, so this one only appends
-to whatever's already there, via upsert (never drop/recreate) — one supplies
-the base, this one enriches it.
-
-Prerequisites (not run by this script, since they touch the network/take a
-while and don't need to happen on every reindex — see search/README.md):
-  1. `pip3 install overturemaps shapely`
-  2. `python3 -m overturemaps download --bbox=-89.35,15.75,-86.75,18.6 \
-        -f geojson -t place -o data/overture/places-belize.geojson`
-     (bbox matches mobile/App.tsx's own MAX_BOUNDS, for consistency)
-  3. Belize's real country boundary, for filtering out the bbox's rectangular
-     spillover into Guatemala/Mexico/Honduras: `curl -sL
-     https://github.com/wmgeolab/geoBoundaries/raw/9469f09/releaseData/gbOpen/BLZ/ADM0/geoBoundaries-BLZ-ADM0.geojson
-     -o data/overture/belize-boundary.geojson` (geoBoundaries, CC BY 4.0 —
-     used here only as an internal filtering tool, not redistributed).
-
-Why the filtering matters, confirmed empirically: of the 18,900 raw features
-in a Belize-bbox download, only 8,016 (42%) are actually inside Belize's own
-border — the rest are real places in neighboring countries that happen to
-fall inside the rectangular bounding box.
-"""
-import json
-import sys
-import urllib.error
-import urllib.parse
-import urllib.request
-from collections import Counter
+"""Add licensed Overture Places records to a staged Belize search collection."""
+import argparse
 from difflib import SequenceMatcher
+import json
+import math
+from pathlib import Path
+import sys
 
-from shapely.geometry import Point, shape
+from shapely import STRtree
+from shapely.geometry import Point, box, shape
 
-TYPESENSE_URL = "http://127.0.0.1:8108"
-TYPESENSE_API_KEY = "typesense_dev_local_only"
-COLLECTION = "pois"
-
-PLACES_PATH = "data/overture/places-belize.geojson"
-BOUNDARY_PATH = "data/overture/belize-boundary.geojson"
+from build_poi_index import import_documents, staged_collection, typesense_request
 
 # Below this, Overture's own confidence score (its estimate of how reliable
 # this record's conflation/geocoding is) is judged too unreliable to trust —
@@ -112,128 +77,89 @@ CATEGORY_MAP = {
 }
 
 
-def typesense_request(method, path, body=None, content_type="application/json"):
-    req = urllib.request.Request(f"{TYPESENSE_URL}{path}", data=body, method=method)
-    req.add_header("X-TYPESENSE-API-KEY", TYPESENSE_API_KEY)
-    req.add_header("Content-Type", content_type)
-    try:
-        with urllib.request.urlopen(req) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read()
+# Misplaced duplicate by Swing Bridge. OSM way 130793100 is the cathedral
+# next to the House of Culture identified in the Belize Tourism Board guide.
+# https://belizetourismboard.org/wp-content/uploads/2022/08/BTB_WEB_TRAVELGUIDE-ENGLISH1.pdf
+REVIEWED_EXCLUSIONS = {"bfd8be70-34d8-4b7c-b4c7-1e92aaa25a82"}
 
 
-def find_nearby(lat: float, lon: float, radius_km: float) -> list[dict]:
-    # sort_by is load-bearing, not cosmetic: without it, Typesense's default
-    # ordering for a q="*" search is unspecified rather than distance-based,
-    # so in a dense area (many POIs within radius_km) the actual *closest*
-    # candidates — the ones most likely to be the same real-world place —
-    # can get crowded out of the top `per_page` results by farther ones,
-    # silently letting real duplicates through. Confirmed this the hard way:
-    # a second run of this script (with the first run's imports now also
-    # sitting in the index) let 175 already-imported places re-match as
-    # "new" under an unsorted query, before this fix.
-    params = {
-        "q": "*",
-        "query_by": "name",
-        "filter_by": f"location:({lat}, {lon}, {radius_km} km)",
-        "sort_by": f"location({lat}, {lon}):asc",
-        "per_page": 25,
-    }
+def osm_documents(collection: str) -> list[dict]:
     status, body = typesense_request(
-        "GET", f"/collections/{COLLECTION}/documents/search?{urllib.parse.urlencode(params)}"
+        "GET", f"/collections/{collection}/documents/export?filter_by=source%3A%3Dosm&include_fields=name,location",
     )
     if status != 200:
-        return []
-    return [hit["document"] for hit in json.loads(body).get("hits", [])]
+        raise RuntimeError(f"OSM export from {collection} failed (HTTP {status}).")
+    docs = [json.loads(line) for line in body.splitlines() if line.strip()]
+    if not docs:
+        raise RuntimeError(f"Stage OSM data in {collection} before enriching it.")
+    return docs
 
 
-def is_duplicate(name: str, lat: float, lon: float) -> bool:
-    for doc in find_nearby(lat, lon, DEDUP_RADIUS_KM):
-        if SequenceMatcher(None, name.lower(), doc["name"].lower()).ratio() >= NAME_SIMILARITY_THRESHOLD:
-            return True
-    return False
+def haversine_km(lat: float, lon: float, other_lat: float, other_lon: float) -> float:
+    dlat = math.radians(other_lat - lat)
+    dlon = math.radians(other_lon - lon)
+    a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(lat)) * math.cos(math.radians(other_lat)) * math.sin(dlon / 2) ** 2
+    return 12742.0 * math.asin(math.sqrt(a))
+
+
+def overture_documents(places: list[dict], boundary, osm: list[dict], release: str) -> list[dict]:
+    tree = STRtree([Point(doc["location"][1], doc["location"][0]) for doc in osm])
+    docs = []
+    for feature in places:
+        props = feature["properties"]
+        place_id = feature.get("id") or props.get("id")
+        if not place_id or place_id in REVIEWED_EXCLUSIONS:
+            continue
+        names = props.get("names") or {}
+        name = names.get("primary")
+        if not name or (props.get("confidence") or 0) < MIN_CONFIDENCE:
+            continue
+        lon, lat = feature["geometry"]["coordinates"]
+        if not boundary.covers(Point(lon, lat)):
+            continue
+        dlat = DEDUP_RADIUS_KM / 111.19
+        dlon = dlat / math.cos(math.radians(lat))
+        matches = (osm[index] for index in tree.query(box(lon-dlon, lat-dlat, lon+dlon, lat+dlat)))
+        if any(haversine_km(lat, lon, *doc["location"]) <= DEDUP_RADIUS_KM and
+               SequenceMatcher(None, name.casefold(), doc["name"].casefold()).ratio() >= NAME_SIMILARITY_THRESHOLD
+               for doc in matches):
+            continue
+
+        addresses = props.get("addresses") or []
+        address = next((item for item in addresses if item.get("country") == "BZ"), {})
+        category = (props.get("categories") or {}).get("primary") or (props.get("basic_category") or "unknown")
+        sources = props.get("sources") or []
+        license_names = sorted({entry["license"] for entry in sources if entry.get("license")})
+        aliases = sorted({value for value in (names.get("common") or {}).values()
+                          if isinstance(value, str) and value != name})
+        doc = {
+            "id": place_id, "name": name,
+            "category": CATEGORY_MAP.get(category, "other"), "osm_tag": f"overture_category={category}",
+            "source": "overture", "source_version": release, "source_details": json.dumps(sources),
+            "location": [lat, lon],
+        }
+        if license_names:
+            doc["source_license"] = ", ".join(license_names)
+        if aliases:
+            doc["aliases"] = aliases
+        if address.get("locality"):
+            doc["locality"] = address["locality"]
+        docs.append(doc)
+    return docs
 
 
 def main():
-    try:
-        boundary = shape(json.load(open(BOUNDARY_PATH))["features"][0]["geometry"])
-        places = json.load(open(PLACES_PATH))["features"]
-    except FileNotFoundError as e:
-        print(f"Missing input file: {e}. See this script's own module docstring for the download steps.", file=sys.stderr)
-        sys.exit(1)
-
-    candidates = []
-    dropped_no_name = dropped_low_confidence = dropped_outside = 0
-    for f in places:
-        props = f["properties"]
-        name = (props.get("names") or {}).get("primary")
-        if not name:
-            dropped_no_name += 1
-            continue
-        confidence = props.get("confidence") or 0
-        if confidence < MIN_CONFIDENCE:
-            dropped_low_confidence += 1
-            continue
-        lon, lat = f["geometry"]["coordinates"]
-        if not boundary.contains(Point(lon, lat)):
-            dropped_outside += 1
-            continue
-        overture_category = (props.get("categories") or {}).get("primary") or "unknown"
-        candidates.append({
-            "id": f["id"],
-            "name": name,
-            "category": CATEGORY_MAP.get(overture_category, "other"),
-            "osm_tag": f"overture_category={overture_category}",
-            "source": "overture",
-            "location": [lat, lon],
-        })
-
-    print(f"Loaded {len(places)} raw Overture features.")
-    print(
-        f"Dropped: {dropped_no_name} no name, {dropped_low_confidence} below "
-        f"confidence {MIN_CONFIDENCE}, {dropped_outside} outside Belize's real boundary "
-        "(bbox spillover into neighboring countries)."
-    )
-    print(f"{len(candidates)} candidates remain — checking each against existing OSM-sourced POIs...")
-
-    new_docs = []
-    duplicates = 0
-    for i, c in enumerate(candidates):
-        if i % 1000 == 0 and i > 0:
-            print(f"  ...{i}/{len(candidates)}", file=sys.stderr)
-        lat, lon = c["location"]
-        if is_duplicate(c["name"], lat, lon):
-            duplicates += 1
-        else:
-            new_docs.append(c)
-
-    print(f"\n{duplicates} matched an existing POI within {int(DEDUP_RADIUS_KM * 1000)}m by name — skipped as duplicates.")
-    print(f"{len(new_docs)} are genuinely new.")
-
-    if not new_docs:
-        print("Nothing to import.")
-        return
-
-    jsonl = "\n".join(json.dumps(d) for d in new_docs).encode()
-    status, body = typesense_request(
-        "POST", f"/collections/{COLLECTION}/documents/import?action=upsert",
-        jsonl, content_type="text/plain",
-    )
-    results = body.decode().strip().split("\n")
-    successes = sum(1 for r in results if json.loads(r).get("success"))
-    failures = len(results) - successes
-    print(f"\nImported {successes}/{len(new_docs)} new Overture-sourced documents ({failures} failures).")
-    if failures:
-        for r in results:
-            parsed = json.loads(r)
-            if not parsed.get("success"):
-                print("  FAILED:", parsed, file=sys.stderr)
-
-    counts = Counter(d["category"] for d in new_docs)
-    print("\nNew-doc category breakdown:")
-    for cat, n in counts.most_common():
-        print(f"  {cat:20s} {n}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("collection", type=staged_collection)
+    parser.add_argument("places", type=Path)
+    parser.add_argument("release")
+    parser.add_argument("boundary", type=Path)
+    args = parser.parse_args()
+    boundary = shape(json.loads(args.boundary.read_text())["features"][0]["geometry"])
+    places = json.loads(args.places.read_text())["features"]
+    docs = overture_documents(places, boundary, osm_documents(args.collection), args.release)
+    print(f"Selected {len(docs)} supplementary documents from {len(places)} Overture features.", file=sys.stderr)
+    import_documents(args.collection, docs, "upsert")
 
 
 if __name__ == "__main__":

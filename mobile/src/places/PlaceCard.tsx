@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Image, Linking, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDistance } from '../units/units';
-import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { setHome, setWork, useHomeWork } from './homeWork';
+import { photosForPlace } from './placePhotos';
 import { openStatus } from './openingHours';
 import { encodePlusCode } from '../pluscodes/pluscodes';
 import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import MapButton from '../map/MapButton';
 
 export type TravelPreview =
   | { status: 'unavailable' }
@@ -16,299 +19,243 @@ export type TravelPreview =
   | { status: 'ready'; distanceKm: number; durationMin: number };
 
 type Props = {
-  // Whether this card is actually allowed to be presented right now — see
-  // src/modals/useModalCoordinator.ts's header comment. Independent of
-  // `place`: this can be false while `place` is still non-null (another
-  // Modal currently has the floor), in which case the card just stays
-  // hidden with its data intact, ready to reappear once it's this
-  // coordinator slot's turn again.
   visible: boolean;
   place: SearchResult | null;
+  expanded: boolean;
   travelPreview: TravelPreview;
   isFavorite: boolean;
   onClose: () => void;
+  onExpand: () => void;
+  onCollapse: () => void;
+  onPeekHeightChange: (height: number) => void;
   onDirections: () => void;
+  onDirectionsFrom: () => void;
   onToggleFavorite: () => void;
   onReportIssue: () => void;
-  // Fed to the underlying <Modal> — reports back once its dismiss
-  // *animation* has actually finished, which the coordinator needs to
-  // know before it's safe to present whatever's next.
-  onDismiss?: () => void;
+  onDismiss: () => void;
 };
 
 export default function PlaceCard({
-  visible,
-  place,
-  travelPreview,
-  isFavorite,
-  onClose,
-  onDirections,
-  onToggleFavorite,
-  onReportIssue,
-  onDismiss,
+  visible, place, expanded, travelPreview, isFavorite, onClose, onExpand, onCollapse, onPeekHeightChange,
+  onDirections, onDirectionsFrom, onToggleFavorite, onReportIssue, onDismiss,
 }: Props) {
   const { t } = useI18n();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { features } = useRemoteConfig();
   const homeWork = useHomeWork();
-  const plusCode = place ? encodePlusCode(place.lat, place.lon) : '';
-  // Open/closed is only claimed for hours we can parse (see openingHours.ts); the arrival
-  // check reuses the travel-time preview so it reflects when *you* would get there.
-  const nowStatus = openStatus(place?.hours);
-  const arrivalStatus =
-    travelPreview.status === 'ready' ? openStatus(place?.hours, new Date(Date.now() + travelPreview.durationMin * 60000)) : null;
-  // Corrections only make sense for our own Typesense-backed POIs (see
-  // docs/research/11-kakao-naver-poi-data-sourcing.md) — not Nominatim
-  // addresses, a dropped pin, "my location," or a meetup candidate, none
-  // of which are rows this app could actually patch.
-  const isCorrectablePOI = place?.kind === 'poi' && place.id.startsWith('poi-');
+  const { top, bottom } = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const wasVisible = useRef(false);
+
+  useEffect(() => {
+    // This sheet lives in the map window so the map remains interactive
+    // above it; there is no native Modal dismissal to report.
+    if (wasVisible.current && !visible) onDismiss();
+    wasVisible.current = visible;
+  }, [onDismiss, visible]);
+
+  if (!visible || !place) return null;
+
+  const plusCode = features.plusCodes ? encodePlusCode(place.lat, place.lon) : '';
+  const coordinates = `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`;
+  const nowStatus = openStatus(place.hours);
+  const arrivalStatus = travelPreview.status === 'ready'
+    ? openStatus(place.hours, new Date(Date.now() + travelPreview.durationMin * 60_000))
+    : null;
+  const rawCategory = place.category?.replaceAll('_', ' ');
+  const category = rawCategory && !['other', 'place', 'yes'].includes(rawCategory)
+    ? rawCategory[0].toUpperCase() + rawCategory.slice(1)
+    : undefined;
+  const context = place.locality || (place.subtitle === rawCategory ? undefined : place.subtitle);
+  const previewLine = [category, context].filter(Boolean).join(' · ');
+  const photos = expanded ? photosForPlace(place.osmRef) : undefined;
+  const isCorrectable = place.id.startsWith('poi-');
+
+  const shareText = [place.name, place.subtitle, plusCode ? t('Plus Code: {code}', { code: plusCode }) : '', coordinates]
+    .filter(Boolean)
+    .join('\n');
+  const share = () => void Share.share({ message: shareText }).catch(() => {});
+
+  const travel = travelPreview.status === 'ready'
+    ? t('{min} min ({dist}) from you', {
+        min: Math.max(1, Math.round(travelPreview.durationMin)),
+        dist: formatDistance(travelPreview.distanceKm),
+      })
+    : travelPreview.status === 'loading' ? t('Finding travel time…') : undefined;
+
+  const actions = (
+    <View style={styles.actions}>
+      {features.directions && (
+        <>
+          <MapButton glyph="↱" label={t('Directions to here')} caption={t('Directions')} onPress={onDirections} primary />
+          {expanded && <MapButton glyph="↗" label={t('Directions from here')} caption={t('From here')} onPress={onDirectionsFrom} />}
+        </>
+      )}
+      <MapButton
+        glyph={isFavorite ? '★' : '☆'}
+        label={isFavorite ? t('Remove from favorites') : t('Add to favorites')}
+        caption={t(isFavorite ? 'Saved' : 'Save')}
+        selected={isFavorite}
+        onPress={onToggleFavorite}
+      />
+      <MapButton glyph="↑" label={t('Share place')} caption={t('Share')} onPress={share} />
+    </View>
+  );
+
+  const summary = (
+    <>
+      <View style={styles.heading}>
+        <View style={styles.headingText}>
+          <Text accessibilityRole="header" numberOfLines={expanded ? undefined : 2} style={[styles.name, { color: colors.textPrimary }]}>
+            {place.name}
+          </Text>
+          {!!previewLine && (
+            <Text numberOfLines={expanded ? undefined : 1} style={[styles.secondary, { color: colors.textSecondary }]}>{previewLine}</Text>
+          )}
+        </View>
+        <MapButton glyph="×" label={t('Close place')} onPress={onClose} flush />
+      </View>
+      {(nowStatus || travel) && (
+        <View style={styles.metadata}>
+          {!!nowStatus && (
+            <Text style={[styles.metadataLabel, { color: nowStatus === 'open' ? colors.accent : colors.danger }]}>
+              {t(nowStatus === 'open' ? 'Open now' : 'Closed now')}
+            </Text>
+          )}
+          {!!travel && <Text style={[styles.secondary, { color: colors.textSecondary }]}>{travel}</Text>}
+        </View>
+      )}
+      {actions}
+    </>
+  );
+
+  if (!expanded) {
+    return (
+      <View
+        onLayout={event => onPeekHeightChange(event.nativeEvent.layout.height)}
+        style={[styles.peek, { backgroundColor: colors.card, maxHeight: height * 0.62, paddingBottom: Math.max(bottom, 12) }]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.peekContent} bounces={false}>
+          {summary}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Open place details')}
+            onPress={onExpand}
+            style={[styles.link, { borderTopColor: colors.divider }]}>
+            <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Place details')}  ›</Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
-      <View style={styles.backdrop} pointerEvents="box-none">
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        {place && (
-          <View style={[styles.card, { backgroundColor: colors.card }]}>
-            <View style={styles.header}>
-              <View style={styles.headerText}>
-                <Text style={[styles.name, { color: colors.textPrimary }]}>{place.name}</Text>
-                <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {place.subtitle}
-                </Text>
-              </View>
-              <Pressable
-                style={[styles.favoriteButton, { backgroundColor: colors.divider }]}
-                onPress={onToggleFavorite}
-                accessibilityRole="button"
-                accessibilityLabel={isFavorite ? t('Remove from favorites') : t('Add to favorites')}
-                accessibilityState={{ selected: isFavorite }}>
-                <Text
-                  style={[
-                    styles.favoriteLabel,
-                    { color: colors.textSecondary },
-                    isFavorite && styles.favoriteLabelActive,
-                  ]}>
-                  {isFavorite ? '★' : '☆'}
-                </Text>
-              </Pressable>
-              <Pressable
-                hitSlop={10}
-                style={[styles.closeButton, { backgroundColor: colors.divider }]}
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel={t('Close')}>
-                <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
-              </Pressable>
-            </View>
-
-            {travelPreview.status === 'loading' && (
-              <Text style={[styles.travelText, { color: colors.accent }]}>{t('Finding travel time…')}</Text>
+    <View accessibilityViewIsModal style={[styles.page, { backgroundColor: colors.card, paddingTop: top, paddingBottom: bottom }]}>
+      <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+      <View style={[styles.pageHeader, { borderBottomColor: colors.divider }]}>
+        <MapButton glyph="‹" label={t('Back to map preview')} caption={t('Map')} onPress={onCollapse} flush />
+        <Text accessibilityRole="header" style={[styles.metadataLabel, { color: colors.textPrimary }]}>{t('Place details')}</Text>
+      </View>
+      <ScrollView contentContainerStyle={styles.pageContent}>
+        {summary}
+        {!!photos?.length && (
+          <View style={[styles.section, { borderTopColor: colors.divider }]}>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Photos')}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gallery}>
+              {photos.map(photo => (
+                <View key={photo.title} style={styles.photo}>
+                  <Image source={photo.source} style={styles.photoImage} resizeMode="contain" accessible accessibilityLabel={t(photo.alt)} />
+                  <View style={styles.photoCredit}>
+                    <Text
+                      onPress={() => void Linking.openURL(photo.page).catch(() => {})}
+                      accessibilityRole="link"
+                      style={[styles.credit, { color: colors.accent }]}>{photo.author}</Text>
+                    <Text
+                      onPress={() => void Linking.openURL(photo.licenseUrl).catch(() => {})}
+                      accessibilityRole="link"
+                      style={[styles.credit, { color: colors.accent }]}>{photo.license}</Text>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+            <Text style={[styles.credit, { color: colors.textSecondary }]}>{t('Photos resized for display')}</Text>
+          </View>
+        )}
+        {!!place.hours && (
+          <View style={[styles.section, { borderTopColor: colors.divider }]}>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Hours')}</Text>
+            <Text style={[styles.secondary, { color: colors.textSecondary }]} selectable>{place.hours}</Text>
+            {arrivalStatus === 'closed' && nowStatus === 'open' && (
+              <Text style={[styles.secondary, { color: colors.danger }]}>{t('⚠️ May be closed by the time you arrive')}</Text>
             )}
-            {travelPreview.status === 'ready' && (
-              <Text style={[styles.travelText, { color: colors.accent }]}>
-                {t('🚗 {min} min ({dist}) from you', { min: Math.round(travelPreview.durationMin), dist: formatDistance(travelPreview.distanceKm) })}
-              </Text>
-            )}
-            {travelPreview.status === 'unavailable' && (
-              <Text style={[styles.travelHint, { color: colors.textSecondary }]}>{t('Tap 📍 to enable location for travel-time previews')}</Text>
-            )}
-
-            {place.hours ? (
-              <View style={styles.hoursBlock}>
-                <Text style={[styles.hoursText, { color: colors.textSecondary }]}>🕐 {place.hours}</Text>
-                {nowStatus && (
-                  <Text style={[styles.hoursBadge, { color: nowStatus === 'open' ? '#2f9e44' : '#c0392b' }]}>
-                    {nowStatus === 'open' ? t('Open now') : t('Closed now')}
-                  </Text>
-                )}
-                {nowStatus === 'open' && arrivalStatus === 'closed' && (
-                  <Text style={[styles.hoursWarn, { color: '#b3261e' }]}>{t('⚠️ May be closed by the time you arrive')}</Text>
-                )}
-                {nowStatus === 'closed' && arrivalStatus === 'open' && (
-                  <Text style={[styles.hoursWarn, { color: '#2f9e44' }]}>{t('Should be open by the time you arrive')}</Text>
-                )}
-              </View>
-            ) : null}
-
-            {features.plusCodes && (
-              <Pressable
-                onPress={() => Share.share({ message: plusCode })}
-                accessibilityRole="button"
-                accessibilityLabel={t('Share Plus Code {code}', { code: plusCode })}>
-                <Text style={[styles.plusCode, { color: colors.textSecondary }]}>
-                  {t('Plus Code: {code}  ·  Share', { code: plusCode })}
-                </Text>
-              </Pressable>
-            )}
-
-            {features.homeWork && (
-              <View style={styles.homeWorkRow}>
-                {(['home', 'work'] as const).map(slot => {
-                  const isSet = homeWork[slot]?.id === place.id;
-                  return (
-                    <Pressable
-                      key={slot}
-                      style={[styles.homeWorkChip, { backgroundColor: isSet ? colors.textPrimary : colors.divider }]}
-                      onPress={() => (slot === 'home' ? setHome(isSet ? null : place) : setWork(isSet ? null : place))}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSet }}
-                      accessibilityLabel={slot === 'home' ? t('Set as Home') : t('Set as Work')}>
-                      <Text style={{ color: isSet ? colors.onTextPrimary : colors.textPrimary, fontSize: 13 }}>
-                        {isSet ? (slot === 'home' ? t('✓ Home') : t('✓ Work')) : slot === 'home' ? t('🏠 Set as Home') : t('💼 Set as Work')}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
-            <Pressable
-              style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
-              onPress={onDirections}
-              accessibilityRole="button"
-              accessibilityLabel={t('Directions')}>
-              <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
-            </Pressable>
-
-            {isCorrectablePOI && (
-              <Pressable
-                style={styles.reportButton}
-                onPress={onReportIssue}
-                accessibilityRole="button"
-                accessibilityLabel={t('Report an issue with this place')}>
-                <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>{t('⚠️ Report an issue with this place')}</Text>
-              </Pressable>
+            {arrivalStatus === 'open' && nowStatus === 'closed' && (
+              <Text style={[styles.secondary, { color: colors.accent }]}>{t('Should be open by the time you arrive')}</Text>
             )}
           </View>
         )}
-      </View>
-    </Modal>
+        <View style={[styles.section, { borderTopColor: colors.divider }]}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Location')}</Text>
+          {!!context && <Text selectable style={[styles.secondary, { color: colors.textSecondary }]}>{context}</Text>}
+          <Text selectable style={[styles.secondary, { color: colors.textSecondary }]}>{coordinates}</Text>
+          {!!plusCode && (
+            <Pressable accessibilityRole="button" onPress={() => void Share.share({ message: plusCode }).catch(() => {})}
+              accessibilityLabel={t('Share Plus Code {code}', { code: plusCode })} style={styles.link}>
+              <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Plus Code: {code}  ·  Share', { code: plusCode })}</Text>
+            </Pressable>
+          )}
+        </View>
+        {features.homeWork && (
+          <View style={[styles.section, { borderTopColor: colors.divider }]}>
+            <View style={styles.actions}>
+              {(['home', 'work'] as const).map(slot => {
+                const saved = homeWork[slot]?.id === place.id;
+                return (
+                  <MapButton
+                    key={slot}
+                    glyph={saved ? '✓' : '+'}
+                    label={t(saved ? (slot === 'home' ? 'Remove Home' : 'Remove Work') : (slot === 'home' ? 'Set as Home' : 'Set as Work'))}
+                    caption={t(saved ? (slot === 'home' ? 'Home' : 'Work') : (slot === 'home' ? 'Set as Home' : 'Set as Work'))}
+                    selected={saved}
+                    onPress={() => slot === 'home' ? setHome(saved ? null : place) : setWork(saved ? null : place)}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        )}
+        {isCorrectable && (
+          <Pressable style={[styles.link, { borderTopColor: colors.divider }]} onPress={onReportIssue} accessibilityRole="button">
+            <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Report a place issue')}</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
+  peek: {
+    position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 13,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    shadowColor: '#000', shadowOpacity: 0.19, shadowRadius: 12, shadowOffset: { width: 0, height: -2 },
+    elevation: 10,
   },
-  card: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 18,
-    paddingBottom: 28,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: -2 },
-    elevation: 6,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  headerText: {
-    flex: 1,
-  },
-  name: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#3a3226',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: '#8a8578',
-    marginTop: 4,
-  },
-  favoriteButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#f0ede4',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  favoriteLabel: {
-    fontSize: 17,
-    color: '#8a8578',
-  },
-  favoriteLabelActive: {
-    color: '#d9a441',
-  },
-  closeButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#f0ede4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
-  },
-  travelText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#2b6cb0',
-    fontWeight: '600',
-  },
-  hoursBlock: {
-    marginTop: 10,
-  },
-  hoursText: {
-    fontSize: 12,
-  },
-  hoursBadge: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  hoursWarn: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  homeWorkRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
-  },
-  homeWorkChip: {
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  plusCode: {
-    marginTop: 10,
-    fontSize: 12,
-    letterSpacing: 0.3,
-  },
-  travelHint: {
-    marginTop: 12,
-    fontSize: 12,
-    color: '#8a8578',
-  },
-  directionsButton: {
-    marginTop: 16,
-    backgroundColor: '#3a3226',
-    borderRadius: 20,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  directionsLabel: {
-    color: '#ffffff',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  reportButton: {
-    marginTop: 10,
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  reportLabel: {
-    color: '#8a8578',
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  peekContent: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
+  page: { ...StyleSheet.absoluteFill, zIndex: 16 },
+  pageHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 9 },
+  pageContent: { padding: 16, gap: 16 },
+  heading: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  headingText: { flex: 1, paddingTop: 5, gap: 4 },
+  name: { fontSize: 22, fontWeight: '800' },
+  secondary: { fontSize: 14 },
+  metadata: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  metadataLabel: { fontSize: 14, fontWeight: '700' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  link: { minHeight: 44, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth },
+  section: { paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, gap: 7 },
+  gallery: { gap: 12 },
+  photo: { width: 230 },
+  photoImage: { width: 230, height: 154, borderRadius: 10 },
+  photoCredit: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 },
+  credit: { fontSize: 12, paddingVertical: 7 },
+  sectionTitle: { fontSize: 17, fontWeight: '700' },
 });

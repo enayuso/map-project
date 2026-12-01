@@ -36,6 +36,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 import psycopg2
 import psycopg2.extras
@@ -46,7 +47,7 @@ DB_USER = os.environ.get("DB_USER", "belize")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "devpass123")
 
 TYPESENSE_URL = os.environ.get("TYPESENSE_URL", "http://typesense:8108")
-TYPESENSE_API_KEY = "typesense_dev_local_only"
+TYPESENSE_API_KEY = os.environ.get("TYPESENSE_API_KEY", "typesense_dev_local_only")
 
 AUTO_APPLIED_FIELDS = {"name", "category", "hours"}
 
@@ -57,13 +58,23 @@ def get_conn():
 
 def typesense_patch(poi_id: str, patch: dict):
     data = json.dumps(patch).encode()
+    alias = urllib.request.Request(
+        f"{TYPESENSE_URL}/aliases/pois_live", headers={"X-TYPESENSE-API-KEY": TYPESENSE_API_KEY},
+    )
+    try:
+        with urllib.request.urlopen(alias, timeout=5):
+            collection = "pois_live"
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+        collection = "pois"
     req = urllib.request.Request(
-        f"{TYPESENSE_URL}/collections/pois/documents/{poi_id}",
+        f"{TYPESENSE_URL}/collections/{collection}/documents/{quote(poi_id, safe='')}",
         data=data,
         method="PATCH",
         headers={"X-TYPESENSE-API-KEY": TYPESENSE_API_KEY, "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req) as res:
+    with urllib.request.urlopen(req, timeout=5) as res:
         return json.loads(res.read())
 
 
@@ -123,7 +134,9 @@ def cmd_approve(args):
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            row = fetch_one(cur, correction_id)
+            cur.execute("SELECT pg_advisory_xact_lock(64420001)")
+            cur.execute("SELECT * FROM poi_corrections WHERE id = %s FOR UPDATE", (correction_id,))
+            row = cur.fetchone()
             if not row:
                 print(f"No correction #{correction_id}.")
                 return

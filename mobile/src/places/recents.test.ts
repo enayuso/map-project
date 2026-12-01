@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addRecentSearch, clearRecentSearches, getRecentSearches } from './favorites';
+import { addFavorite, addRecentSearch, clearRecentSearches, getFavorites, getRecentSearches, removeRecentSearch } from './favorites';
 
 const place = (id: string) => ({ id, name: id, subtitle: '', lat: 17.5, lon: -88.2, kind: 'place' as const });
 
@@ -19,5 +19,11 @@ describe('recent searches', () => {
     await addRecentSearch(place('a'));
     await clearRecentSearches();
     expect(await getRecentSearches()).toEqual([]);
+  });
+  it('orders overlapping visits and removes one recent entry without removing its saved place', async () => {
+    await addFavorite(place('a'));
+    await Promise.all([addRecentSearch(place('a')), addRecentSearch(place('b')), removeRecentSearch('a')]);
+    expect((await getRecentSearches()).map(p => p.id)).toEqual(['b']);
+    expect((await getFavorites()).map(p => p.id)).toEqual(['a']);
   });
 });

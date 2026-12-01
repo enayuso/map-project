@@ -47,6 +47,7 @@ type Args = {
   locationEnabled: boolean;
   setLocationEnabled: (on: boolean) => void;
   cameraRef: RefObject<CameraRef | null>;
+  reduceMotion: boolean;
 };
 
 export type NavigationSession = {
@@ -90,13 +91,16 @@ export function useNavigationSession({
   locationEnabled,
   setLocationEnabled,
   cameraRef,
+  reduceMotion,
 }: Args): NavigationSession {
   const [active, setActive] = useState(false);
   const [progress, setProgress] = useState<ProgressState>(INITIAL_PROGRESS);
   const progressRef = useRef<ProgressState>(INITIAL_PROGRESS);
   const [rerouting, setRerouting] = useState(false);
   const [rerouteCount, setRerouteCount] = useState(0);
-  const rerouteRef = useRef({ inFlight: false, lastAt: 0, failures: 0 });
+  const pendingReroute = useRef<AbortController | null>(null);
+  const rerouteRef = useRef({ lastAt: 0, failures: 0 });
+  useEffect(() => () => pendingReroute.current?.abort(), []);
   const prevFixRef = useRef<{ lat: number; lon: number } | null>(null);
 
   const geometry = useMemo(() => (route ? buildRouteGeometry(route.geometry.coordinates as LonLat[]) : null), [route]);
@@ -143,26 +147,31 @@ export function useNavigationSession({
     if (result.needsReroute && config.features.rerouting && destination) {
       const r = rerouteRef.current;
       const backoff = 2 ** Math.min(r.failures, 3);
-      if (!r.inFlight && Date.now() - r.lastAt >= config.navigation.rerouteMinIntervalS * 1000 * backoff) {
-        r.inFlight = true;
+      if (!pendingReroute.current && Date.now() - r.lastAt >= config.navigation.rerouteMinIntervalS * 1000 * backoff) {
+        const controller = new AbortController();
+        pendingReroute.current = controller;
         r.lastAt = Date.now();
         setRerouting(true);
         fetchRoute({ lat, lon }, destination, costing, {
+          signal: controller.signal,
           preferPaved,
           language: lang === 'es' ? 'es-ES' : 'en-US',
           ...(heading != null ? { heading } : {}),
         })
           .then(next => {
+            if (controller.signal.aborted) return;
             r.failures = 0;
             setRoute(next);
             setRerouteCount(n => n + 1);
           })
           .catch(e => {
+            if (controller.signal.aborted) return;
             r.failures += 1; // e.g. off the road network ("no path"): back off, keep the old route
             logError('nav:reroute', e);
           })
           .finally(() => {
-            r.inFlight = false;
+            if (pendingReroute.current !== controller) return;
+            pendingReroute.current = null;
             setRerouting(false);
           });
       }
@@ -264,13 +273,22 @@ export function useNavigationSession({
     startedAtRef.current = Date.now();
     if (!locationEnabled) setLocationEnabled(true);
     prevFixRef.current = null;
-    rerouteRef.current = { inFlight: false, lastAt: 0, failures: 0 };
+    cancelReroute();
+    rerouteRef.current = { lastAt: 0, failures: 0 };
     setRerouteCount(0);
     setActive(true);
-    cameraRef.current?.zoomTo(17, { duration: 500 });
+    cameraRef.current?.zoomTo(17, { duration: reduceMotion ? 0 : 300 });
   };
 
-  const end = () => setActive(false);
+  const cancelReroute = () => {
+    pendingReroute.current?.abort();
+    pendingReroute.current = null;
+    setRerouting(false);
+  };
+  const end = () => {
+    cancelReroute();
+    setActive(false);
+  };
 
   const remainingTrip = metrics
     ? { distanceKm: metrics.remainingDistanceM / 1000, durationMin: metrics.remainingDurationSec / 60 }

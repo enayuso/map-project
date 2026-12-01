@@ -51,3 +51,6 @@ routing/custom_files/
 .vscode/
 .idea/
 backups/
+
+# Versioned map source snapshots and generated styles
+data/releases/

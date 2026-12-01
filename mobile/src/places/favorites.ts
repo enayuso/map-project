@@ -11,7 +11,21 @@ import type { SearchResult } from '../search/api';
 
 const FAVORITES_KEY = 'belizemap:favorites';
 const RECENTS_KEY = 'belizemap:recent-searches';
-const MAX_RECENTS = 8;
+const MAX_RECENTS = 20;
+
+// Serialize read/modify/write operations so rapid selections and removals do
+// not overwrite each other. The same queue also orders a clear against an add.
+let pendingWrite: Promise<unknown> = Promise.resolve();
+
+function updateList(key: string, update: (places: SearchResult[]) => SearchResult[]): Promise<SearchResult[]> {
+  const result = pendingWrite.then(async () => {
+    const next = update(await readList(key));
+    await writeList(key, next);
+    return next;
+  });
+  pendingWrite = result.catch(() => {});
+  return result;
+}
 
 async function readList(key: string): Promise<SearchResult[]> {
   try {
@@ -38,39 +52,27 @@ export function getFavorites(): Promise<SearchResult[]> {
   return readList(FAVORITES_KEY);
 }
 
-export async function addFavorite(place: SearchResult): Promise<SearchResult[]> {
-  const current = await readList(FAVORITES_KEY);
-  if (current.some(p => p.id === place.id)) return current;
-  const next = [place, ...current];
-  await writeList(FAVORITES_KEY, next);
-  return next;
+export function addFavorite(place: SearchResult): Promise<SearchResult[]> {
+  return updateList(FAVORITES_KEY, places => places.some(p => p.id === place.id) ? places : [place, ...places]);
 }
 
-export async function removeFavorite(id: string): Promise<SearchResult[]> {
-  const current = await readList(FAVORITES_KEY);
-  const next = current.filter(p => p.id !== id);
-  await writeList(FAVORITES_KEY, next);
-  return next;
+export function removeFavorite(id: string): Promise<SearchResult[]> {
+  return updateList(FAVORITES_KEY, places => places.filter(p => p.id !== id));
 }
 
 export function getRecentSearches(): Promise<SearchResult[]> {
   return readList(RECENTS_KEY);
 }
 
-export async function addRecentSearch(place: SearchResult): Promise<SearchResult[]> {
-  const current = await readList(RECENTS_KEY);
-  // Move-to-front on repeat visits, rather than showing the same place twice.
-  const deduped = current.filter(p => p.id !== place.id);
-  const next = [place, ...deduped].slice(0, MAX_RECENTS);
-  await writeList(RECENTS_KEY, next);
-  return next;
+export function addRecentSearch(place: SearchResult): Promise<SearchResult[]> {
+  return updateList(RECENTS_KEY, places => [place, ...places.filter(p => p.id !== place.id)].slice(0, MAX_RECENTS));
 }
 
-/** Forgets every recent search (privacy: the list also feeds iOS Spotlight, which is re-indexed by the caller). */
-export async function clearRecentSearches(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(RECENTS_KEY);
-  } catch {
-    // nothing else to clean up
-  }
+export function removeRecentSearch(id: string): Promise<SearchResult[]> {
+  return updateList(RECENTS_KEY, places => places.filter(p => p.id !== id));
+}
+
+/** Keep Spotlight re-indexing in sync by returning the new list to the caller. */
+export function clearRecentSearches(): Promise<SearchResult[]> {
+  return updateList(RECENTS_KEY, () => []);
 }

@@ -66,9 +66,9 @@ Large/regenerable data (`data/raw`, tiles, fonts, satellite, …) is gitignored 
 
 ## Getting started
 
-Requirements (macOS, Apple Silicon): `brew install colima docker node python cocoapods` (give the Colima VM
+Requirements (macOS, Apple Silicon): `brew install colima docker node python cocoapods osmium-tool` (use Python 3.11 or later and give the Colima VM
 enough RAM for Nominatim, e.g. `colima start --memory 8`), plus Xcode for the iOS Simulator. The app is
-built and tested on iOS only; `mobile/android/` is the untouched React Native scaffold and has never been built.
+developed for iOS and Android. Native device validation is tracked separately from the JavaScript tests.
 
 ```bash
 # 1. data
@@ -81,13 +81,14 @@ scripts/import_water_polygons.sh
 
 # 3. geocoding / search / routing
 (cd geocoding && docker compose up -d)                          # :8082
-(cd search && docker compose up -d) && scripts/reindex_pois.sh  # :8108
+(cd search && docker compose up -d)                              # :8108
 pip3 install osmium && python3 scripts/patch_ferry_connectors.py
 (cd routing && docker compose up -d)                            # :8002
 
 # 4. app backend — create tables once, then start :8090
 for s in location_shares shared_lists hazard_reports poi_corrections profiles; do scripts/create_${s}_table.sh; done
 (cd sharing && cp .env.example .env && docker compose up -d --build)
+scripts/reindex_pois.sh pois_initial "$(osmium fileinfo -g header.option.osmosis_replication_timestamp data/raw/belize-latest.osm.pbf)"
 
 # 5. mobile app (iOS Simulator) — full steps in mobile/README.md
 cd mobile && npm install && (cd ios && bundle install && bundle exec pod install)
@@ -108,6 +109,8 @@ scripts/test_geocoding.sh                 # Nominatim smoke test (geocoding runn
 ```
 
 ## Status
+
+[Map data release workflow](deploy/README.md#map-data-releases)
 
 Phases 1–2 and 4–4.5 of [`docs/PLAN.md`](docs/PLAN.md) are built and verified end-to-end in the iOS Simulator.
 Still open: official Belize government data requests (Phase 0), real-time traffic / transit / street-level
