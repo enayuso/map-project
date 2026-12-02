@@ -1,3 +1,4 @@
+import { FREE_WEATHER_AVAILABLE, SHARING_URL } from '../config';
 import { withRequestTimeout } from '../network/request';
 
 // The hosted free endpoints are enabled only in development (see config.ts).
@@ -73,6 +74,21 @@ function locationParams(lat: number, lon: number) {
   };
 }
 
+export function weatherRequestUrl(
+  product: 'forecast' | 'air-quality',
+  lat: number,
+  lon: number,
+  prototypeParams: URLSearchParams,
+  prototype: boolean,
+): string {
+  if (prototype) {
+    const base = product === 'forecast' ? FORECAST_URL : AIR_QUALITY_URL;
+    return `${base}?${prototypeParams}`;
+  }
+  const query = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+  return `${SHARING_URL}/weather/${product}?${query}`;
+}
+
 export async function fetchCurrentWeather(lat: number, lon: number, parent?: AbortSignal): Promise<CurrentWeather> {
   const params = new URLSearchParams({
     ...locationParams(lat, lon),
@@ -83,7 +99,7 @@ export async function fetchCurrentWeather(lat: number, lon: number, parent?: Abo
     forecast_days: '7',
   });
   return withRequestTimeout(async signal => {
-    const res = await fetch(`${FORECAST_URL}?${params}`, { signal });
+    const res = await fetch(weatherRequestUrl('forecast', lat, lon, params, FREE_WEATHER_AVAILABLE), { signal });
     if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
     return parseForecast(await res.json());
   }, 6500, parent);
@@ -97,11 +113,11 @@ export async function fetchAirQuality(lat: number, lon: number, parent?: AbortSi
     forecast_days: '1',
   });
   return withRequestTimeout(async signal => {
-    const res = await fetch(`${AIR_QUALITY_URL}?${params}`, { signal });
+    const res = await fetch(weatherRequestUrl('air-quality', lat, lon, params, FREE_WEATHER_AVAILABLE), { signal });
     if (!res.ok) throw new Error(`Open-Meteo air quality ${res.status}`);
     const { current } = await res.json();
     return { pm10: number(current?.us_aqi_pm10), pm25: number(current?.us_aqi_pm2_5) };
-  }, 4500, parent);
+  }, 6200, parent);
 }
 
 const AQI_BANDS = [

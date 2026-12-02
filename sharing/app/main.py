@@ -82,6 +82,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app_config import DEFAULTS as CONFIG_DEFAULTS, AppConfig
+from weather_proxy import WeatherProxy, WeatherUnavailable
 
 DB_HOST = os.environ.get("DB_HOST", "postgis")
 DB_NAME = os.environ.get("DB_NAME", "belize")
@@ -97,6 +98,7 @@ CODE_LENGTH = 6
 CODE_ALPHABET = string.ascii_uppercase + string.digits
 
 app = FastAPI(title="Belize Map — Location Sharing")
+weather_proxy = WeatherProxy.from_environment()
 
 # --- Deployment settings (see deploy/README.md) ---------------------------------------
 # CORS: the mobile app is not a browser and the /admin console is served by this same
@@ -786,7 +788,31 @@ def _load_config() -> tuple[AppConfig, datetime | None]:
 def get_public_config(request: Request, response: Response):
     cfg, updated_at = _load_config()
     response.headers["Cache-Control"] = "public, max-age=60"
-    return {"config": cfg.model_dump(), "updatedAt": updated_at.isoformat() if updated_at else None}
+    return {
+        "config": cfg.model_dump(),
+        "updatedAt": updated_at.isoformat() if updated_at else None,
+        "capabilities": weather_proxy.capabilities(),
+    }
+
+
+@app.get("/weather/{product}")
+@limiter.shared_limit("16/minute", scope="weather")
+def get_weather(
+    request: Request,
+    response: Response,
+    product: Literal["forecast", "air-quality"],
+    lat: float = Query(ge=15.75, le=18.6),
+    # Allow one cell of rounding at either edge of the map bounds.
+    lon: float = Query(ge=-89.37, le=-86.73),
+):
+    if not weather_proxy.available(product):
+        raise HTTPException(404, "Weather product unavailable")
+    try:
+        payload = weather_proxy.fetch(product, lat, lon)
+    except WeatherUnavailable:
+        raise HTTPException(502, "Weather provider unavailable") from None
+    response.headers["Cache-Control"] = "private, max-age=60"
+    return payload
 
 
 @app.get("/admin/config")

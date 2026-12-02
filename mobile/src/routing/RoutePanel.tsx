@@ -50,6 +50,8 @@ type Props = {
   onClear: () => void;
   onStartNavigation: () => void;
   onSearchAlongRoute: () => void;
+  directionsSaved?: boolean;
+  onToggleSavedDirections?: () => void;
   /** Share the route as GPX text; omitted/false hides the button (console feature flag). */
   gpxEnabled?: boolean;
   onShareGpx?: () => void;
@@ -76,6 +78,8 @@ export default function RoutePanel({
   onClear,
   onStartNavigation,
   onSearchAlongRoute,
+  directionsSaved = false,
+  onToggleSavedDirections,
   gpxEnabled = false,
   onShareGpx,
   alternatives = [],
@@ -296,6 +300,16 @@ export default function RoutePanel({
                     accessibilityLabel={t('Search along route')}>
                     <Icon name="search" color={colors.textPrimary} />
                   </Pressable>
+                  {onToggleSavedDirections && (
+                    <Pressable
+                      style={[styles.alongRouteButton, { backgroundColor: directionsSaved ? colors.selected : colors.divider }]}
+                      onPress={onToggleSavedDirections}
+                      accessibilityRole="button"
+                      accessibilityLabel={directionsSaved ? t('Remove saved directions') : t('Save directions')}
+                      accessibilityState={{ selected: directionsSaved }}>
+                      <Icon name={directionsSaved ? 'check' : 'bookmark'} color={directionsSaved ? colors.accent : colors.textPrimary} />
+                    </Pressable>
+                  )}
                   {gpxEnabled && (
                     <Pressable
                       style={[styles.alongRouteButton, { backgroundColor: colors.divider }]}

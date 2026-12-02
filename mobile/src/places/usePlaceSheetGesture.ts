@@ -16,14 +16,16 @@ export function usePlaceSheetGesture(
   visible: boolean,
   reducedMotion: boolean,
   height: number,
+  peekHeight: number,
   onExpand: () => void,
   onCollapse: () => void,
 ) {
   const translateY = useRef(new Animated.Value(0)).current;
   const scrollOffset = useRef(0);
   const transitioning = useRef(false);
-  const latest = useRef({ expanded, visible, reducedMotion, height, onExpand, onCollapse });
-  latest.current = { expanded, visible, reducedMotion, height, onExpand, onCollapse };
+  const collapseOffset = Math.max(0, height - peekHeight);
+  const latest = useRef({ expanded, visible, reducedMotion, collapseOffset, onExpand, onCollapse });
+  latest.current = { expanded, visible, reducedMotion, collapseOffset, onExpand, onCollapse };
 
   useLayoutEffect(() => {
     scrollOffset.current = 0;
@@ -54,23 +56,30 @@ export function usePlaceSheetGesture(
       }
       transitioning.current = true;
       Animated.timing(translateY, {
-        toValue: latest.current.height, duration: 225, easing: Easing.in(Easing.quad), useNativeDriver: true,
+        toValue: latest.current.collapseOffset, duration: 225, easing: Easing.in(Easing.quad), useNativeDriver: true,
       }).start(({ finished }) => {
         transitioning.current = false;
         if (finished && latest.current.visible && latest.current.expanded) latest.current.onCollapse();
       });
     };
-    const responder = PanResponder.create({
+    const responder = (header: boolean, grip = false) => PanResponder.create({
+      // The visible grip owns the touch immediately. On Android this keeps
+      // the map and scroll view from taking a swipe that starts on the card.
+      onStartShouldSetPanResponder: () => grip && !transitioning.current,
+      onPanResponderTerminationRequest: () => !grip,
       onMoveShouldSetPanResponderCapture: (_, { dx, dy }) =>
-        !transitioning.current && isPlaceSheetDrag(dx, dy, latest.current.expanded, scrollOffset.current),
+        !transitioning.current && isPlaceSheetDrag(dx, dy, latest.current.expanded, header ? 0 : scrollOffset.current),
       onPanResponderGrant: () => { translateY.stopAnimation(); },
       onPanResponderMove: (_, { dy }) => {
-        if (latest.current.expanded && !latest.current.reducedMotion) translateY.setValue(Math.max(0, dy));
+        if (latest.current.expanded && !latest.current.reducedMotion) {
+          translateY.setValue(Math.min(latest.current.collapseOffset, Math.max(0, dy)));
+        }
       },
-      onPanResponderRelease: (_, { dy, vy }) => {
-        if (!shouldSnapPlaceSheet(dy, vy, latest.current.expanded)) {
+      onPanResponderRelease: (_, { dx, dy, vy }) => {
+        const { expanded: isExpanded } = latest.current;
+        if (!isPlaceSheetDrag(dx, dy, isExpanded, 0) || !shouldSnapPlaceSheet(dy, vy, isExpanded)) {
           reset();
-        } else if (latest.current.expanded) {
+        } else if (isExpanded) {
           collapse();
         } else {
           latest.current.onExpand();
@@ -78,6 +87,13 @@ export function usePlaceSheetGesture(
       },
       onPanResponderTerminate: reset,
     });
-    return { panHandlers: responder.panHandlers, translateY, scrollOffset, collapse };
+    return {
+      panHandlers: responder(false).panHandlers,
+      headerPanHandlers: responder(true).panHandlers,
+      gripPanHandlers: responder(true, true).panHandlers,
+      translateY,
+      scrollOffset,
+      collapse,
+    };
   }, [translateY]);
 }

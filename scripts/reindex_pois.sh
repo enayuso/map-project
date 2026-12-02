@@ -91,6 +91,8 @@ if [[ -n "${OVERTURE_PLACES_PATH:-}" ]]; then
     "${OVERTURE_SOURCE_VERSION:?provide the Overture release ID}" \
     "${BELIZE_BOUNDARY_PATH:-$ROOT_DIR/data/overture/belize-boundary.geojson}"
 fi
+"$PYTHON_BIN" "$ROOT_DIR/scripts/apply_poi_profiles.py" "$COLLECTION"
+
 if [[ "${POI_STAGE_ONLY:-0}" != 1 ]]; then
   "$PYTHON_BIN" "$ROOT_DIR/scripts/publish_poi_index.py" "$COLLECTION"
 fi

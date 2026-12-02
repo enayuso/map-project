@@ -32,6 +32,7 @@ export type Features = {
 
 export type RemoteConfig = {
   features: Features;
+  capabilities: { weatherForecast: boolean; weatherAirQuality: boolean };
   voice: { enabledByDefault: boolean; engine: 'device' | 'cloud'; cloudModel: string; rate: number; speedWarnings: boolean };
   navigation: {
     driveAnnounceFarM: number;
@@ -54,6 +55,7 @@ export type RemoteConfig = {
 };
 
 export const DEFAULT_CONFIG: RemoteConfig = {
+  capabilities: { weatherForecast: false, weatherAirQuality: false },
   features: {
     directions: true,
     meetup: true,

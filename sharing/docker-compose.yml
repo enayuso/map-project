@@ -35,6 +35,8 @@ services:
       TTS_API_KEY: ${TTS_API_KEY:-}
       TTS_BASE_URL: ${TTS_BASE_URL:-https://openrouter.ai/api/v1}
       TTS_VOICE: ${TTS_VOICE:-alloy}
+      OPEN_METEO_CUSTOMER_KEY: ${OPEN_METEO_CUSTOMER_KEY:-}
+      OPEN_METEO_AIR_QUALITY: ${OPEN_METEO_AIR_QUALITY:-false}
     ports:
       # Bound to loopback only — see backend/docker-compose.yml's own
       # comment on this; same reasoning applies to every service's ports.

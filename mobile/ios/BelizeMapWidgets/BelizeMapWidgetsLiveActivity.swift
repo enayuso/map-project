@@ -28,6 +28,8 @@ struct BelizeMapWidgetsLiveActivity: Widget {
               Text(arrival).font(.caption)
             }
           }
+          .padding(.horizontal, 8)
+          .padding(.bottom, 4)
         }
       } compactLeading: {
         Image(systemName: context.state.maneuverSymbol ?? "arrow.up").accessibilityHidden(true)

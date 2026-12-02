@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { fetchAirQuality, fetchCurrentWeather, type AirQuality, type CurrentWeather, type TempUnit } from './api';
 import { getTempUnitPreference, setTempUnitPreference } from './tempUnitPreference';
-import { logError } from '../errors/logger';
 import { reverseGeocode } from '../search/api';
 
 const CACHE_AGE = 12 * 60_000;
@@ -23,18 +23,35 @@ type Snapshot = {
 export function useWeather(
   initialCenter: readonly [number, number],
   closeUtilityPanels: () => void,
-  enabled: boolean,
+  { enabled, allowAirQuality, browsing }: { enabled: boolean; allowAirQuality: boolean; browsing: boolean },
 ) {
   const [[lon, lat], setCenter] = useState(() => weatherCell(initialCenter));
-  const lastKey = useRef(`${lon},${lat}`);
+  const latestCenter = useRef(initialCenter);
   const cache = useRef(new Map<string, Snapshot>());
   const [snapshot, setSnapshot] = useState<{ key: string; data: Snapshot }>({ key: '', data: {} });
   const [location, setLocation] = useState<{ key: string; name?: string }>({ key: '' });
   const [visible, setVisible] = useState(false);
+  const [foreground, setForeground] = useState(() => AppState.currentState == null || AppState.currentState === 'active');
   const [tempUnit, setTempUnit] = useState<TempUnit>('C');
   const [revision, setRevision] = useState(0);
   const lastManualRevision = useRef(0);
   const key = `${lon},${lat}`;
+  const polling = enabled && foreground && (browsing || visible);
+  const syncCenter = useCallback(() => {
+    const next = weatherCell(latestCenter.current);
+    setCenter(previous => previous[0] === next[0] && previous[1] === next[1] ? previous : next);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const subscription = AppState.addEventListener('change', state => setForeground(state === 'active'));
+    setForeground(AppState.currentState == null || AppState.currentState === 'active');
+    return () => subscription.remove();
+  }, [enabled]);
+
+  useEffect(() => {
+    if (polling && !visible) syncCenter();
+  }, [polling, syncCenter, visible]);
 
   useEffect(() => {
     let active = true;
@@ -43,7 +60,7 @@ export function useWeather(
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!polling) return;
     const controller = new AbortController();
     let data = { ...cache.current.get(key), failed: false };
     const manual = revision !== lastManualRevision.current;
@@ -65,11 +82,11 @@ export function useWeather(
           if (!oldest.done) cache.current.delete(oldest.value);
         }
         cache.current.set(key, data);
-      }).catch(error => {
-        if (controller.signal.aborted) return;
-        logError('weather:refresh', error);
+      }).catch(() => {
+        // An unavailable network is expected while browsing a downloaded map.
         publish({ failed: true });
       });
+      if (!allowAirQuality) return;
       void fetchAirQuality(lat, lon, controller.signal).then(air => {
         publish({ air, airUnavailable: air.pm10 == null && air.pm25 == null });
         if (!controller.signal.aborted && cache.current.has(key)) {
@@ -87,18 +104,18 @@ export function useWeather(
       clearTimeout(pending);
       clearInterval(interval);
     };
-  }, [enabled, key, lat, lon, revision]);
+  }, [allowAirQuality, polling, key, lat, lon, revision]);
 
   useEffect(() => {
-    if (!visible || !enabled) return;
+    if (!visible || !polling) return;
     const controller = new AbortController();
     void reverseGeocode(lat, lon, controller.signal).then(place => {
       if (!controller.signal.aborted) setLocation({ key, name: place.locality });
     }).catch(() => {});
     return () => controller.abort();
-  }, [enabled, key, lat, lon, visible]);
+  }, [polling, key, lat, lon, visible]);
 
-  const data = snapshot.key === key ? snapshot.data : {};
+  const data = enabled && snapshot.key === key ? snapshot.data : {};
   const toggle = () => {
     if (!enabled) return;
     if (visible) {
@@ -106,6 +123,7 @@ export function useWeather(
       return;
     }
     closeUtilityPanels();
+    syncCenter();
     setVisible(true);
   };
 
@@ -115,7 +133,7 @@ export function useWeather(
     close: () => setVisible(false),
     loading: enabled && !data.weather && !data.failed,
     weather: data.weather ?? null,
-    air: data.airUnavailable ? undefined : data.air,
+    air: !allowAirQuality || data.airUnavailable ? undefined : data.air,
     failed: Boolean(data.failed),
     locationName: location.key === key ? location.name : undefined,
     tempUnit,
@@ -126,13 +144,8 @@ export function useWeather(
       void setTempUnitPreference(unit);
     },
     onMapSettled: (center: readonly [number, number]) => {
-      if (!enabled || visible) return;
-      const cell = weatherCell(center);
-      const nextKey = cell.join(',');
-      if (nextKey !== lastKey.current) {
-        lastKey.current = nextKey;
-        setCenter(cell);
-      }
+      latestCenter.current = center;
+      if (polling && browsing && !visible) syncCenter();
     },
   };
 }

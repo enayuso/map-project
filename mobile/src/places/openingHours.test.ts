@@ -1,4 +1,4 @@
-import { openStatus } from './openingHours';
+import { formatOpeningHours, openStatus } from './openingHours';
 
 // Belize is UTC-6: 15:00Z on a given day is 09:00 local.
 const at = (iso: string) => new Date(iso);
@@ -46,4 +46,11 @@ describe('openStatus', () => {
     }
     expect(openStatus(undefined, MON_9AM)).toBeNull();
   });
+});
+
+it('presents split council hours as two local day ranges', () => {
+  const schedule = 'Mo-Th 08:00-12:00,13:00-16:00; Fr 08:00-12:00,13:00-15:00';
+  const labels = formatOpeningHours(schedule, 'en-US', 'Closed', 'Open 24 hours')
+    .map(label => label.replace(/\s+/g, ' '));
+  expect(labels).toEqual(['Mon–Thu 8:00 AM–12:00 PM, 1:00 PM–4:00 PM', 'Fri 8:00 AM–12:00 PM, 1:00 PM–3:00 PM']);
 });

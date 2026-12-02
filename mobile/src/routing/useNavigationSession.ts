@@ -33,6 +33,7 @@ import { setKeepScreenOn, setNavLocationInterval, stopNavNotificationAfterArriva
 import { ARRIVAL_GRACE_MS, desiredIntervalMs, nextStationarySince } from './navPowerPolicy';
 import type { RemoteConfig } from '../remoteConfig/types';
 import { useVoiceGuidance } from '../voice/useVoiceGuidance';
+import type { RouteDisplayProgress } from './routeDisplay';
 
 type Args = {
   route: RouteResult | null;
@@ -52,6 +53,7 @@ type Args = {
 
 export type NavigationSession = {
   active: boolean;
+  displayProgress: RouteDisplayProgress | null;
   start: () => void;
   end: () => void;
   upcoming: UpcomingManeuver | null;
@@ -96,6 +98,7 @@ export function useNavigationSession({
   const [active, setActive] = useState(false);
   const [progress, setProgress] = useState<ProgressState>(INITIAL_PROGRESS);
   const progressRef = useRef<ProgressState>(INITIAL_PROGRESS);
+  const progressRoute = useRef<RouteResult | null>(null);
   const [rerouting, setRerouting] = useState(false);
   const [rerouteCount, setRerouteCount] = useState(0);
   const pendingReroute = useRef<AbortController | null>(null);
@@ -108,6 +111,7 @@ export function useNavigationSession({
   // A new trip or a new route (including a reroute) starts progress from the beginning.
   useEffect(() => {
     progressRef.current = INITIAL_PROGRESS;
+    progressRoute.current = null;
     setProgress(INITIAL_PROGRESS);
   }, [route, active]);
 
@@ -138,6 +142,7 @@ export function useNavigationSession({
       offRouteParams(costing, config.navigation),
     );
     progressRef.current = result.state;
+    progressRoute.current = route;
     setProgress(result.state);
 
     const prev = prevFixRef.current;
@@ -295,5 +300,8 @@ export function useNavigationSession({
     : null;
   const arrivalTime = remainingTrip && hasFix ? new Date(Date.now() + remainingTrip.durationMin * 60000) : null;
 
-  return { active, start, end, upcoming, arrived, summary, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
+  const displayProgress = active && geometry && progress.everOnRoute && progressRoute.current === route
+    ? { geometry, alongM: arrived ? geometry.totalM : progress.alongM }
+    : null;
+  return { active, displayProgress, start, end, upcoming, arrived, summary, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
 }

@@ -19,7 +19,14 @@ public traffic to it.
 - The mobile release bundle requires `BELIZEMAP_API_ORIGIN` and
   `BELIZEMAP_SEARCH_KEY`. Export them in the shell or CI job that invokes
   Xcode, Gradle, or Metro. A release build rejects the development key.
-  The free Open-Meteo endpoint is available in development builds only.
+- For release weather, set `OPEN_METEO_CUSTOMER_KEY` in `sharing/.env` using
+  a licensed customer plan.
+  Set `OPEN_METEO_AIR_QUALITY=true` only if the plan includes the air-quality
+  product. Rebuild the sharing service and check the public `/api/config`
+  response for `capabilities.weatherForecast` and `capabilities.weatherAirQuality`.
+  Mobile releases fetch weather from the BelizeMap origin and the credential
+  stays on the server. Development builds use the provider's prototype endpoint.
+  [Open-Meteo plans](https://open-meteo.com/en/pricing)
 
 ## Map data releases
 
@@ -39,6 +46,10 @@ On ARM hosts use a native PostGIS 16 image via `POSTGIS_IMAGE`; the original
 `postgis/postgis:16-3.4` tag is AMD64. The candidate also needs the clipped
 water polygon, satellite archive, and glyph fonts described in
 [the tile backend README](../backend/README.md).
+
+The public edge gives successful glyph responses a seven-day default and
+map tiles a five-minute default. Clients can reuse both across launches and
+refresh tiles soon after a data promotion.
 
 ```bash
 scripts/build_map_release.sh 2026-12-01

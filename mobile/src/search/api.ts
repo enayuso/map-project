@@ -20,6 +20,13 @@ export type SearchResult = {
   osmRef?: string;
   /** Free-text opening hours (OSM syntax where known) — only for our own POIs. */
   hours?: string;
+  hoursKind?: 'clinic';
+  aliases?: string[];
+  address?: string;
+  phone?: string;
+  website?: string;
+  infoSourceUrl?: string;
+  infoVerifiedOn?: string;
 };
 
 type NominatimHit = {
@@ -44,6 +51,14 @@ type TypesenseHit = {
     source?: string;
     location: [number, number]; // [lat, lon]
     hours?: string;
+    hours_kind?: 'clinic';
+    aliases?: string[];
+    address?: string;
+    phone?: string;
+    website?: string;
+    info_source_url?: string;
+    info_verified_on?: string;
+    osm_ref?: string;
     locality?: string;
     district?: string;
   };
@@ -80,15 +95,21 @@ async function searchPlaces(query: string, parent?: AbortSignal): Promise<Search
   }, SEARCH_TIMEOUT_MS, parent);
 }
 
+function indexedOsmRef(id: string): string | undefined {
+  if (/^\d+$/.test(id)) return `node/${id}`;
+  if (/^area-\d+$/.test(id)) return `way/${id.slice(5)}`;
+  if (/^area--\d+$/.test(id)) return `relation/${id.slice(6)}`;
+}
+
 function poiFromHit({ document }: TypesenseHit): SearchResult {
   const locality = [...new Set([document.locality, document.district].filter(Boolean))];
   const tag = document.source === 'osm' ? document.osm_tag?.split('=')[1] : undefined;
   const category = document.category === 'other' ? tag : document.category;
-  const osmRef = document.source === 'osm' && /^area-\d+$/.test(document.id) ? `way/${document.id.slice(5)}` : undefined;
+  const osmRef = document.osm_ref ?? (document.source === 'osm' ? indexedOsmRef(document.id) : undefined);
   return {
     id: `poi-${document.id}`,
     name: document.name,
-    subtitle: [category?.replaceAll('_', ' '), ...locality].filter(Boolean).join(' · '),
+    subtitle: document.address ?? [category?.replaceAll('_', ' '), ...locality].filter(Boolean).join(' · '),
     lat: document.location[0],
     lon: document.location[1],
     kind: 'poi',
@@ -96,6 +117,13 @@ function poiFromHit({ document }: TypesenseHit): SearchResult {
     osmRef,
     locality: locality.join(' · ') || undefined,
     hours: document.hours,
+    hoursKind: document.hours_kind,
+    aliases: document.aliases,
+    address: document.address,
+    phone: document.phone,
+    website: document.website,
+    infoSourceUrl: document.info_source_url,
+    infoVerifiedOn: document.info_verified_on,
   };
 }
 
@@ -119,6 +147,22 @@ async function fetchPois(params: URLSearchParams, parent?: AbortSignal): Promise
   }, SEARCH_TIMEOUT_MS, parent);
 }
 
+/** Resolve a saved or map-selected place by its stable map feature identity. */
+export async function findIndexedPlace(osmRef: string, signal?: AbortSignal): Promise<SearchResult | undefined> {
+  const match = /^(node|way|relation)\/(\d+)$/.exec(osmRef);
+  if (!match) return;
+  const [, kind, number] = match;
+  const id = kind === 'node' ? number : kind === 'way' ? `area-${number}` : `area--${number}`;
+  const results = await fetchPois(new URLSearchParams({
+    q: '*',
+    query_by: 'name',
+    filter_by: `id:=${id} || osm_ref:=\`${osmRef}\``,
+    per_page: '2',
+  }), signal);
+  return results.find(result => result.osmRef === osmRef && result.infoSourceUrl) ??
+    results.find(result => result.osmRef === osmRef);
+}
+
 function searchPOIs(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const { lat, lon } = getSearchReference();
   return fetchPois(new URLSearchParams({
@@ -134,20 +178,25 @@ function searchPOIs(query: string, signal?: AbortSignal): Promise<SearchResult[]
 export function mergeSearchResults(query: string, places: SearchResult[], pois: SearchResult[]): SearchResult[] {
   const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   const exact = normalize(query);
+  const match = (result: SearchResult, value: string): number => {
+    if (normalize(result.name) === value) return 2;
+    return result.aliases?.some(alias => normalize(alias) === value) ? 1 : 0;
+  };
   const results = [...pois];
   for (const place of places) {
+    const name = normalize(place.name);
     const duplicateIndex = results.findIndex(poi =>
-      poi.kind === 'poi' &&
-      normalize(place.name) === normalize(poi.name) &&
-      haversineKm(place, poi) <= 0.05,
+      poi.kind === 'poi' && (place.osmRef && poi.osmRef
+        ? place.osmRef === poi.osmRef
+        : match(poi, name) > 0 && haversineKm(place, poi) <= 0.05),
     );
     if (duplicateIndex === -1) results.push(place);
     else {
       const poi = results[duplicateIndex];
-      results[duplicateIndex] = { ...poi, subtitle: place.subtitle };
+      results[duplicateIndex] = { ...poi, subtitle: poi.address ?? place.subtitle };
     }
   }
-  return results.sort((a, b) => Number(normalize(b.name) === exact) - Number(normalize(a.name) === exact));
+  return results.sort((a, b) => match(b, exact) - match(a, exact));
 }
 
 /**

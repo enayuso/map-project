@@ -36,6 +36,10 @@ import hybridStyle from './src/styles/hybrid.json';
 import SearchBox from './src/search/SearchBox';
 import { reverseGeocode, searchNearby, type SearchResult } from './src/search/api';
 import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
+import {
+  isSavedLocation, listSavedDirections, makeSavedDirections, removeSavedDirections, toggleSavedDirections,
+  type SavedDirections,
+} from './src/routing/savedDirections';
 import { useRoutePreview } from './src/routing/useRoutePreview';
 import { formatBelizeArrivalTime } from './src/routing/arrivalTime';
 import { useReduceMotion } from './src/theme/useReduceMotion';
@@ -328,10 +332,14 @@ function App(): React.JSX.Element {
   // independently.
   const [favorites, setFavorites] = useState<SearchResult[]>([]);
   const [recentSearches, setRecentSearches] = useState<SearchResult[]>([]);
+  const [savedDirections, setSavedDirections] = useState<SavedDirections[]>([]);
 
   useEffect(() => {
     getFavorites().then(setFavorites);
     getRecentSearches().then(setRecentSearches);
+    let mounted = true;
+    void listSavedDirections().then(items => { if (mounted) setSavedDirections(items); }).catch(error => logError('directions:saved-load', error));
+    return () => { mounted = false; };
   }, []);
 
   // --- Border-crossing info cards (2026-09-11) ---
@@ -506,9 +514,7 @@ function App(): React.JSX.Element {
   // rather than firing a reverse-geocode request after every single one.
   const handleRegionDidChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     zoomControls.onRegionChanged(e.nativeEvent);
-    if (!routingActive && !navigationActive && !meetup.active && !measure.active) {
-      weatherFeature.onMapSettled(e.nativeEvent.center);
-    }
+    weatherFeature.onMapSettled(e.nativeEvent.center);
     if (e.nativeEvent.userInteraction) setLocationCentered(false);
     hazards.notifyRegionChanged();
     offlineMaps.updateEstimate();
@@ -538,19 +544,28 @@ function App(): React.JSX.Element {
     setRouteOptions(next ? [next] : []);
     setRouteIndex(0);
   }, []);
+  const fitRoutePreview = useCallback((selected: RouteResult, optionCount: number) => {
+    if (!selected.geometry.coordinates.length) return;
+    cameraRef.current?.fitBounds(boundsFromRouteCoordinates(selected.geometry.coordinates), {
+      padding: {
+        ...ROUTE_FIT_PADDING,
+        bottom: ROUTE_FIT_PADDING.bottom + (optionCount > 1 ? ALTERNATIVES_ROW_HEIGHT : 0),
+      },
+      duration: reduceMotion ? 0 : 450,
+    });
+  }, [reduceMotion]);
   const applyRoutePreview = useCallback((results: RouteResult[]) => {
     setRouteOptions(results);
     setRouteIndex(0);
-    if (results[0]) {
-      cameraRef.current?.fitBounds(boundsFromRouteCoordinates(results[0].geometry.coordinates), {
-        padding: {
-          ...ROUTE_FIT_PADDING,
-          bottom: ROUTE_FIT_PADDING.bottom + (results.length > 1 ? ALTERNATIVES_ROW_HEIGHT : 0),
-        },
-        duration: reduceMotion ? 0 : 450,
-      });
-    }
-  }, [reduceMotion]);
+    if (results[0]) fitRoutePreview(results[0], results.length);
+  }, [fitRoutePreview]);
+
+  const selectAlternative = (index: number) => {
+    const selected = routeOptions[index];
+    if (!selected || index === routeIndex) return;
+    setRouteIndex(index);
+    fitRoutePreview(selected, routeOptions.length);
+  };
 
   // --- Search along route ---
   // Per docs/research/10-remaining-feature-gaps.md: no new backend, just
@@ -666,6 +681,7 @@ function App(): React.JSX.Element {
 
   // --- Category browsing (Kakao/Naver-style quick-filter chips) ---
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryResults, setCategoryResults] = useState<NearbyResult[]>([]);
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
@@ -673,15 +689,12 @@ function App(): React.JSX.Element {
   const categoryRequest = useRef<AbortController | null>(null);
   useEffect(() => () => categoryRequest.current?.abort(), []);
 
-  const handleSelectCategory = async (key: string) => {
-    if (activeCategory === key) {
-      closeCategoryBrowsing();
-      return;
-    }
+  const loadCategoryResults = async (key: string) => {
     categoryRequest.current?.abort();
     const controller = new AbortController();
     categoryRequest.current = controller;
     setActiveCategory(key);
+    setCategorySheetOpen(true);
     setSelectedPlace(null);
     setCategoryResults([]);
     setCategoryLoading(true);
@@ -709,7 +722,17 @@ function App(): React.JSX.Element {
     }
   };
 
+  const handleSelectCategory = (key: string) => {
+    if (activeCategory === key) closeCategoryBrowsing();
+    else void loadCategoryResults(key);
+  };
+
+  const refreshCategory = () => {
+    if (activeCategory) void loadCategoryResults(activeCategory);
+  };
+
   const handleSelectCategoryResult = (result: NearbyResult) => {
+    setCategorySheetOpen(false);
     setSelectedPlace(result);
     recordRecentSearch(result);
     cameraRef.current?.flyTo({ center: [result.lon, result.lat], zoom: 17, duration: reduceMotion ? 0 : 450 });
@@ -720,6 +743,7 @@ function App(): React.JSX.Element {
     categoryRequest.current = null;
     setCategoryLoading(false);
     setActiveCategory(null);
+    setCategorySheetOpen(false);
     setCategoryResults([]);
     setCategoryError(null);
   };
@@ -791,7 +815,12 @@ function App(): React.JSX.Element {
 
   // --- Weather (low-effort polish, not a functional gap — see
   // docs/research/09-kakao-naver-feature-audit.md) ---
-  const weatherFeature = useWeather(BELIZE_CITY, closeUtilityPanels, FREE_WEATHER_AVAILABLE && features.weather);
+  const weatherEnabled = features.weather && (FREE_WEATHER_AVAILABLE || remoteConfig.capabilities.weatherForecast);
+  const weatherFeature = useWeather(BELIZE_CITY, closeUtilityPanels, {
+    enabled: weatherEnabled,
+    allowAirQuality: FREE_WEATHER_AVAILABLE || remoteConfig.capabilities.weatherAirQuality,
+    browsing: !routingActive && !navigationActive && !meetup.active && !measure.active,
+  });
 
   // --- iOS home screen widget (2026-09-11) ---
   // One-way mirror into a shared App Group store — see src/widget/api.ts's
@@ -1074,6 +1103,7 @@ function App(): React.JSX.Element {
   };
 
   const startDirectionsTo = (place: SearchResult, fromHere = false) => {
+    closeCategoryBrowsing();
     setSelectedPlace(null);
     setRoutingActive(true);
     setOrigin(fromHere ? place : null);
@@ -1125,6 +1155,29 @@ function App(): React.JSX.Element {
     alongRoute.close();
   };
 
+  const directionsToSave = route && origin && destination ? makeSavedDirections(origin, destination, costing, preferPaved) : null;
+  const directionsSaved = !!directionsToSave && savedDirections.some(item => item.id === directionsToSave.id);
+
+  const changeSavedDirections = (update: Promise<SavedDirections[]>) => {
+    void update.then(setSavedDirections).catch(error => {
+      logError('directions:saved-update', error);
+      Alert.alert(translate('Could not update saved directions.'));
+    });
+  };
+
+  const openSavedDirections = (item: SavedDirections) => {
+    closeUtilityPanels();
+    closeCategoryBrowsing();
+    clearRoute();
+    setSelectedPlace(null);
+    setCosting(item.costing);
+    setPreferPaved(item.costing === 'auto' && item.preferPaved);
+    setOrigin(isSavedLocation(item.origin) ? { ...item.origin, name: t('Saved location') } : item.origin);
+    setDestination(isSavedLocation(item.destination) ? { ...item.destination, name: t('Saved location') } : item.destination);
+    setActiveRouteField('destination');
+    setRoutingActive(true);
+  };
+
   const showRoutePanel =
     routingActive && !navigationActive && !pickingMapPointFor && (routeLoading || !!route || !!routeError);
 
@@ -1146,7 +1199,7 @@ function App(): React.JSX.Element {
   // every id shares the one coordinator instance).
   const modals = {
     placeCard: useCoordinatedModal('placeCard', !routingActive && !!selectedPlace),
-    categoryResults: useCoordinatedModal('categoryResults', !!activeCategory && !routingActive),
+    categoryResults: useCoordinatedModal('categoryResults', !!activeCategory && categorySheetOpen && !routingActive),
     reportCorrection: useCoordinatedModal('reportCorrection', !!correction.target),
     routePanel: useCoordinatedModal('routePanel', showRoutePanel),
     alongRoute: useCoordinatedModal('alongRoute', alongRoute.wantsOpen),
@@ -1245,7 +1298,7 @@ function App(): React.JSX.Element {
   const menuFeatureFlags: Record<string, boolean> = {
     meetup: features.meetup,
     measure: features.measure,
-    weather: FREE_WEATHER_AVAILABLE && features.weather,
+    weather: weatherEnabled,
     lists: features.savedLists,
     offline: features.offlineMaps,
     sharing: features.locationSharing,
@@ -1491,7 +1544,7 @@ function App(): React.JSX.Element {
           ))}
 
         <RouteMapLayers route={route} alternatives={routeOptions} selectedIndex={routeIndex}
-          scheme={scheme} satellite={showSatellite} costing={costing} />
+          scheme={scheme} satellite={showSatellite} costing={costing} progress={navigation.displayProgress} />
 
         {hazards.layerVisible && <HazardLayer hazards={hazards.list} onSelect={hazards.select} />}
 
@@ -1578,8 +1631,14 @@ function App(): React.JSX.Element {
             )}
           </View>
           {features.categories && <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />}
+          {showBrowse && features.categories && activeCategory && !categorySheetOpen && (
+            <View pointerEvents="box-none" style={styles.categoryMapActions}>
+              <MapButton icon="search" primary label={t('Search this area')} caption={t('Search this area')} onPress={refreshCategory} />
+              <MapButton icon="list" label={t('Show nearby results')} caption={t('Results')} onPress={() => setCategorySheetOpen(true)} />
+            </View>
+          )}
           <View pointerEvents="box-none" style={styles.browseTools}>
-            {FREE_WEATHER_AVAILABLE && features.weather && (
+            {weatherEnabled && (
               <WeatherButton weather={weatherFeature.weather} air={weatherFeature.air}
                 unit={weatherFeature.tempUnit} onPress={weatherFeature.toggle} />
             )}
@@ -1682,19 +1741,6 @@ function App(): React.JSX.Element {
           </View>
         )}
 
-      {navigationActive && !navigationArrived && (
-        <Pressable
-          style={[styles.navViewButton, { backgroundColor: colors.card, bottom: styles.navViewButton.bottom + bottomInset }]}
-          onPress={toggleNavOverview}
-          accessibilityRole="button"
-          accessibilityLabel={navFollowing && !navOverview ? t('Show the whole route') : t('Recenter on my position')}>
-          <Icon name={navFollowing && !navOverview ? 'map' : 'locate-fixed'} color={colors.accent} size={17} />
-          <Text style={[styles.navViewLabel, { color: colors.textPrimary }]}>
-            {navFollowing && !navOverview ? t('Overview') : t('Recenter')}
-          </Text>
-        </Pressable>
-      )}
-
       <NavigationBar
         visible={navigationActive}
         arrived={navigationArrived}
@@ -1718,6 +1764,9 @@ function App(): React.JSX.Element {
         rerouting={rerouting}
         speedMph={navigationSpeedMph}
         speedLimitMph={speedLimitMph}
+        bottomInset={bottomInset}
+        viewMode={navFollowing && !navOverview ? 'overview' : 'recenter'}
+        onToggleView={toggleNavOverview}
         voiceOn={voice.voiceOn}
         voiceAvailable={voice.voiceAvailable}
         onToggleVoice={voice.toggleVoice}
@@ -1790,6 +1839,9 @@ function App(): React.JSX.Element {
         visible={savedPlacesMenu.visible}
         favorites={favorites}
         recentPlaces={recentSearches}
+        savedDirections={savedDirections}
+        onSelectDirections={features.directions ? openSavedDirections : undefined}
+        onRemoveDirections={id => changeSavedDirections(removeSavedDirections(id))}
         onClose={savedPlacesMenu.close}
         onSelect={place => {
           savedPlacesMenu.close();
@@ -1896,6 +1948,7 @@ function App(): React.JSX.Element {
         visible={modals.placeCard.visible}
         place={routingActive ? null : selectedPlace}
         expanded={fullPlaceVisible}
+        peekHeight={placePeekHeight}
         travelPreview={travelPreview}
         isFavorite={isSelectedPlaceFavorite}
         onExpand={() => setFullPlaceId(selectedPlace?.id ?? null)}
@@ -1924,7 +1977,10 @@ function App(): React.JSX.Element {
         loading={categoryLoading}
         error={categoryError}
         categoryLabel={activeCategory ? categoryLabel(activeCategory) : ''}
+        radiusKm={remoteConfig.map.categorySearchRadiusKm}
         results={categoryResults}
+        onBrowseMap={() => setCategorySheetOpen(false)}
+        onRetry={refreshCategory}
         onSelect={handleSelectCategoryResult}
         onClose={closeCategoryBrowsing}
         onDismiss={modals.categoryResults.onDismiss}
@@ -1949,9 +2005,11 @@ function App(): React.JSX.Element {
         }}
         onStartNavigation={handleStartNavigation}
         onSearchAlongRoute={alongRoute.open}
+        directionsSaved={directionsSaved}
+        onToggleSavedDirections={directionsToSave ? () => changeSavedDirections(toggleSavedDirections(directionsToSave)) : undefined}
         alternatives={routeOptions.map(r => ({ distanceKm: r.distanceKm, durationMin: r.durationMin }))}
         selectedIndex={routeIndex}
-        onSelectAlternative={setRouteIndex}
+        onSelectAlternative={selectAlternative}
         gpxEnabled={features.gpx}
         onShareGpx={() => route && shareGpx(`${origin?.name ?? ''} → ${destination?.name ?? ''}`.trim(), route.geometry.coordinates as [number, number][])}
         onDismiss={modals.routePanel.onDismiss}
@@ -2184,30 +2242,9 @@ const styles = StyleSheet.create({
   mapRail: { position: 'absolute', right: 12, alignItems: 'flex-end', gap: 8, zIndex: 8 },
   browseSecondary: { position: 'absolute', left: 12, alignItems: 'flex-start', gap: 8, zIndex: 8 },
   zoomDivider: { height: StyleSheet.hairlineWidth },
+  categoryMapActions: { flexDirection: 'row', justifyContent: 'center', marginHorizontal: 14, gap: 8 },
   browseTools: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 14 },
   mapStyleButton: { marginLeft: 'auto' },
-  navViewButton: {
-    position: 'absolute',
-    bottom: 110,
-    left: 12,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
-    zIndex: 9,
-  },
-  navViewLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
   reportHazardPillWrap: {
     position: 'absolute',
     bottom: 24,

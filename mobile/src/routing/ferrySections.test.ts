@@ -18,3 +18,11 @@ it('omits incomplete and invalid ferry spans', () => {
   const result = ferrySections(route(maneuver(28, 1), maneuver(29, 8), maneuver(29, 3)));
   expect(result.features).toEqual([]);
 });
+
+it('clips the ferry overlay at the visual route progress point', () => {
+  const ferry = route(maneuver(28, 1), maneuver(29, 3));
+  const position: [number, number] = [-88.10, 17.57];
+  expect(ferrySections(ferry, { vertexIndex: 2, position }).features[0].geometry.coordinates)
+    .toEqual([position, coordinates[3]]);
+  expect(ferrySections(ferry, { vertexIndex: 3, position: coordinates[3] as [number, number] }).features).toEqual([]);
+});

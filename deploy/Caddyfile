@@ -2,6 +2,15 @@
 	encode zstd gzip
 
 	handle_path /martin/* {
+		header /font/* {
+			?Cache-Control "public, max-age=604800"
+			match status 200 304
+		}
+		@map_tiles path_regexp ^/[^/]+/[0-9]+/[0-9]+/[0-9]+$
+		header @map_tiles {
+			?Cache-Control "public, max-age=300"
+			match status 200 204 304
+		}
 		reverse_proxy {$MARTIN_UPSTREAM:belize-martin:3000}
 	}
 	handle_path /valhalla/* {

@@ -1,13 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Linking, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDistance } from '../units/units';
 import { setHome, setWork, useHomeWork } from './homeWork';
 import { photosForPlace } from './placePhotos';
-import { openStatus } from './openingHours';
+import { formatOpeningHours, openStatus } from './openingHours';
 import { encodePlusCode } from '../pluscodes/pluscodes';
 import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
-import type { SearchResult } from '../search/api';
+import { findIndexedPlace, type SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 import Icon from '../ui/Icon';
@@ -25,6 +25,7 @@ type Props = {
   visible: boolean;
   place: SearchResult | null;
   expanded: boolean;
+  peekHeight: number;
   travelPreview: TravelPreview;
   isFavorite: boolean;
   onClose: () => void;
@@ -38,11 +39,19 @@ type Props = {
   onDismiss: () => void;
 };
 
+function httpsLink(value: string | undefined) {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) return value;
+  } catch {}
+}
+
 export default function PlaceCard({
-  visible, place, expanded, travelPreview, isFavorite, onClose, onExpand, onCollapse, onPeekHeightChange,
+  visible, place: selected, expanded, peekHeight, travelPreview, isFavorite, onClose, onExpand, onCollapse, onPeekHeightChange,
   onDirections, onDirectionsFrom, onToggleFavorite, onReportIssue, onDismiss,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors, scheme } = useTheme();
   const { features } = useRemoteConfig();
   const homeWork = useHomeWork();
@@ -50,7 +59,7 @@ export default function PlaceCard({
   const { height } = useWindowDimensions();
   const wasVisible = useRef(false);
   const reduceMotion = useReduceMotion();
-  const sheet = usePlaceSheetGesture(expanded, visible && !!place, reduceMotion, height, onExpand, onCollapse);
+  const sheet = usePlaceSheetGesture(expanded, visible && !!selected, reduceMotion, height, peekHeight, onExpand, onCollapse);
 
   useEffect(() => {
     // This sheet lives in the map window so the map remains interactive
@@ -59,19 +68,36 @@ export default function PlaceCard({
     wasVisible.current = visible;
   }, [onDismiss, visible]);
 
+  const [indexed, setIndexed] = useState<{ selected: SearchResult; detail: SearchResult } | null>(null);
+  useEffect(() => {
+    if (!visible || !expanded || !selected?.osmRef || selected.infoSourceUrl) return;
+    const controller = new AbortController();
+    void findIndexedPlace(selected.osmRef, controller.signal).then(detail => {
+      if (!controller.signal.aborted && detail?.infoSourceUrl) setIndexed({ selected, detail });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [expanded, selected, visible]);
+
+  const place = selected && indexed?.selected === selected
+    ? { ...selected, ...indexed.detail, id: selected.id, lat: selected.lat, lon: selected.lon }
+    : selected;
   if (!visible || !place) return null;
 
   const plusCode = features.plusCodes ? encodePlusCode(place.lat, place.lon) : '';
   const coordinates = `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`;
-  const nowStatus = openStatus(place.hours);
+  const contactPhone = place.phone && /^\+[1-9]\d{7,14}$/.test(place.phone) ? place.phone : undefined;
+  const website = httpsLink(place.website);
+  const informationSource = httpsLink(place.infoSourceUrl);
+  const businessHours = place.hoursKind === 'clinic' ? undefined : place.hours;
+  const nowStatus = openStatus(businessHours);
   const arrivalStatus = travelPreview.status === 'ready'
-    ? openStatus(place.hours, new Date(Date.now() + travelPreview.durationMin * 60_000))
+    ? openStatus(businessHours, new Date(Date.now() + travelPreview.durationMin * 60_000))
     : null;
   const rawCategory = place.category?.replaceAll('_', ' ');
   const category = rawCategory && !['other', 'place', 'yes'].includes(rawCategory)
     ? rawCategory[0].toUpperCase() + rawCategory.slice(1)
     : undefined;
-  const context = place.locality || (place.subtitle === rawCategory ? undefined : place.subtitle);
+  const context = place.address || place.locality || (place.subtitle === rawCategory ? undefined : place.subtitle);
   const previewLine = [category, context].filter(Boolean).join(' · ');
   const photos = expanded ? photosForPlace(place.osmRef) : undefined;
   const isCorrectable = place.id.startsWith('poi-');
@@ -80,6 +106,16 @@ export default function PlaceCard({
     .filter(Boolean)
     .join('\n');
   const share = () => void Share.share({ message: shareText }).catch(() => {});
+
+  const grabHandle = (
+    <View
+      {...sheet.gripPanHandlers}
+      style={styles.grabArea}
+      testID={expanded ? 'place-card-full-grip' : 'place-card-compact-grip'}
+      importantForAccessibility="no">
+      <View pointerEvents="none" style={[styles.grabber, { backgroundColor: colors.textSecondary }]} />
+    </View>
+  );
 
   const travel = travelPreview.status === 'ready'
     ? t('{min} min ({dist}) from you', {
@@ -138,9 +174,7 @@ export default function PlaceCard({
         {...sheet.panHandlers}
         onLayout={event => onPeekHeightChange(event.nativeEvent.layout.height)}
         style={[styles.peek, { backgroundColor: colors.card, borderColor: colors.dividerStrong, maxHeight: height * 0.62, paddingBottom: Math.max(bottom, 12) }]}>
-        <View style={styles.grabArea} importantForAccessibility="no">
-          <View style={[styles.grabber, { backgroundColor: colors.textSecondary }]} />
-        </View>
+        {grabHandle}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.peekContent} bounces={false}>
           {summary}
           <Pressable
@@ -162,12 +196,12 @@ export default function PlaceCard({
       accessibilityViewIsModal
       style={[styles.page, { backgroundColor: colors.card, paddingTop: top, paddingBottom: bottom, transform: [{ translateY: sheet.translateY }] }]}>
       <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
-      <View style={styles.grabArea} importantForAccessibility="no">
-        <View style={[styles.grabber, { backgroundColor: colors.textSecondary }]} />
-      </View>
-      <View style={[styles.pageHeader, { borderBottomColor: colors.divider }]}>
-        <MapButton icon="chevron-left" label={t('Back to map preview')} caption={t('Map')} onPress={sheet.collapse} flush />
-        <Text accessibilityRole="header" style={[styles.metadataLabel, { color: colors.textPrimary }]}>{t('Place details')}</Text>
+      <View {...sheet.headerPanHandlers}>
+        {grabHandle}
+        <View style={[styles.pageHeader, { borderBottomColor: colors.divider }]}>
+          <MapButton icon="chevron-left" label={t('Back to map preview')} caption={t('Map')} onPress={sheet.collapse} flush />
+          <Text accessibilityRole="header" style={[styles.metadataLabel, { color: colors.textPrimary }]}>{t('Place details')}</Text>
+        </View>
       </View>
       <ScrollView contentContainerStyle={styles.pageContent} bounces={false} scrollEventThrottle={16}
         onScroll={event => { sheet.scrollOffset.current = event.nativeEvent.contentOffset.y; }}>
@@ -195,10 +229,32 @@ export default function PlaceCard({
             <Text style={[styles.credit, { color: colors.textSecondary }]}>{t('Photos resized for display')}</Text>
           </View>
         )}
+        {(contactPhone || website) && (
+          <View style={[styles.section, { borderTopColor: colors.divider }]}>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Contact')}</Text>
+            {contactPhone && (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Call {name}', { name: place.name })}
+                onPress={() => void Linking.openURL(`tel:${contactPhone}`).catch(() => {})}
+                style={styles.locationAction}>
+                <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Call')}</Text>
+                <Text style={[styles.secondary, { color: colors.textSecondary }]}>{contactPhone}</Text>
+              </Pressable>
+            )}
+            {website && (
+              <Pressable accessibilityRole="link" style={styles.locationAction}
+                onPress={() => void Linking.openURL(website).catch(() => {})}>
+                <Icon name="arrow-up-right" color={colors.accent} size={17} />
+                <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Website')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
         {!!place.hours && (
           <View style={[styles.section, { borderTopColor: colors.divider }]}>
-            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Hours')}</Text>
-            <Text style={[styles.secondary, { color: colors.textSecondary }]} selectable>{place.hours}</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t(place.hoursKind === 'clinic' ? 'Clinic hours' : 'Hours')}</Text>
+            {formatOpeningHours(place.hours, lang, t('Closed'), t('Open 24 hours')).map((line, index) => (
+              <Text key={index} style={[styles.secondary, { color: colors.textSecondary }]} selectable>{line}</Text>
+            ))}
             {arrivalStatus === 'closed' && nowStatus === 'open' && (
               <Text style={[styles.secondary, { color: colors.danger }]}>{t('May be closed by the time you arrive')}</Text>
             )}
@@ -225,6 +281,20 @@ export default function PlaceCard({
             </Pressable>
           )}
         </View>
+        {informationSource && (
+          <View style={[styles.section, { borderTopColor: colors.divider }]}>
+            {place.infoVerifiedOn && (
+              <Text style={[styles.secondary, { color: colors.textSecondary }]}>
+                {t('Last verified {date}', { date: place.infoVerifiedOn })}
+              </Text>
+            )}
+            <Pressable accessibilityRole="link" style={styles.locationAction}
+              onPress={() => void Linking.openURL(informationSource).catch(() => {})}>
+              <Icon name="arrow-up-right" color={colors.accent} size={17} />
+              <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Information source')}</Text>
+            </Pressable>
+          </View>
+        )}
         {features.homeWork && (
           <View style={[styles.section, { borderTopColor: colors.divider }]}>
             <View style={styles.actions}>
@@ -263,7 +333,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.19, shadowRadius: 12, shadowOffset: { width: 0, height: -2 },
     elevation: 10,
   },
-  grabArea: { height: 18, alignItems: 'center', justifyContent: 'center' },
+  grabArea: { height: 32, alignItems: 'center', justifyContent: 'center' },
   grabber: { width: 35, height: 4, borderRadius: 2, opacity: 0.52 },
   peekContent: { paddingHorizontal: 18, paddingTop: 3, gap: 10 },
   page: { ...StyleSheet.absoluteFill, zIndex: 16 },

@@ -33,6 +33,9 @@ type Props = {
   // reading" rather than "stationary"), or null while one isn't available
   // yet (no fix, or the device hasn't reported one this tick).
   speedMph: number | null;
+  bottomInset?: number;
+  viewMode?: 'overview' | 'recenter';
+  onToggleView?: () => void;
   onEnd: () => void;
   /** Share "I'll arrive at …" through the system share sheet (shown while the trip is in progress). */
   onShareEta?: () => void;
@@ -58,6 +61,9 @@ export default function NavigationBar({
   remainingDistanceKm,
   remainingDurationMin,
   speedMph,
+  bottomInset = 0,
+  viewMode = 'overview',
+  onToggleView,
   onEnd,
   onShareEta,
   summaryText = null,
@@ -108,75 +114,80 @@ export default function NavigationBar({
         </View>
       </View>
 
-      {/*
-       * The live speedometer — a real GPS reading (see App.tsx's
-       * navigationSpeedMph/navigation.ts's gpsSpeedToMph), not anything
-       * computed from route data, so it's a dedicated badge rather than
-       * folded into the route-summary bar below: matches Kakao/Naver's own
-       * convention of a glanceable, separate speed dial rather than text
-       * buried in a sentence. Hidden (not just showing a stale "0") while
-       * no real reading is available yet, same reasoning as the travel-time
-       * preview elsewhere in this app degrading to a hint instead of a
-       * guess.
-       */}
-      {roundedSpeedMph !== null && (
-        <View
-          style={[styles.speedBadge, speedLimitMph !== null && roundedSpeedMph > speedLimitMph + 4 && styles.speedBadgeOver]}
-          accessibilityLabel={t('Current speed {mph} miles per hour', { mph: roundedSpeedMph })}>
-          <Text style={styles.speedValue}>{roundedSpeedMph}</Text>
-          <Text style={styles.speedUnit}>{t('mph')}</Text>
-        </View>
-      )}
-
-      {speedLimitMph !== null && (
-        <View style={styles.limitSign} accessibilityLabel={t('Speed limit {mph} miles per hour', { mph: speedLimitMph })}>
-          <Text style={styles.limitValue}>{speedLimitMph}</Text>
-          <Text style={styles.limitUnit}>{t('LIMIT')}</Text>
-        </View>
-      )}
-
-      <View style={[styles.bottomBar, { backgroundColor: colors.card }]}>
-        <View style={styles.summaryBlock}>
-          <View style={styles.summaryRow}>
-            {!arrived && <Icon name={COSTING_ICONS[costing]} color={colors.accent} size={16} />}
-            <Text style={[styles.summary, { color: colors.textPrimary }]}>
-            {arrived
-              ? summaryText ?? t('Trip complete')
-              : t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}
-            </Text>
+      <View pointerEvents="box-none" style={[styles.bottomControls, { bottom: 32 + bottomInset }]}>
+        {!arrived && (roundedSpeedMph !== null || speedLimitMph !== null || onToggleView) && (
+          <View pointerEvents="box-none" style={styles.tripTools}>
+            {roundedSpeedMph !== null && (
+              <View
+                style={[styles.speedBadge, speedLimitMph !== null && roundedSpeedMph > speedLimitMph + 4 && styles.speedBadgeOver]}
+                accessibilityLabel={t('Current speed {mph} miles per hour', { mph: roundedSpeedMph })}>
+                <Text style={styles.speedValue}>{roundedSpeedMph}</Text>
+                <Text style={styles.speedUnit}>{t('mph')}</Text>
+              </View>
+            )}
+            {speedLimitMph !== null && (
+              <View style={styles.limitSign} accessibilityLabel={t('Speed limit {mph} miles per hour', { mph: speedLimitMph })}>
+                <Text style={styles.limitValue}>{speedLimitMph}</Text>
+                <Text style={styles.limitUnit}>{t('LIMIT')}</Text>
+              </View>
+            )}
+            {onToggleView && (
+              <Pressable
+                style={[styles.viewButton, { backgroundColor: colors.card }]}
+                onPress={onToggleView}
+                accessibilityRole="button"
+                accessibilityLabel={viewMode === 'overview' ? t('Show the whole route') : t('Recenter on my position')}>
+                <Icon name={viewMode === 'overview' ? 'map' : 'locate-fixed'} color={colors.accent} size={17} />
+                <Text style={[styles.viewLabel, { color: colors.textPrimary }]}>
+                  {viewMode === 'overview' ? t('Overview') : t('Recenter')}
+                </Text>
+              </Pressable>
+            )}
           </View>
-          {!arrived && arrivalTime && (
-            <Text style={[styles.arrival, { color: colors.accent }]}>
-              {t('Arrive {time} (Belize time)', { time: formatBelizeArrivalTime(arrivalTime, lang) })}
-            </Text>
+        )}
+        <View style={[styles.bottomBar, { backgroundColor: colors.card }]}>
+          <View style={styles.summaryBlock}>
+            <View style={styles.summaryRow}>
+              {!arrived && <Icon name={COSTING_ICONS[costing]} color={colors.accent} size={16} />}
+              <Text style={[styles.summary, { color: colors.textPrimary }]}>
+              {arrived
+                ? summaryText ?? t('Trip complete')
+                : t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}
+              </Text>
+            </View>
+            {!arrived && arrivalTime && (
+              <Text style={[styles.arrival, { color: colors.accent }]}>
+                {t('Arrive {time} (Belize time)', { time: formatBelizeArrivalTime(arrivalTime, lang) })}
+              </Text>
+            )}
+          </View>
+          {onShareEta && !arrived && (
+            <Pressable
+              style={styles.voiceButton}
+              onPress={onShareEta}
+              accessibilityRole="button"
+              accessibilityLabel={t('Share my arrival time')}>
+              <Icon name="share-2" color={colors.textPrimary} size={20} />
+            </Pressable>
           )}
+          {voiceAvailable && (
+            <Pressable
+              style={styles.voiceButton}
+              onPress={onToggleVoice}
+              accessibilityRole="button"
+              accessibilityState={{ selected: voiceOn }}
+              accessibilityLabel={voiceOn ? t('Mute voice guidance') : t('Unmute voice guidance')}>
+              <Icon name={voiceOn ? 'volume-2' : 'volume-x'} color={colors.textPrimary} size={20} />
+            </Pressable>
+          )}
+          <Pressable
+            style={styles.endButton}
+            onPress={onEnd}
+            accessibilityRole="button"
+            accessibilityLabel={t('End navigation')}>
+            <Text style={styles.endLabel}>{t('End')}</Text>
+          </Pressable>
         </View>
-        {onShareEta && !arrived && (
-          <Pressable
-            style={styles.voiceButton}
-            onPress={onShareEta}
-            accessibilityRole="button"
-            accessibilityLabel={t('Share my arrival time')}>
-            <Icon name="share-2" color={colors.textPrimary} size={20} />
-          </Pressable>
-        )}
-        {voiceAvailable && (
-          <Pressable
-            style={styles.voiceButton}
-            onPress={onToggleVoice}
-            accessibilityRole="button"
-            accessibilityState={{ selected: voiceOn }}
-            accessibilityLabel={voiceOn ? t('Mute voice guidance') : t('Unmute voice guidance')}>
-            <Icon name={voiceOn ? 'volume-2' : 'volume-x'} color={colors.textPrimary} size={20} />
-          </Pressable>
-        )}
-        <Pressable
-          style={styles.endButton}
-          onPress={onEnd}
-          accessibilityRole="button"
-          accessibilityLabel={t('End navigation')}>
-          <Text style={styles.endLabel}>{t('End')}</Text>
-        </Pressable>
       </View>
     </>
   );
@@ -215,10 +226,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   speedBadge: {
-    position: 'absolute',
-    bottom: 84, // clear of bottomBar (bottom:32 + its own ~40 height) below
-    left: 12,
-    zIndex: 9,
     width: 62,
     height: 62,
     borderRadius: 31,
@@ -237,10 +244,6 @@ const styles = StyleSheet.create({
     borderColor: '#c0392b',
   },
   limitSign: {
-    position: 'absolute',
-    bottom: 84,
-    left: 82,
-    zIndex: 9,
     width: 52,
     height: 62,
     borderRadius: 8,
@@ -274,12 +277,29 @@ const styles = StyleSheet.create({
     marginTop: -2,
   },
   voiceButton: { minHeight: 44, minWidth: 36, alignItems: 'center', justifyContent: 'center' },
-  bottomBar: {
+  bottomControls: {
     position: 'absolute',
-    bottom: 32,
     left: 12,
-    right: 76, // stay clear of the locate/zoom/satellite buttons on the right
+    right: 76,
     zIndex: 9,
+    gap: 8,
+  },
+  tripTools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  viewButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  viewLabel: { fontSize: 14, fontWeight: '700' },
+  bottomBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',

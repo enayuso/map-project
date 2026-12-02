@@ -1,4 +1,5 @@
-import { airQualityBand, formatTemp, parseForecast } from './api';
+import { SHARING_URL } from '../config';
+import { airQualityBand, formatTemp, parseForecast, weatherRequestUrl } from './api';
 
 describe('formatTemp', () => {
   it('passes Celsius through, rounded, with the C suffix', () => {
@@ -63,4 +64,12 @@ describe('weather forecasts', () => {
   it('uses U.S. AQI category boundaries', () => {
     expect([50, 51, 100, 101, 151, 201, 301].map(aqi => airQualityBand(aqi).index)).toEqual([0, 1, 1, 2, 3, 4, 5]);
   });
+});
+
+it('routes releases through the app gateway and limits the query to coordinates', () => {
+  const prototypeQuery = new URLSearchParams({ current: 'temperature_2m' });
+  expect(weatherRequestUrl('forecast', 17.5, -88.2, prototypeQuery, false))
+    .toBe(`${SHARING_URL}/weather/forecast?lat=17.5&lon=-88.2`);
+  expect(weatherRequestUrl('air-quality', 17.5, -88.2, prototypeQuery, true))
+    .toBe('https://air-quality-api.open-meteo.com/v1/air-quality?current=temperature_2m');
 });

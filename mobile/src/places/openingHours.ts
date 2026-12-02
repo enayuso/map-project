@@ -74,6 +74,32 @@ function parseRules(hours: string): Rule[] | null {
   return rules.length ? rules : null;
 }
 
+/** Render the same supported rules used for status, keeping unfamiliar syntax visible. */
+export function formatOpeningHours(hours: string, lang: string, closed: string, alwaysOpen: string): string[] {
+  if (hours.trim() === '24/7') return [alwaysOpen];
+  const rules = parseRules(hours);
+  if (!rules) return [hours];
+
+  // These dates stand in for weekday and wall-clock labels. UTC prevents the
+  // phone's time zone from shifting the published local schedule.
+  const weekday = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' });
+  const time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+  const dayLabel = (day: number) => weekday.format(new Date(Date.UTC(2026, 0, 4 + day)));
+  const timeLabel = (minutes: number) => time.format(new Date(Date.UTC(2026, 0, 4, 0, minutes)));
+
+  return rules.map(({ days, ranges }) => {
+    const orderedDays = [...days];
+    const consecutive = orderedDays.every((day, i) => i === 0 || day === (orderedDays[i - 1] + 1) % 7);
+    const dayText = consecutive && orderedDays.length > 1
+      ? `${dayLabel(orderedDays[0])}–${dayLabel(orderedDays[orderedDays.length - 1])}`
+      : orderedDays.map(dayLabel).join(', ');
+    const timeText = ranges === 'off'
+      ? closed
+      : ranges.map(([start, end]) => `${timeLabel(start)}–${timeLabel(end)}`).join(', ');
+    return `${dayText}  ${timeText}`;
+  });
+}
+
 /** null = can't tell (unparseable syntax) — callers must show no claim. */
 export function openStatus(hours: string | undefined | null, at: Date = new Date()): OpenStatus | null {
   if (!hours) return null;

@@ -1,0 +1,56 @@
+{
+  "area-453373790": {
+    "expected_name": "Northern Medical Speciality Plaza",
+    "name": "Northern Medical Plaza",
+    "aliases": ["Northern Medical Plaza Orange Walk", "Northern Medical Specialist Plaza"],
+    "address": "Orchid Drive, BSI Field area, Orange Walk Town",
+    "phone": "+5013023708",
+    "website": "https://www.belizenorthernmedical.com/",
+    "hours": "Mo-Fr 08:00-17:00; Sa 08:00-13:00",
+    "hours_kind": "clinic",
+    "info_source_url": "https://www.belizenorthernmedical.com/contact-us",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376471529": {
+    "expected_name": "Orange Walk Town Hall",
+    "name": "Orange Walk Town Council",
+    "aliases": ["Orange Walk Town Hall", "Town Hall"],
+    "address": "Queen Victoria Avenue, Orange Walk Town",
+    "phone": "+5013802053",
+    "website": "https://owtc.org/",
+    "hours": "Mo-Th 08:00-12:00,13:00-16:00; Fr 08:00-12:00,13:00-15:00",
+    "info_source_url": "https://owtc.org/about-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376474857": {
+    "expected_name": "Orange Walk Police",
+    "name": "Orange Walk Police Station",
+    "info_source_url": "https://belizetourismboard.org/wp-content/uploads/2019/10/OW-TDDP-10-1-19.pdf#page=100",
+    "info_verified_on": "2026-12-03"
+  },
+  "area--12933933": {
+    "expected_name": "Northern Regional Hospital",
+    "info_source_url": "https://vsu.gov.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-411401189": {
+    "expected_name": "La Asuncion Radio-diagnostic Center & Medical Lab",
+    "aliases": ["La Asuncion Polyclinic"],
+    "info_source_url": "https://socialsecurity.org.bz/wp-content/uploads/2026/05/SSB-Annual-Report-2024-FINAL.pdf#page=33",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-423700086": {
+    "expected_name": "Fort Cairns Market",
+    "aliases": ["Fort Cairns Market Plaza"],
+    "info_source_url": "https://www.moecst.gov.bz/wp-content/uploads/2024/07/FINAL-Version-3-Belize%4043-National-Calendar-of-Events-1.pdf#page=10",
+    "info_verified_on": "2026-12-03"
+  },
+  "fb551c12-9386-450e-a260-fc89524cc628": {
+    "expected_name": "Queen Elizabeth Park, Orange Walk Town",
+    "name": "Orange Walk Central Park",
+    "aliases": ["Central Park", "Queen Elizabeth Park", "Queen Elizabeth II Park"],
+    "osm_ref": "way/206292135",
+    "info_source_url": "https://belizetourismboard.org/wp-content/uploads/2019/10/OW-TDDP-10-1-19.pdf#page=100",
+    "info_verified_on": "2026-12-03"
+  }
+}

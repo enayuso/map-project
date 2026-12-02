@@ -29,6 +29,19 @@ on the indexing host and pass it as `TYPESENSE_ADMIN_KEY`.
 
 **Street-furniture exclusion**: the export also excludes a fixed list of amenity tags that are never a real destination — `bench`, `waste_basket`, `waste_disposal`, `recycling`, `bicycle_parking`, `bicycle_repair_station`, `fire_hydrant`, `telephone`, `grit_bin` — regardless of whether they carry a name, since OSM contributors sometimes copy the tag itself into the name field (`amenity=bench name=bench`). Found via the app's own Recent Searches surfacing two literal "bench" entries; traced to two OSM nodes whose `name` had since been cleared upstream (so today's base "must have a non-empty name" filter already excludes them), but the fix is intentionally amenity-based, not name-based, so a future re-tagging can't reintroduce the same junk. The list stops short of amenities that *do* show up with real, specific business names in Belize's current data — `drinking_water` (e.g. "Purified Drinking Water Refill", a real refill shop), `vending_machine`, `clock` (e.g. "Orange Walk Clock", a landmark), `shelter`, `hunting_stand` — excluding those wholesale would have dropped genuine destinations, confirmed by checking each candidate tag's actual named rows in PostGIS before deciding.
 
+## Reviewed place details
+
+Keep source-backed corrections in [reviewed_places.json](reviewed_places.json).
+The index builder applies them to the staged collection after importing
+OpenStreetMap and Overture records. Profiles match a source record ID and
+expected name. They can add aliases, addresses, phone numbers, websites, and
+opening hours. An absent record is reported and skipped. An unexpected name
+change stops the update for review.
+
+Clinic hours have their own label in the app. They do not determine the
+open or closed status of the whole facility. Review route entrances before
+changing coordinates. [Orange Walk pilot](../docs/research/19-naver-kakao-follow-up.md#orange-walk-pilot-candidate)
+
 ## Category taxonomy (docs/PLAN.md Phase 2 item 6)
 
 An 18-category fixed enum (`scripts/build_poi_index.py`'s `AMENITY_MAP`/`SHOP_MAP`/`TOURISM_MAP`), sized like Kakao Local API's `category_group_code` model rather than Naver's freeform hierarchical string (see [research/03-geocoding-search.md](../docs/research/03-geocoding-search.md) for why that's the better template to copy). Every document keeps its source OSM tag (`osm_tag` field) for traceability, and anything amenity/shop/tourism-tagged but not explicitly mapped falls into `other` rather than being silently dropped or excluded.

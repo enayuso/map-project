@@ -13,6 +13,7 @@ import {
 import { formatDistanceKm, type NearbyResult } from './categories';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import MapButton from '../map/MapButton';
 import { clearOverlay, setOverlay } from '../overlay/overlayStore';
 
 type Props = {
@@ -20,6 +21,9 @@ type Props = {
   loading: boolean;
   error: string | null;
   categoryLabel: string;
+  radiusKm: number;
+  onBrowseMap: () => void;
+  onRetry: () => void;
   results: NearbyResult[];
   onSelect: (result: NearbyResult) => void;
   onClose: () => void;
@@ -34,6 +38,9 @@ export default function CategoryResultsSheet({
   loading,
   error,
   categoryLabel,
+  radiusKm,
+  onBrowseMap,
+  onRetry,
   results,
   onSelect,
   onClose,
@@ -56,6 +63,10 @@ export default function CategoryResultsSheet({
         </Pressable>
       </View>
 
+      <View style={styles.mapActions}>
+        <MapButton icon="map" flat label={t('Browse on map')} caption={t('Browse on map')} onPress={onBrowseMap} />
+      </View>
+
       {loading && (
         <View style={styles.centerRow}>
           <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -63,11 +74,16 @@ export default function CategoryResultsSheet({
         </View>
       )}
 
-      {error && !loading && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
+      {error && !loading && (
+        <View style={styles.errorRow}>
+          <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+          <MapButton icon="refresh-cw" flat label={t('Retry')} caption={t('Retry')} onPress={onRetry} />
+        </View>
+      )}
 
       {!loading && !error && results.length === 0 && (
         <Text style={[styles.empty, { color: colors.textSecondary }]}>
-          {t('Nothing found within 8 km — try panning the map first.')}
+          {t('Nothing found within {distance}. Move the map to search another area.', { distance: formatDistanceKm(radiusKm) })}
         </Text>
       )}
 
@@ -133,6 +149,8 @@ export default function CategoryResultsSheet({
 }
 
 const styles = StyleSheet.create({
+  mapActions: { alignItems: 'flex-start', marginBottom: 8 },
+  errorRow: { alignItems: 'flex-start', gap: 7 },
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',

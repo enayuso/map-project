@@ -24,12 +24,12 @@ async function fetchConfig(): Promise<Record<string, unknown>> {
   try {
     const res = await fetch(`${SHARING_URL}/config`, { signal: controller.signal });
     if (!res.ok) throw new Error(`config ${res.status}`);
-    const body = (await res.json()) as { config?: unknown } | null;
+    const body = (await res.json()) as { config?: unknown; capabilities?: unknown } | null;
     const config = body?.config;
     if (config === null || typeof config !== 'object' || Array.isArray(config)) {
       throw new Error('Invalid remote configuration');
     }
-    return config as Record<string, unknown>;
+    return { ...config, capabilities: body?.capabilities };
   } finally {
     clearTimeout(timer);
   }
