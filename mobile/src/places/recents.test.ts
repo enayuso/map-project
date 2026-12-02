@@ -15,6 +15,14 @@ describe('recent searches', () => {
     expect((await getRecentSearches()).map(p => p.id)).toEqual(['a', 'b']);
   });
 
+  it('displays old coordinate results without the former map pin prefix', async () => {
+    const oldResult = { ...place('coords:17.5,-88.2'), name: '📍 17.5, -88.2' };
+    const namedPlace = { ...place('osm:42'), name: '📍 Cafe' };
+    await Promise.all([addFavorite(oldResult), addRecentSearch(oldResult), addRecentSearch(namedPlace)]);
+    expect((await getFavorites())[0]).toEqual({ ...oldResult, name: '17.5, -88.2' });
+    expect((await getRecentSearches()).map(result => result.name)).toEqual(['📍 Cafe', '17.5, -88.2']);
+  });
+
   it('can be cleared', async () => {
     await addRecentSearch(place('a'));
     await clearRecentSearches();

@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
@@ -51,7 +52,7 @@ export default function CategoryResultsSheet({
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('Close')}>
-          <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+          <Icon name="x" color={colors.textPrimary} size={18} />
         </Pressable>
       </View>
 
@@ -172,10 +173,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
   },
   centerRow: {
     flexDirection: 'row',

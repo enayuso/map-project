@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import { formatDistance } from '../units/units';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -44,14 +45,14 @@ export default function EmergencyPanel({ visible, loading, unavailable, storms, 
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('🌀 Hurricanes & emergency')}</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('Hurricanes & emergency')}</Text>
             <Pressable
               hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -61,7 +62,7 @@ export default function EmergencyPanel({ visible, loading, unavailable, storms, 
               onPress={() => Linking.openURL(`tel:${NEMO_HOTLINE}`)}
               accessibilityRole="button"
               accessibilityLabel={t('Call the NEMO emergency hotline {number}', { number: NEMO_HOTLINE })}>
-              <Text style={styles.callText}>{t('📞 NEMO emergency hotline: {number}', { number: NEMO_HOTLINE })}</Text>
+              <Text style={styles.callText}>{t('NEMO emergency hotline: {number}', { number: NEMO_HOTLINE })}</Text>
             </Pressable>
 
             <Text style={[styles.section, { color: colors.textPrimary }]}>{t('Active Atlantic storms')}</Text>
@@ -128,7 +129,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   title: { fontSize: 18, fontWeight: '700', flex: 1 },
   closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  closeLabel: { fontSize: 16, fontWeight: '700' },
   callButton: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10 },
   callText: { color: '#ffffff', fontSize: 15, fontWeight: '700', textAlign: 'center' },
   section: { fontSize: 15, fontWeight: '700', marginTop: 16, marginBottom: 6 },

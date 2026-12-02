@@ -260,7 +260,7 @@ export function useMeetup(
             // the participant's last-known position filled in rather than
             // blanking the slot out from under the user mid-session. Also
             // surfaces *why* — found in review: without this, the
-            // "🔴 live" badge just silently disappears with nothing
+            // "live" badge just silently disappears with nothing
             // explaining it, easy to mistake for a UI glitch.
             logError('meetup:liveSharePoll', e, { index });
             setLiveShareCodes(prev => prev.map((c, i) => (i === index ? null : c)));

@@ -44,9 +44,9 @@ export function formatDepth(site: DiveSite): string | null {
 }
 
 export const DIFFICULTY_LABELS: Record<DiveDifficulty, string> = {
-  beginner: '🟢 Beginner',
-  intermediate: '🟡 Intermediate',
-  advanced: '🔴 Advanced',
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced',
 };
 
 /** Human-readable caveat shown per site — the whole point of tracking

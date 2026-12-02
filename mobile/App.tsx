@@ -39,6 +39,7 @@ import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
 import { useRoutePreview } from './src/routing/useRoutePreview';
 import { formatBelizeArrivalTime } from './src/routing/arrivalTime';
 import { useReduceMotion } from './src/theme/useReduceMotion';
+import RouteMapLayers from './src/routing/RouteMapLayers';
 import RoutePanel, { ALTERNATIVES_ROW_HEIGHT, PEEK_HEIGHT as ROUTE_PANEL_PEEK_HEIGHT } from './src/routing/RoutePanel';
 import DirectionsSearchPanel, {
   PANEL_HEIGHT as DIRECTIONS_PANEL_HEIGHT,
@@ -49,6 +50,8 @@ import NavigationBar from './src/routing/NavigationBar';
 import { useLiveActivity } from './src/routing/useLiveActivity';
 import PlaceCard, { type TravelPreview } from './src/places/PlaceCard';
 import SavedPlacesPanel from './src/places/SavedPlacesPanel';
+import Icon from './src/ui/Icon';
+import { surfaces } from './src/ui/surfaces';
 import MapButton from './src/map/MapButton';
 import MapScale from './src/map/MapScale';
 import { useMapZoom } from './src/map/useMapZoom';
@@ -76,7 +79,7 @@ import ListsManagerPanel from './src/lists/ListsManagerPanel';
 import ListViewSheet from './src/lists/ListViewSheet';
 import type { ListPlace } from './src/lists/api';
 import { useLists } from './src/lists/useLists';
-import WeatherWidget from './src/weather/WeatherWidget';
+import WeatherWidget, { WeatherButton } from './src/weather/WeatherWidget';
 import { useWeather } from './src/weather/useWeather';
 import {
   addFavorite,
@@ -117,7 +120,7 @@ import { useSeasonalHighlights } from './src/seasonal/useSeasonalHighlights';
 import ProfilePanel from './src/profile/ProfilePanel';
 import { useProfile } from './src/profile/useProfile';
 import { updateWidgetData } from './src/widget/api';
-import { weatherCodeInfo } from './src/weather/weatherCodes';
+import { weatherCodeInfo, weatherSystemSymbol } from './src/weather/weatherCodes';
 import MoreMenu, { type MoreMenuItem } from './src/menu/MoreMenu';
 import MapStylePanel from './src/menu/MapStylePanel';
 import { useMoreMenu } from './src/menu/useMoreMenu';
@@ -196,7 +199,8 @@ function isInMapArea(lon: number, lat: number): boolean {
 // since fitting around the fully expanded sheet would leave hardly any map
 // visible at all.
 const ROUTE_FIT_PADDING = {
-  top: DIRECTIONS_PANEL_TOP + DIRECTIONS_PANEL_HEIGHT + 20,
+  // Leave room above the route endpoint for its label.
+  top: DIRECTIONS_PANEL_TOP + DIRECTIONS_PANEL_HEIGHT + 46,
   right: 40,
   bottom: ROUTE_PANEL_PEEK_HEIGHT + 20,
   left: 40,
@@ -502,6 +506,9 @@ function App(): React.JSX.Element {
   // rather than firing a reverse-geocode request after every single one.
   const handleRegionDidChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     zoomControls.onRegionChanged(e.nativeEvent);
+    if (!routingActive && !navigationActive && !meetup.active && !measure.active) {
+      weatherFeature.onMapSettled(e.nativeEvent.center);
+    }
     if (e.nativeEvent.userInteraction) setLocationCentered(false);
     hazards.notifyRegionChanged();
     offlineMaps.updateEstimate();
@@ -784,7 +791,7 @@ function App(): React.JSX.Element {
 
   // --- Weather (low-effort polish, not a functional gap — see
   // docs/research/09-kakao-naver-feature-audit.md) ---
-  const weatherFeature = useWeather(mapRef, closeUtilityPanels, FREE_WEATHER_AVAILABLE && features.weather);
+  const weatherFeature = useWeather(BELIZE_CITY, closeUtilityPanels, FREE_WEATHER_AVAILABLE && features.weather);
 
   // --- iOS home screen widget (2026-09-11) ---
   // One-way mirror into a shared App Group store — see src/widget/api.ts's
@@ -794,7 +801,7 @@ function App(): React.JSX.Element {
   useEffect(() => {
     const info = weatherFeature.weather ? weatherCodeInfo(weatherFeature.weather.weatherCode) : null;
     updateWidgetData({
-      weatherEmoji: info?.emoji,
+      weatherSymbol: info ? weatherSystemSymbol(info.icon) : undefined,
       weatherLabel: info?.label,
       tempDisplay: weatherFeature.weather
         ? formatTemp(weatherFeature.weather.tempC, weatherFeature.tempUnit)
@@ -891,7 +898,7 @@ function App(): React.JSX.Element {
   const saveParking = () => {
     moreMenu.close();
     if (!currentPosition) {
-      Alert.alert(translate('Where are you?'), translate('Turn on your location (the 📍 button) and try again.'));
+      Alert.alert(translate('Where are you?'), translate('Use the location button and try again.'));
       return;
     }
     const spot = { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude, savedAt: Date.now() };
@@ -1183,11 +1190,10 @@ function App(): React.JSX.Element {
   // top of the plain search box or each other (closeUtilityPanels above
   // keeps at most one of these four open at a time; this keeps the
   // *other* top-of-screen UI out of their way too).
-  const anyUtilityPanelOpen =
+  const otherUtilityPanelOpen =
     sharing.panelVisible ||
     offlineMaps.visible ||
     lists.managerVisible ||
-    weatherFeature.visible ||
     hazards.reportVisible ||
     ferries.visible ||
     diveSites.active ||
@@ -1198,6 +1204,7 @@ function App(): React.JSX.Element {
     mapStyleMenu.visible ||
     savedPlacesMenu.visible ||
     errorLog.visible;
+  const anyUtilityPanelOpen = otherUtilityPanelOpen || weatherFeature.visible;
 
   // Android hardware/gesture Back: close the top-most thing the user opened,
   // innermost first, instead of letting Back exit the app. (Full-screen
@@ -1255,13 +1262,13 @@ function App(): React.JSX.Element {
   };
 
   const moreMenuItems: MoreMenuItem[] = [
-    { key: 'meetup', icon: '🤝', label: t('Meet Up'), onPress: () => { moreMenu.close(); toggleMeetup(); } },
-    { key: 'measure', icon: '📏', label: t('Measure'), onPress: () => { moreMenu.close(); toggleMeasure(); } },
-    { key: 'mapStyle', icon: '◈', label: t('Map style'), onPress: mapStyleMenu.toggle },
-    { key: 'offline', icon: '⬇️', label: t('Offline maps'), onPress: offlineMaps.toggle },
+    { key: 'meetup', icon: 'handshake', label: t('Meet Up'), onPress: () => { moreMenu.close(); toggleMeetup(); } },
+    { key: 'measure', icon: 'ruler', label: t('Measure'), onPress: () => { moreMenu.close(); toggleMeasure(); } },
+    { key: 'mapStyle', icon: 'layers', label: t('Map style'), onPress: mapStyleMenu.toggle },
+    { key: 'offline', icon: 'download', label: t('Offline maps'), onPress: offlineMaps.toggle },
     {
       key: 'profile',
-      icon: profile.profile ? profile.profile.avatarEmoji : '👤',
+      icon: 'user',
       label: profile.profile ? profile.profile.nickname : translate('Sign in'),
       onPress: profile.toggle,
     },
@@ -1269,7 +1276,7 @@ function App(): React.JSX.Element {
       ? [
           {
             key: 'addWidget',
-            icon: '🧩',
+            icon: 'puzzle' as const,
             label: translate('Add widget to home screen'),
             onPress: async () => {
               moreMenu.close();
@@ -1282,48 +1289,48 @@ function App(): React.JSX.Element {
       : []),
     {
       key: 'language',
-      icon: '🌐',
+      icon: 'languages',
       label: translate('Language: {lang}', {
         lang: languagePreference === 'auto' ? translate('Auto') : languagePreference === 'es' ? 'Español' : 'English',
       }),
       onPress: cycleLanguage,
     },
-    { key: 'units', icon: '📏', label: translate('Units: {units}', { units: translate(units === 'km' ? 'Kilometers' : 'Miles') }), onPress: toggleUnits },
-    { key: 'weather', icon: '🌤️', label: translate('Weather'), onPress: weatherFeature.toggle },
-    { key: 'lists', icon: '📋', label: translate('Saved lists'), onPress: lists.toggleManager },
-    { key: 'sharing', icon: '📡', label: translate('Share my location'), onPress: sharing.toggle },
+    { key: 'units', icon: 'ruler', label: translate('Units: {units}', { units: translate(units === 'km' ? 'Kilometers' : 'Miles') }), onPress: toggleUnits },
+    { key: 'weather', icon: 'cloud-sun', label: translate('Weather'), onPress: weatherFeature.toggle },
+    { key: 'lists', icon: 'list', label: translate('Saved lists'), onPress: lists.toggleManager },
+    { key: 'sharing', icon: 'share-2', label: translate('Share my location'), onPress: sharing.toggle },
     {
       key: 'hazards',
-      icon: '⚠️',
+      icon: 'triangle-alert',
       label: translate('Road hazards'),
       onPress: hazards.toggleLayer,
       active: hazards.layerVisible,
     },
-    { key: 'ferry', icon: '⛴️', label: translate('Ferries & buses'), onPress: ferries.toggle },
+    { key: 'ferry', icon: 'ship', label: translate('Ferries & buses'), onPress: ferries.toggle },
     {
       key: 'dive',
-      icon: '🤿',
+      icon: 'rectangle-goggles',
       label: translate('Dive sites'),
       onPress: diveSites.toggle,
       active: diveSites.active,
     },
-    { key: 'seasonal', icon: '🌴', label: translate('Seasons & festivals'), onPress: seasonal.toggle },
+    { key: 'seasonal', icon: 'calendar-days', label: translate('Seasons & festivals'), onPress: seasonal.toggle },
     ...(parkedSpot
       ? [
           {
             key: 'carRoute',
-            icon: '🚗',
+            icon: 'car' as const,
             label: translate('Directions to my car ({age})', { age: parkedAgeLabel(parkedSpot.savedAt) }),
             onPress: directionsToCar,
           },
-          { key: 'carClear', icon: '🅿️', label: translate('Forget parked spot'), onPress: forgetParking },
+          { key: 'carClear', icon: 'circle-parking' as const, label: translate('Forget parked spot'), onPress: forgetParking },
         ]
-      : [{ key: 'carSave', icon: '🅿️', label: translate('I parked here'), onPress: saveParking }]),
-    { key: 'tour', icon: '👋', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
-    { key: 'emergency', icon: '🌀', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
-    { key: 'legal', icon: '📄', label: translate('Privacy & Terms'), onPress: openLegalDocs },
-    { key: 'contact', icon: '✉️', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
-    { key: 'errorLog', icon: '🐞', label: translate('Error log'), onPress: errorLog.toggle },
+      : [{ key: 'carSave', icon: 'circle-parking' as const, label: translate('I parked here'), onPress: saveParking }]),
+    { key: 'tour', icon: 'compass', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
+    { key: 'emergency', icon: 'cloud-lightning', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
+    { key: 'legal', icon: 'file-text', label: translate('Privacy & Terms'), onPress: openLegalDocs },
+    { key: 'contact', icon: 'mail', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
+    { key: 'errorLog', icon: 'bug', label: translate('Error log'), onPress: errorLog.toggle },
   ];
 
   const clearHistory = () => {
@@ -1333,8 +1340,8 @@ function App(): React.JSX.Element {
     ]);
   };
   const removeFromHistory = (id: string) => void removeRecentSearch(id).then(setRecentSearches);
-  const showBrowseHeader = !routingActive && !navigationActive && !meetup.active && !measure.active && !anyUtilityPanelOpen && !fullPlaceVisible;
-  const showBrowse = showBrowseHeader && !selectedPlace;
+  const showBrowseHeader = !routingActive && !navigationActive && !meetup.active && !measure.active && !otherUtilityPanelOpen && !fullPlaceVisible;
+  const showBrowse = showBrowseHeader && !selectedPlace && !weatherFeature.visible;
   const [browseHeaderHeight, setBrowseHeaderHeight] = useState(0);
   const railBottom = Math.max(28 + bottomInset, insets.bottom + 8);
   const mapHeaderTop = Math.max(48, insets.top + 6);
@@ -1405,13 +1412,27 @@ function App(): React.JSX.Element {
         )}
 
         {origin && (
-          <Marker lngLat={[origin.lon, origin.lat]}>
-            <View style={[styles.pin, styles.originPin]} />
+          <Marker lngLat={[origin.lon, origin.lat]} anchor={route ? 'bottom' : 'center'}>
+            {route ? (
+              <View style={styles.routeMarker} accessibilityLabel={t('Route start')}>
+                <View style={[styles.routeMarkerLabel, { backgroundColor: colors.action, borderColor: colors.card }]}>
+                  <Text style={[styles.routeMarkerText, { color: colors.onAction }]}>{t('Route start')}</Text>
+                </View>
+                <View style={[styles.routeMarkerDot, { backgroundColor: colors.action, borderColor: colors.card }]} />
+              </View>
+            ) : <View style={[styles.pin, styles.originPin]} />}
           </Marker>
         )}
         {destination && (
-          <Marker lngLat={[destination.lon, destination.lat]}>
-            <View style={styles.pin} />
+          <Marker lngLat={[destination.lon, destination.lat]} anchor={route ? 'bottom' : 'center'}>
+            {route ? (
+              <View style={styles.routeMarker} accessibilityLabel={t('Route finish')}>
+                <View style={[styles.routeMarkerLabel, { backgroundColor: '#a5303c', borderColor: colors.card }]}>
+                  <Text style={[styles.routeMarkerText, { color: '#ffffff' }]}>{t('Route finish')}</Text>
+                </View>
+                <View style={[styles.routeMarkerDot, { backgroundColor: '#a5303c', borderColor: colors.card }]} />
+              </View>
+            ) : <View style={styles.pin} />}
           </Marker>
         )}
 
@@ -1469,35 +1490,8 @@ function App(): React.JSX.Element {
             </Marker>
           ))}
 
-        {routeOptions.map((alt, i) =>
-          i === routeIndex ? null : (
-            <GeoJSONSource key={`route-alt-${i}`} id={`route-alt-${i}`} data={alt.geometry}>
-              <Layer
-                id={`route-alt-line-${i}`}
-                type="line"
-                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                paint={{ 'line-color': '#8a8578', 'line-width': 4, 'line-opacity': 0.7 }}
-              />
-            </GeoJSONSource>
-          ),
-        )}
-
-        {route && (
-          <GeoJSONSource id="route" data={route.geometry}>
-            <Layer
-              id="route-casing"
-              type="line"
-              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': scheme === 'dark' ? '#14232d' : '#ffffff', 'line-width': 9 }}
-            />
-            <Layer
-              id="route-line"
-              type="line"
-              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': scheme === 'dark' ? '#48c8b5' : '#006f66', 'line-width': 5 }}
-            />
-          </GeoJSONSource>
-        )}
+        <RouteMapLayers route={route} alternatives={routeOptions} selectedIndex={routeIndex}
+          scheme={scheme} satellite={showSatellite} costing={costing} />
 
         {hazards.layerVisible && <HazardLayer hazards={hazards.list} onSelect={hazards.select} />}
 
@@ -1513,7 +1507,7 @@ function App(): React.JSX.Element {
             .map(stop => (
               <Marker key={stop.name} lngLat={[stop.lon, stop.lat]}>
                 <View style={styles.ferryPin}>
-                  <Text style={styles.ferryPinEmoji}>⛴️</Text>
+                  <Icon name="ship" color="#2b6cb0" size={15} />
                 </View>
               </Marker>
             ))}
@@ -1522,7 +1516,7 @@ function App(): React.JSX.Element {
           diveSites.sites.map(site => (
             <Marker key={site.id} lngLat={[site.lon, site.lat]} onPress={() => handleDiveSiteDirections(site)}>
               <View style={styles.divePin}>
-                <Text style={styles.divePinEmoji}>🤿</Text>
+                <Icon name="rectangle-goggles" color="#2f7d6c" size={15} />
               </View>
             </Marker>
           ))}
@@ -1530,7 +1524,7 @@ function App(): React.JSX.Element {
         {parkedSpot && (
           <Marker lngLat={[parkedSpot.lon, parkedSpot.lat]} onPress={directionsToCar}>
             <View style={styles.parkedPin} accessible accessibilityLabel={translate('My parked car')}>
-              <Text style={styles.divePinEmoji}>🅿️</Text>
+              <Icon name="circle-parking" color="#2b6cb0" size={17} />
             </View>
           </Marker>
         )}
@@ -1541,7 +1535,7 @@ function App(): React.JSX.Element {
             lngLat={[crossing.lon, crossing.lat]}
             onPress={() => borderCrossings.select(crossing)}>
             <View style={styles.borderPin}>
-              <Text style={styles.borderPinEmoji}>🛂</Text>
+              <Icon name="flag" color="#785f30" size={14} />
             </View>
           </Marker>
         ))}
@@ -1552,7 +1546,7 @@ function App(): React.JSX.Element {
             .map(h => (
               <Marker key={h.id} lngLat={[h.location.lon, h.location.lat]}>
                 <View style={styles.seasonalPin}>
-                  <Text style={styles.seasonalPinEmoji}>{h.emoji}</Text>
+                  <Icon name="calendar-days" color="#247739" size={14} />
                 </View>
               </Marker>
             ))}
@@ -1580,18 +1574,18 @@ function App(): React.JSX.Element {
               onRemoveRecent={removeFromHistory}
             />
             {features.directions && (
-              <MapButton glyph="↱" label={t('Directions')} caption={t('Directions')} primary onPress={toggleRouting} />
+              <MapButton icon="route" label={t('Directions')} caption={t('Directions')} primary onPress={toggleRouting} />
             )}
           </View>
           {features.categories && <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />}
-          <MapButton
-            glyph="layers"
-            label={t('Map style')}
-            caption={t('Map style')}
-            onPress={mapStyleMenu.toggle}
-            selected={showSatellite}
-            style={styles.mapStyleButton}
-          />
+          <View pointerEvents="box-none" style={styles.browseTools}>
+            {FREE_WEATHER_AVAILABLE && features.weather && (
+              <WeatherButton weather={weatherFeature.weather} air={weatherFeature.air}
+                unit={weatherFeature.tempUnit} onPress={weatherFeature.toggle} />
+            )}
+            <MapButton icon="layers" label={t('Map style')} caption={t('Map style')}
+              onPress={mapStyleMenu.toggle} selected={showSatellite} style={styles.mapStyleButton} />
+          </View>
         </View>
       )}
 
@@ -1694,8 +1688,9 @@ function App(): React.JSX.Element {
           onPress={toggleNavOverview}
           accessibilityRole="button"
           accessibilityLabel={navFollowing && !navOverview ? t('Show the whole route') : t('Recenter on my position')}>
+          <Icon name={navFollowing && !navOverview ? 'map' : 'locate-fixed'} color={colors.accent} size={17} />
           <Text style={[styles.navViewLabel, { color: colors.textPrimary }]}>
-            {navFollowing && !navOverview ? t('🗺 Overview') : t('◎ Recenter')}
+            {navFollowing && !navOverview ? t('Overview') : t('Recenter')}
           </Text>
         </Pressable>
       )}
@@ -1726,7 +1721,7 @@ function App(): React.JSX.Element {
         voiceOn={voice.voiceOn}
         voiceAvailable={voice.voiceAvailable}
         onToggleVoice={voice.toggleVoice}
-        modeIcon={costing === 'pedestrian' ? '🚶' : costing === 'bicycle' ? '🚲' : '🚗'}
+        costing={costing}
         onEnd={handleEndNavigation}
         onShareEta={
           arrivalTime && destination
@@ -1745,19 +1740,19 @@ function App(): React.JSX.Element {
         <View pointerEvents="box-none" style={[styles.mapRail, { bottom: selectedPlace ? placePeekHeight + 10 : railBottom }]}>
           {showBrowse && (
             <MapButton
-              glyph="···"
+              icon="ellipsis"
               label={t('Map tools')}
               onPress={moreMenu.toggle}
               selected={hazards.layerVisible || diveSites.active}
             />
           )}
-          <View style={[styles.zoomControl, { backgroundColor: colors.card, borderColor: colors.dividerStrong }]}>
-            <MapButton glyph="+" label={t('Zoom in')} onPress={() => zoomControls.step(1)} disabled={!zoomControls.canZoomIn} flush />
+          <View style={[surfaces.floating, surfaces.control, { backgroundColor: colors.card, borderColor: colors.dividerStrong }]}>
+            <MapButton icon="plus" label={t('Zoom in')} onPress={() => zoomControls.step(1)} disabled={!zoomControls.canZoomIn} flush />
             <View style={[styles.zoomDivider, { backgroundColor: colors.dividerStrong }]} />
-            <MapButton glyph="−" label={t('Zoom out')} onPress={() => zoomControls.step(-1)} disabled={!zoomControls.canZoomOut} flush />
+            <MapButton icon="minus" label={t('Zoom out')} onPress={() => zoomControls.step(-1)} disabled={!zoomControls.canZoomOut} flush />
           </View>
           <MapButton
-            glyph="locate"
+            icon="locate-fixed"
             label={t('Show my location')}
             onPress={handleLocateMe}
             busy={flyToLocationPending}
@@ -1769,10 +1764,7 @@ function App(): React.JSX.Element {
       {showBrowse && (
         <View pointerEvents="box-none" style={[styles.browseSecondary, { bottom: railBottom + 30 }]}>
           {zoomControls.scale && <MapScale {...zoomControls.scale} />}
-          {FREE_WEATHER_AVAILABLE && features.weather && (
-            <MapButton glyph="☀" label={t('Weather at map center')} caption={t('Weather')} onPress={weatherFeature.toggle} />
-          )}
-          <MapButton glyph="☆" label={t('Your places')} caption={t('Saved')} onPress={savedPlacesMenu.toggle} />
+          <MapButton icon="bookmark" label={t('Your places')} caption={t('Saved')} onPress={savedPlacesMenu.toggle} />
         </View>
       )}
 
@@ -1788,7 +1780,8 @@ function App(): React.JSX.Element {
               onPress={hazards.openReport}
               accessibilityRole="button"
               accessibilityLabel={t('Report a road hazard')}>
-              <Text style={styles.reportHazardPillLabel}>{t('🚧 Report hazard')}</Text>
+              <Icon name="triangle-alert" color="#FFFFFF" size={17} />
+              <Text style={styles.reportHazardPillLabel}>{t('Report hazard')}</Text>
             </Pressable>
           </View>
         )}
@@ -1829,7 +1822,9 @@ function App(): React.JSX.Element {
         onClose={weatherFeature.close}
         loading={weatherFeature.loading}
         weather={weatherFeature.weather}
-        error={weatherFeature.error}
+        air={weatherFeature.air}
+        failed={weatherFeature.failed}
+        locationName={weatherFeature.locationName}
         onRefresh={weatherFeature.refresh}
         unit={weatherFeature.tempUnit}
         onToggleUnit={weatherFeature.toggleTempUnit}
@@ -2086,6 +2081,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#ffffff',
   },
+  routeMarker: { alignItems: 'center' },
+  routeMarkerLabel: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1.5 },
+  routeMarkerText: { fontSize: 12, fontWeight: '700' },
+  routeMarkerDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, marginTop: 1 },
   originPin: {
     backgroundColor: '#2f9e44',
   },
@@ -2107,9 +2106,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ferryPinEmoji: {
-    fontSize: 13,
-  },
   divePin: {
     width: 26,
     height: 26,
@@ -2119,9 +2115,6 @@ const styles = StyleSheet.create({
     borderColor: '#2f7d6c',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  divePinEmoji: {
-    fontSize: 13,
   },
   parkedPin: {
     width: 28,
@@ -2143,9 +2136,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  borderPinEmoji: {
-    fontSize: 13,
-  },
   seasonalPin: {
     width: 26,
     height: 26,
@@ -2155,9 +2145,6 @@ const styles = StyleSheet.create({
     borderColor: '#2f9e44',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  seasonalPinEmoji: {
-    fontSize: 13,
   },
   offlineStatus: {
     position: 'absolute',
@@ -2193,20 +2180,20 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   browseHeader: { position: 'absolute', left: 0, right: 0, zIndex: 10, gap: 8 },
-  searchRow: { marginHorizontal: 12, flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  searchRow: { marginHorizontal: 14, flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   mapRail: { position: 'absolute', right: 12, alignItems: 'flex-end', gap: 8, zIndex: 8 },
   browseSecondary: { position: 'absolute', left: 12, alignItems: 'flex-start', gap: 8, zIndex: 8 },
-  zoomControl: {
-    borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, shadowColor: '#000',
-    shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4,
-  },
   zoomDivider: { height: StyleSheet.hairlineWidth },
-  mapStyleButton: { alignSelf: 'flex-end', marginRight: 12 },
+  browseTools: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 14 },
+  mapStyleButton: { marginLeft: 'auto' },
   navViewButton: {
     position: 'absolute',
     bottom: 110,
     left: 12,
-    minHeight: 40,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     paddingHorizontal: 14,
     borderRadius: 20,
     justifyContent: 'center',
@@ -2229,6 +2216,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   reportHazardPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    minHeight: 44,
     backgroundColor: '#b3261e',
     borderRadius: 20,
     paddingVertical: 10,

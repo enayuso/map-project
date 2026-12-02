@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -59,7 +60,7 @@ export default function MeetupResultsSheet({
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -89,7 +90,6 @@ export default function MeetupResultsSheet({
                   accessibilityLabel={c.place.name}>
                   <View style={styles.rowHeader}>
                     <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {i === 0 ? '🏆 ' : ''}
                       {c.place.name}
                     </Text>
                     <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{c.place.subtitle}</Text>
@@ -150,10 +150,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
   },
   centerRow: {
     flexDirection: 'row',

@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 /**
  * Views/shares the local error log (./logger.ts) — reached via More >
  * 🐞 Error log. The whole point of persisting errors locally instead of
@@ -46,7 +47,7 @@ export default function ErrorLogPanel({ visible, onClose, entries, onClear }: Pr
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+            <Icon name="x" color={colors.textPrimary} size={18} />
           </Pressable>
         </View>
 
@@ -135,10 +136,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
   },
   subtitle: {
     fontSize: 12,

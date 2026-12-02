@@ -1,79 +1,138 @@
-/**
- * State + handlers for the weather utility panel — low-effort polish, not
- * a functional gap (see docs/research/09-kakao-naver-feature-audit.md).
- * Extracted out of App.tsx — see src/errors/useErrorLog.ts's header
- * comment for why. The iOS home-screen widget's own data-sync effect
- * (App.tsx) reads this hook's `weather`/`tempUnit` alongside the separate
- * favorites feature's own state, so it stays in App.tsx rather than living
- * in here — it's a cross-feature concern, not this feature's own.
- */
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { MapRef } from '@maplibre/maplibre-react-native';
-import { fetchCurrentWeather, type CurrentWeather, type TempUnit } from './api';
+import { useEffect, useRef, useState } from 'react';
+import { fetchAirQuality, fetchCurrentWeather, type AirQuality, type CurrentWeather, type TempUnit } from './api';
 import { getTempUnitPreference, setTempUnitPreference } from './tempUnitPreference';
 import { logError } from '../errors/logger';
-import { translate } from '../i18n/translate';
+import { reverseGeocode } from '../search/api';
 
-export type UseWeather = {
-  visible: boolean;
-  toggle: () => void;
-  close: () => void;
-  loading: boolean;
-  weather: CurrentWeather | null;
-  error: string | null;
-  tempUnit: TempUnit;
-  toggleTempUnit: () => void;
-  refresh: () => Promise<void>;
+const CACHE_AGE = 12 * 60_000;
+const REFRESH_INTERVAL = 15 * 60_000;
+
+function weatherCell([lon, lat]: readonly [number, number]): [number, number] {
+  // Weather models cover several kilometres. Deduplicate small viewport moves.
+  return [Math.round(lon * 50) / 50, Math.round(lat * 50) / 50];
+}
+
+type Snapshot = {
+  weather?: CurrentWeather;
+  air?: AirQuality;
+  loadedAt?: number;
+  failed?: boolean;
+  airUnavailable?: boolean;
 };
 
-export function useWeather(mapRef: RefObject<MapRef | null>, closeUtilityPanels: () => void, enabled: boolean): UseWeather {
+export function useWeather(
+  initialCenter: readonly [number, number],
+  closeUtilityPanels: () => void,
+  enabled: boolean,
+) {
+  const [[lon, lat], setCenter] = useState(() => weatherCell(initialCenter));
+  const lastKey = useRef(`${lon},${lat}`);
+  const cache = useRef(new Map<string, Snapshot>());
+  const [snapshot, setSnapshot] = useState<{ key: string; data: Snapshot }>({ key: '', data: {} });
+  const [location, setLocation] = useState<{ key: string; name?: string }>({ key: '' });
   const [visible, setVisible] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [weather, setWeather] = useState<CurrentWeather | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [tempUnit, setTempUnit] = useState<TempUnit>('C');
-  const inFlight = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const lastManualRevision = useRef(0);
+  const key = `${lon},${lat}`;
 
   useEffect(() => {
-    getTempUnitPreference().then(setTempUnit);
+    let active = true;
+    void getTempUnitPreference().then(value => { if (active) setTempUnit(value); });
+    return () => { active = false; };
   }, []);
 
-  const toggleTempUnit = () => {
-    const next: TempUnit = tempUnit === 'C' ? 'F' : 'C';
-    setTempUnit(next);
-    setTempUnitPreference(next);
-  };
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    let data = { ...cache.current.get(key), failed: false };
+    const manual = revision !== lastManualRevision.current;
+    lastManualRevision.current = revision;
 
-  const refresh = async () => {
-    if (!enabled || inFlight.current) return;
-    inFlight.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      const center = await mapRef.current?.getCenter();
-      if (!center) throw new Error('no map center');
-      const [lon, lat] = center;
-      setWeather(await fetchCurrentWeather(lat, lon));
-    } catch (e) {
-      logError('weather:refresh', e);
-      setWeather(null);
-      setError(translate('Could not check the weather — try again.'));
-    } finally {
-      inFlight.current = false;
-      setLoading(false);
-    }
-  };
+    const publish = (changes: Partial<Snapshot>) => {
+      if (controller.signal.aborted) return;
+      data = { ...data, ...changes };
+      setSnapshot({ key, data });
+    };
+    publish({});
+    const load = () => {
+      publish({ failed: false });
+      void fetchCurrentWeather(lat, lon, controller.signal).then(weather => {
+        publish({ weather, loadedAt: Date.now() });
+        if (controller.signal.aborted) return;
+        if (cache.current.size >= 12 && !cache.current.has(key)) {
+          const oldest = cache.current.keys().next();
+          if (!oldest.done) cache.current.delete(oldest.value);
+        }
+        cache.current.set(key, data);
+      }).catch(error => {
+        if (controller.signal.aborted) return;
+        logError('weather:refresh', error);
+        publish({ failed: true });
+      });
+      void fetchAirQuality(lat, lon, controller.signal).then(air => {
+        publish({ air, airUnavailable: air.pm10 == null && air.pm25 == null });
+        if (!controller.signal.aborted && cache.current.has(key)) {
+          cache.current.set(key, { ...cache.current.get(key), air: data.air, airUnavailable: data.airUnavailable });
+        }
+      }).catch(() => publish({ airUnavailable: !data.air }));
+    };
 
+    const pending = manual || Date.now() - (data.loadedAt ?? 0) > CACHE_AGE
+      ? setTimeout(load, manual ? 0 : 450)
+      : undefined;
+    const interval = setInterval(load, REFRESH_INTERVAL);
+    return () => {
+      controller.abort();
+      clearTimeout(pending);
+      clearInterval(interval);
+    };
+  }, [enabled, key, lat, lon, revision]);
+
+  useEffect(() => {
+    if (!visible || !enabled) return;
+    const controller = new AbortController();
+    void reverseGeocode(lat, lon, controller.signal).then(place => {
+      if (!controller.signal.aborted) setLocation({ key, name: place.locality });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [enabled, key, lat, lon, visible]);
+
+  const data = snapshot.key === key ? snapshot.data : {};
   const toggle = () => {
     if (!enabled) return;
     if (visible) {
       setVisible(false);
-    } else {
-      closeUtilityPanels();
-      setVisible(true);
-      refresh();
+      return;
     }
+    closeUtilityPanels();
+    setVisible(true);
   };
 
-  return { visible: enabled && visible, toggle, close: () => setVisible(false), loading, weather, error, tempUnit, toggleTempUnit, refresh };
+  return {
+    visible: enabled && visible,
+    toggle,
+    close: () => setVisible(false),
+    loading: enabled && !data.weather && !data.failed,
+    weather: data.weather ?? null,
+    air: data.airUnavailable ? undefined : data.air,
+    failed: Boolean(data.failed),
+    locationName: location.key === key ? location.name : undefined,
+    tempUnit,
+    refresh: () => setRevision(value => value + 1),
+    toggleTempUnit: () => {
+      const unit = tempUnit === 'C' ? 'F' : 'C';
+      setTempUnit(unit);
+      void setTempUnitPreference(unit);
+    },
+    onMapSettled: (center: readonly [number, number]) => {
+      if (!enabled || visible) return;
+      const cell = weatherCell(center);
+      const nextKey = cell.join(',');
+      if (nextKey !== lastKey.current) {
+        lastKey.current = nextKey;
+        setCenter(cell);
+      }
+    },
+  };
 }

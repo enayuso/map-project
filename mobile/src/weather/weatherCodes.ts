@@ -6,42 +6,62 @@
  * is hardcoded rather than fetched.
  */
 
+import type { IconName } from '../ui/Icon';
+
+const SYSTEM_SYMBOLS = {
+  sun: 'sun.max',
+  'cloud-sun': 'cloud.sun',
+  cloud: 'cloud',
+  'cloud-fog': 'cloud.fog',
+  'cloud-drizzle': 'cloud.drizzle',
+  'cloud-rain': 'cloud.rain',
+  'cloud-snow': 'cloud.snow',
+  'cloud-lightning': 'cloud.bolt',
+  thermometer: 'thermometer',
+} satisfies Partial<Record<IconName, string>>;
+
+type WeatherIcon = keyof typeof SYSTEM_SYMBOLS;
+
+export function weatherSystemSymbol(icon: WeatherIcon): string {
+  return SYSTEM_SYMBOLS[icon];
+}
+
 export type WeatherCodeInfo = {
-  emoji: string;
+  icon: WeatherIcon;
   label: string;
 };
 
 const CODES: Record<number, WeatherCodeInfo> = {
-  0: { emoji: '☀️', label: 'Clear sky' },
-  1: { emoji: '🌤️', label: 'Mostly clear' },
-  2: { emoji: '⛅', label: 'Partly cloudy' },
-  3: { emoji: '☁️', label: 'Overcast' },
-  45: { emoji: '🌫️', label: 'Fog' },
-  48: { emoji: '🌫️', label: 'Depositing rime fog' },
-  51: { emoji: '🌦️', label: 'Light drizzle' },
-  53: { emoji: '🌦️', label: 'Drizzle' },
-  55: { emoji: '🌦️', label: 'Dense drizzle' },
-  56: { emoji: '🌧️', label: 'Freezing drizzle' },
-  57: { emoji: '🌧️', label: 'Dense freezing drizzle' },
-  61: { emoji: '🌧️', label: 'Light rain' },
-  63: { emoji: '🌧️', label: 'Rain' },
-  65: { emoji: '🌧️', label: 'Heavy rain' },
-  66: { emoji: '🌧️', label: 'Freezing rain' },
-  67: { emoji: '🌧️', label: 'Heavy freezing rain' },
-  71: { emoji: '🌨️', label: 'Light snow' },
-  73: { emoji: '🌨️', label: 'Snow' },
-  75: { emoji: '🌨️', label: 'Heavy snow' },
-  77: { emoji: '🌨️', label: 'Snow grains' },
-  80: { emoji: '🌧️', label: 'Light rain showers' },
-  81: { emoji: '🌧️', label: 'Rain showers' },
-  82: { emoji: '🌧️', label: 'Violent rain showers' },
-  85: { emoji: '🌨️', label: 'Snow showers' },
-  86: { emoji: '🌨️', label: 'Heavy snow showers' },
-  95: { emoji: '⛈️', label: 'Thunderstorm' },
-  96: { emoji: '⛈️', label: 'Thunderstorm with hail' },
-  99: { emoji: '⛈️', label: 'Thunderstorm with heavy hail' },
+  0: { icon: 'sun', label: 'Clear sky' },
+  1: { icon: 'cloud-sun', label: 'Mostly clear' },
+  2: { icon: 'cloud-sun', label: 'Partly cloudy' },
+  3: { icon: 'cloud', label: 'Overcast' },
+  45: { icon: 'cloud-fog', label: 'Fog' },
+  48: { icon: 'cloud-fog', label: 'Depositing rime fog' },
+  51: { icon: 'cloud-drizzle', label: 'Light drizzle' },
+  53: { icon: 'cloud-drizzle', label: 'Drizzle' },
+  55: { icon: 'cloud-drizzle', label: 'Dense drizzle' },
+  56: { icon: 'cloud-rain', label: 'Freezing drizzle' },
+  57: { icon: 'cloud-rain', label: 'Dense freezing drizzle' },
+  61: { icon: 'cloud-rain', label: 'Light rain' },
+  63: { icon: 'cloud-rain', label: 'Rain' },
+  65: { icon: 'cloud-rain', label: 'Heavy rain' },
+  66: { icon: 'cloud-rain', label: 'Freezing rain' },
+  67: { icon: 'cloud-rain', label: 'Heavy freezing rain' },
+  71: { icon: 'cloud-snow', label: 'Light snow' },
+  73: { icon: 'cloud-snow', label: 'Snow' },
+  75: { icon: 'cloud-snow', label: 'Heavy snow' },
+  77: { icon: 'cloud-snow', label: 'Snow grains' },
+  80: { icon: 'cloud-rain', label: 'Light rain showers' },
+  81: { icon: 'cloud-rain', label: 'Rain showers' },
+  82: { icon: 'cloud-rain', label: 'Violent rain showers' },
+  85: { icon: 'cloud-snow', label: 'Snow showers' },
+  86: { icon: 'cloud-snow', label: 'Heavy snow showers' },
+  95: { icon: 'cloud-lightning', label: 'Thunderstorm' },
+  96: { icon: 'cloud-lightning', label: 'Thunderstorm with hail' },
+  99: { icon: 'cloud-lightning', label: 'Thunderstorm with heavy hail' },
 };
 
 export function weatherCodeInfo(code: number): WeatherCodeInfo {
-  return CODES[code] ?? { emoji: '🌡️', label: 'Unknown' };
+  return CODES[code] ?? { icon: 'thermometer', label: 'Unknown' };
 }

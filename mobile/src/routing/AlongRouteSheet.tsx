@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import { formatDistance, formatDistanceWhole } from '../units/units';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -55,14 +56,14 @@ export default function AlongRouteSheet({
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🔍 Search along route')}</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Search along route')}</Text>
             <Pressable
               hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -79,13 +80,14 @@ export default function AlongRouteSheet({
                 accessibilityRole="button"
                 accessibilityLabel={t(c.label)}
                 accessibilityState={{ selected: activeCategory === c.key }}>
+                <Icon name={c.icon} color={activeCategory === c.key ? colors.onTextPrimary : colors.textSecondary} size={16} />
                 <Text
                   style={[
                     styles.chipLabel,
                     activeCategory === c.key && styles.chipLabelActive,
                     { color: activeCategory === c.key ? colors.onTextPrimary : colors.textPrimary },
                   ]}>
-                  {c.emoji} {t(c.label)}
+                  {t(c.label)}
                 </Text>
               </Pressable>
             ))}
@@ -165,16 +167,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
-  },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     marginBottom: 8,
   },
   chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 20,

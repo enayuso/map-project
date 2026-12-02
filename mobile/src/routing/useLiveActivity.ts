@@ -16,8 +16,7 @@ import { syncLiveActivity, endLiveActivity } from './liveActivity';
 import { syncNavNotification, endNavNotification } from './androidNavNotification';
 import { useI18n } from '../i18n/I18nContext';
 import { formatBelizeArrivalTime } from './arrivalTime';
-import { COSTING_LABELS } from './RoutePanel';
-import { maneuverIcon, type UpcomingManeuver } from './navigation';
+import { COSTING_LABELS, maneuverSystemSymbol, type UpcomingManeuver } from './navigation';
 import type { Costing } from './api';
 
 type RemainingTrip = { distanceKm: number; durationMin: number };
@@ -49,23 +48,23 @@ export function useLiveActivity(
       });
       const details = `${distLabel} · ${summary}`;
       const text = arrivalLabel ? `${arrivalLabel} · ${details}` : details;
-      syncNavNotification(`${maneuverIcon(upcomingManeuver.maneuver.type)} ${upcomingManeuver.maneuver.instruction}`, text);
+      syncNavNotification(upcomingManeuver.maneuver.instruction, text);
     }
     if (navigationArrived) {
-      syncLiveActivity(COSTING_LABELS[costing], {
+      syncLiveActivity(t(COSTING_LABELS[costing]), {
         nextInstruction: t("You've arrived"),
         distanceToManeuverKm: 0,
         etaMinutes: 0,
-        maneuverEmoji: '🏁',
+        maneuverSymbol: 'flag.checkered',
       });
       return;
     }
     if (!upcomingManeuver || !remainingTrip) return;
-    syncLiveActivity(COSTING_LABELS[costing], {
+    syncLiveActivity(t(COSTING_LABELS[costing]), {
       nextInstruction: upcomingManeuver.maneuver.instruction,
       distanceToManeuverKm: upcomingManeuver.distanceToManeuverKm,
       etaMinutes: Math.round(remainingTrip.durationMin),
-      maneuverEmoji: maneuverIcon(upcomingManeuver.maneuver.type),
+      maneuverSymbol: maneuverSystemSymbol(upcomingManeuver.maneuver.type),
       arrivalLabel,
     });
   }, [navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalLabel, t]);

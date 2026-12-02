@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { SeasonalHighlight } from './api';
@@ -67,14 +68,14 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🌴 Seasons & festivals')}</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Seasons & festivals')}</Text>
             <Pressable
               hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -98,7 +99,7 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
                   <View key={h.id} style={styles.card}>
                     <View style={styles.cardHeader}>
                       <Text style={[styles.highlightName, { color: colors.textPrimary }]}>
-                        {h.emoji} {localized(h, 'name', lang)}
+                        {localized(h, 'name', lang)}
                       </Text>
                       <View style={[styles.statusBadge, { backgroundColor: statusColor(status, colors) }]}>
                         <Text style={styles.statusBadgeText}>{t(h.kind === 'festival' ? FESTIVAL_STATUS_LABEL[status] : STATUS_LABEL[status])}</Text>
@@ -157,10 +158,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
   },
   hint: {
     fontSize: 12,

@@ -27,7 +27,7 @@ struct NavigationActivityAttributes: ActivityAttributes {
     /// Emoji for the upcoming maneuver, reusing the same mapping already
     /// established in src/routing/navigation.ts's MANEUVER_ICONS, computed
     /// on the JS side and passed through rather than duplicated in Swift.
-    var maneuverEmoji: String
+    var maneuverSymbol: String?
     /// Localized Belize arrival time. Optional for activities created before this field existed.
     var arrivalLabel: String?
   }

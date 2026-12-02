@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Image, Linking, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDistance } from '../units/units';
 import { setHome, setWork, useHomeWork } from './homeWork';
@@ -10,7 +10,10 @@ import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
 import type { SearchResult } from '../search/api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import Icon from '../ui/Icon';
 import MapButton from '../map/MapButton';
+import { useReduceMotion } from '../theme/useReduceMotion';
+import { usePlaceSheetGesture } from './usePlaceSheetGesture';
 
 export type TravelPreview =
   | { status: 'unavailable' }
@@ -46,6 +49,8 @@ export default function PlaceCard({
   const { top, bottom } = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const wasVisible = useRef(false);
+  const reduceMotion = useReduceMotion();
+  const sheet = usePlaceSheetGesture(expanded, visible && !!place, reduceMotion, height, onExpand, onCollapse);
 
   useEffect(() => {
     // This sheet lives in the map window so the map remains interactive
@@ -86,19 +91,17 @@ export default function PlaceCard({
   const actions = (
     <View style={styles.actions}>
       {features.directions && (
-        <>
-          <MapButton glyph="↱" label={t('Directions to here')} caption={t('Directions')} onPress={onDirections} primary />
-          {expanded && <MapButton glyph="↗" label={t('Directions from here')} caption={t('From here')} onPress={onDirectionsFrom} />}
-        </>
+        <MapButton icon="route" flat label={t('Directions to here')} caption={t('Directions')} onPress={onDirections} primary />
       )}
       <MapButton
-        glyph={isFavorite ? '★' : '☆'}
+        icon={isFavorite ? 'check' : 'bookmark'}
+        flat
         label={isFavorite ? t('Remove from favorites') : t('Add to favorites')}
         caption={t(isFavorite ? 'Saved' : 'Save')}
         selected={isFavorite}
         onPress={onToggleFavorite}
       />
-      <MapButton glyph="↑" label={t('Share place')} caption={t('Share')} onPress={share} />
+      <MapButton icon="share-2" flat label={t('Share place')} caption={t('Share')} onPress={share} />
     </View>
   );
 
@@ -113,7 +116,7 @@ export default function PlaceCard({
             <Text numberOfLines={expanded ? undefined : 1} style={[styles.secondary, { color: colors.textSecondary }]}>{previewLine}</Text>
           )}
         </View>
-        <MapButton glyph="×" label={t('Close place')} onPress={onClose} flush />
+        <MapButton icon="x" label={t('Close place')} onPress={onClose} flush />
       </View>
       {(nowStatus || travel) && (
         <View style={styles.metadata}>
@@ -131,31 +134,43 @@ export default function PlaceCard({
 
   if (!expanded) {
     return (
-      <View
+      <Animated.View
+        {...sheet.panHandlers}
         onLayout={event => onPeekHeightChange(event.nativeEvent.layout.height)}
-        style={[styles.peek, { backgroundColor: colors.card, maxHeight: height * 0.62, paddingBottom: Math.max(bottom, 12) }]}>
+        style={[styles.peek, { backgroundColor: colors.card, borderColor: colors.dividerStrong, maxHeight: height * 0.62, paddingBottom: Math.max(bottom, 12) }]}>
+        <View style={styles.grabArea} importantForAccessibility="no">
+          <View style={[styles.grabber, { backgroundColor: colors.textSecondary }]} />
+        </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.peekContent} bounces={false}>
           {summary}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('Open place details')}
             onPress={onExpand}
-            style={[styles.link, { borderTopColor: colors.divider }]}>
-            <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Place details')}  ›</Text>
+            style={[styles.detailsLink, { borderTopColor: colors.divider }]}>
+            <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Place details')}</Text>
+            <Icon name="chevron-right" color={colors.accent} size={17} />
           </Pressable>
         </ScrollView>
-      </View>
+      </Animated.View>
     );
   }
 
   return (
-    <View accessibilityViewIsModal style={[styles.page, { backgroundColor: colors.card, paddingTop: top, paddingBottom: bottom }]}>
+    <Animated.View
+      {...sheet.panHandlers}
+      accessibilityViewIsModal
+      style={[styles.page, { backgroundColor: colors.card, paddingTop: top, paddingBottom: bottom, transform: [{ translateY: sheet.translateY }] }]}>
       <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+      <View style={styles.grabArea} importantForAccessibility="no">
+        <View style={[styles.grabber, { backgroundColor: colors.textSecondary }]} />
+      </View>
       <View style={[styles.pageHeader, { borderBottomColor: colors.divider }]}>
-        <MapButton glyph="‹" label={t('Back to map preview')} caption={t('Map')} onPress={onCollapse} flush />
+        <MapButton icon="chevron-left" label={t('Back to map preview')} caption={t('Map')} onPress={sheet.collapse} flush />
         <Text accessibilityRole="header" style={[styles.metadataLabel, { color: colors.textPrimary }]}>{t('Place details')}</Text>
       </View>
-      <ScrollView contentContainerStyle={styles.pageContent}>
+      <ScrollView contentContainerStyle={styles.pageContent} bounces={false} scrollEventThrottle={16}
+        onScroll={event => { sheet.scrollOffset.current = event.nativeEvent.contentOffset.y; }}>
         {summary}
         {!!photos?.length && (
           <View style={[styles.section, { borderTopColor: colors.divider }]}>
@@ -185,7 +200,7 @@ export default function PlaceCard({
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Hours')}</Text>
             <Text style={[styles.secondary, { color: colors.textSecondary }]} selectable>{place.hours}</Text>
             {arrivalStatus === 'closed' && nowStatus === 'open' && (
-              <Text style={[styles.secondary, { color: colors.danger }]}>{t('⚠️ May be closed by the time you arrive')}</Text>
+              <Text style={[styles.secondary, { color: colors.danger }]}>{t('May be closed by the time you arrive')}</Text>
             )}
             {arrivalStatus === 'open' && nowStatus === 'closed' && (
               <Text style={[styles.secondary, { color: colors.accent }]}>{t('Should be open by the time you arrive')}</Text>
@@ -198,8 +213,15 @@ export default function PlaceCard({
           <Text selectable style={[styles.secondary, { color: colors.textSecondary }]}>{coordinates}</Text>
           {!!plusCode && (
             <Pressable accessibilityRole="button" onPress={() => void Share.share({ message: plusCode }).catch(() => {})}
-              accessibilityLabel={t('Share Plus Code {code}', { code: plusCode })} style={styles.link}>
+              accessibilityLabel={t('Share Plus Code {code}', { code: plusCode })} style={styles.locationAction}>
+              <Icon name="share-2" color={colors.accent} size={17} />
               <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Plus Code: {code}  ·  Share', { code: plusCode })}</Text>
+            </Pressable>
+          )}
+          {features.directions && (
+            <Pressable accessibilityRole="button" onPress={onDirectionsFrom} style={styles.locationAction}>
+              <Icon name="arrow-up-right" color={colors.accent} size={18} />
+              <Text style={[styles.metadataLabel, { color: colors.accent }]}>{t('Directions from here')}</Text>
             </Pressable>
           )}
         </View>
@@ -211,7 +233,8 @@ export default function PlaceCard({
                 return (
                   <MapButton
                     key={slot}
-                    glyph={saved ? '✓' : '+'}
+                    icon={saved ? 'check' : slot === 'home' ? 'house' : 'briefcase-business'}
+                    flat
                     label={t(saved ? (slot === 'home' ? 'Remove Home' : 'Remove Work') : (slot === 'home' ? 'Set as Home' : 'Set as Work'))}
                     caption={t(saved ? (slot === 'home' ? 'Home' : 'Work') : (slot === 'home' ? 'Set as Home' : 'Set as Work'))}
                     selected={saved}
@@ -228,28 +251,33 @@ export default function PlaceCard({
           </Pressable>
         )}
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   peek: {
     position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 13,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    borderTopLeftRadius: 26, borderTopRightRadius: 26,
+    borderTopWidth: StyleSheet.hairlineWidth,
     shadowColor: '#000', shadowOpacity: 0.19, shadowRadius: 12, shadowOffset: { width: 0, height: -2 },
     elevation: 10,
   },
-  peekContent: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
+  grabArea: { height: 18, alignItems: 'center', justifyContent: 'center' },
+  grabber: { width: 35, height: 4, borderRadius: 2, opacity: 0.52 },
+  peekContent: { paddingHorizontal: 18, paddingTop: 3, gap: 10 },
   page: { ...StyleSheet.absoluteFill, zIndex: 16 },
   pageHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 9 },
-  pageContent: { padding: 16, gap: 16 },
+  pageContent: { padding: 18, gap: 20 },
   heading: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   headingText: { flex: 1, paddingTop: 5, gap: 4 },
-  name: { fontSize: 22, fontWeight: '800' },
+  name: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   secondary: { fontSize: 14 },
   metadata: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   metadataLabel: { fontSize: 14, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  detailsLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth },
+  locationAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   link: { minHeight: 44, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth },
   section: { paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, gap: 7 },
   gallery: { gap: 12 },

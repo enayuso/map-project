@@ -21,7 +21,7 @@ export type LiveActivityUpdate = {
   nextInstruction: string;
   distanceToManeuverKm: number;
   etaMinutes: number;
-  maneuverEmoji: string;
+  maneuverSymbol: string;
   arrivalLabel?: string;
 };
 

@@ -17,7 +17,7 @@ import { NativeModules, Platform } from 'react-native';
 const { WidgetDataModule } = NativeModules;
 
 export type WidgetUpdate = {
-  weatherEmoji?: string;
+  weatherSymbol?: string;
   weatherLabel?: string;
   tempDisplay?: string;
   favorites: { name: string; subtitle: string }[];

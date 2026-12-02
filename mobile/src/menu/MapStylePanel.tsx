@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
 import { useTheme } from '../theme/ThemeContext';
+import Icon from '../ui/Icon';
 import MoreMenu from './MoreMenu';
 
 const APPEARANCE_OPTIONS = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const;
@@ -27,10 +28,11 @@ export default function MapStylePanel({ visible, onClose, satelliteAvailable, sa
       accessibilityState={{ checked: selected }}
       onPress={onPress}
       style={[styles.option, {
-        borderColor: selected ? colors.textPrimary : colors.dividerStrong,
-        backgroundColor: selected ? colors.textPrimary : colors.card,
+        borderColor: selected ? colors.accent : colors.dividerStrong,
+        backgroundColor: selected ? colors.selected : colors.card,
       }]}>
-      <Text style={[styles.optionLabel, { color: selected ? colors.onTextPrimary : colors.textPrimary }]}>{t(label)}</Text>
+      {selected && <Icon name="check" color={colors.accent} size={16} />}
+      <Text style={[styles.optionLabel, { color: selected ? colors.accent : colors.textPrimary }]}>{t(label)}</Text>
     </Pressable>
   );
 
@@ -60,6 +62,8 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: {
     flexGrow: 1,
+    flexDirection: 'row',
+    gap: 6,
     minHeight: 44,
     borderWidth: 1,
     borderRadius: 14,

@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTextPrompt } from '../modals/useTextPrompt';
@@ -36,7 +37,7 @@ type Props = {
   // Kakao-style fusion of live location sharing with this calculator — see
   // useMeetup.ts's fillFromSharedCode doc comment. liveShareCodes[index]
   // being non-null means that slot is actively poll-refreshed, shown here
-  // as a small "🔴 live" badge next to the participant's name.
+  // as a small "live" badge next to the participant's name.
   onUseSharedLocation: (index: number, code: string) => void;
   liveShareCodes: (string | null)[];
   sharedLocationError: string | null;
@@ -107,14 +108,14 @@ export default function MeetupPanel({
       {dialog}
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🤝 Find a meeting point')}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Find a meeting point')}</Text>
           <Pressable
             hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+            <Icon name="x" color={colors.textPrimary} size={18} />
           </Pressable>
         </View>
 
@@ -138,13 +139,13 @@ export default function MeetupPanel({
                 onSelect={result => onSelectParticipant(index, result)}
                 recentSearches={recentSearches}
                 favorites={favorites}
-                extraShortcuts={[{ label: translate('📍 Use current location'), onPress: () => onUseCurrentLocation(index) }]}
+                extraShortcuts={[{ label: translate('Use current location'), icon: 'locate-fixed', onPress: () => onUseCurrentLocation(index) }]}
               />
               {liveShareCodes[index] && (
                 <Text
                   style={[styles.liveBadge, { color: colors.accent }]}
                   accessibilityLabel={t('Live shared location, updating automatically')}>
-                  {t('🔴 live')}
+                  {t('live')}
                 </Text>
               )}
               {/*
@@ -177,7 +178,7 @@ export default function MeetupPanel({
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={`Use a shared location for person ${index + 1}`}>
-                  <Text style={styles.rowButtonEmoji}>📡</Text>
+                  <Icon name="share-2" color={colors.accent} size={18} />
                 </Pressable>
               )}
               {participant && (
@@ -197,7 +198,7 @@ export default function MeetupPanel({
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove person ${index + 1}`}>
-                  <Text style={[styles.rowButtonLabel, { color: colors.textSecondary }]}>🗑</Text>
+                  <Icon name="trash-2" color={colors.textSecondary} size={18} />
                 </Pressable>
               )}
             </View>
@@ -273,10 +274,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
   },
   divider: {
     height: StyleSheet.hairlineWidth,

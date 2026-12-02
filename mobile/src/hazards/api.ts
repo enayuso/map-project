@@ -18,20 +18,11 @@ import { SHARING_URL } from '../config';
 export type HazardType = 'flooding' | 'washout' | 'checkpoint' | 'crash' | 'hazard';
 
 export const HAZARD_TYPE_LABELS: Record<HazardType, string> = {
-  flooding: '🌊 Flooding',
-  washout: '🕳️ Washed-out road',
-  checkpoint: '🚧 Checkpoint',
-  crash: '💥 Crash',
-  hazard: '⚠️ Other hazard',
-};
-
-/** Just the emoji, for map markers — HAZARD_TYPE_LABELS' text is for UI rows. */
-export const HAZARD_TYPE_EMOJI: Record<HazardType, string> = {
-  flooding: '🌊',
-  washout: '🕳️',
-  checkpoint: '🚧',
-  crash: '💥',
-  hazard: '⚠️',
+  flooding: 'Flooding',
+  washout: 'Washed-out road',
+  checkpoint: 'Checkpoint',
+  crash: 'Crash',
+  hazard: 'Other hazard',
 };
 
 export type HazardReport = {

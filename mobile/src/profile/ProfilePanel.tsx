@@ -1,3 +1,4 @@
+import Icon, { type IconName } from '../ui/Icon';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import appleAuth, { AppleButton } from '@invertase/react-native-apple-authentication';
@@ -28,6 +29,19 @@ import { translate } from '../i18n/translate';
 const PASSWORD_MIN_LENGTH = 8;
 
 type AuthMode = 'signup' | 'login';
+
+const AVATAR_VISUALS: Record<(typeof AVATAR_EMOJI_CHOICES)[number], { icon: IconName; name: string }> = {
+  '🧭': { icon: 'compass', name: 'Compass' },
+  '🐢': { icon: 'waves', name: 'Waves' },
+  '🦜': { icon: 'bird', name: 'Bird' },
+  '🦞': { icon: 'shrimp', name: 'Shrimp' },
+  '🐬': { icon: 'fish', name: 'Fish' },
+  '🌴': { icon: 'tree-palm', name: 'Palm tree' },
+  '🏝️': { icon: 'umbrella', name: 'Umbrella' },
+  '⛵': { icon: 'sailboat', name: 'Sailboat' },
+  '🦋': { icon: 'sun', name: 'Sun' },
+  '🐆': { icon: 'paw-print', name: 'Paw print' },
+};
 
 type Props = {
   visible: boolean;
@@ -140,14 +154,14 @@ export default function ProfilePanel({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('👤 Profile')}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Profile')}</Text>
           <Pressable
             hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+            <Icon name="x" color={colors.textPrimary} size={18} />
           </Pressable>
         </View>
 
@@ -158,7 +172,7 @@ export default function ProfilePanel({
             {!profile.emailVerified && (
               <View style={[styles.verifyBanner, { backgroundColor: colors.divider }]}>
                 <Text style={[styles.verifyBannerText, { color: colors.textPrimary }]}>
-                  {t('📧 Enter the code sent to your email to verify your account.')}
+                  {t('Enter the code sent to your email to verify your account.')}
                 </Text>
                 <View style={styles.verifyRow}>
                   <TextInput
@@ -213,9 +227,9 @@ export default function ProfilePanel({
                   ]}
                   onPress={() => onUpdateAvatar(choice)}
                   accessibilityRole="button"
-                  accessibilityLabel={t('Use {emoji} as your avatar', { emoji: choice })}
+                  accessibilityLabel={t('Use {icon} as your avatar', { icon: t(AVATAR_VISUALS[choice].name) })}
                   accessibilityState={{ selected: choice === profile.avatarEmoji }}>
-                  <Text style={styles.avatarEmoji}>{choice}</Text>
+                  <Icon name={AVATAR_VISUALS[choice].icon} color={colors.accent} />
                 </Pressable>
               ))}
             </View>
@@ -431,10 +445,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
-  },
   loadingSpinner: {
     marginVertical: 12,
   },
@@ -477,9 +487,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   avatarChoice: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
@@ -489,9 +499,6 @@ const styles = StyleSheet.create({
   },
   avatarChoiceSelected: {
     borderWidth: 2,
-  },
-  avatarEmoji: {
-    fontSize: 20,
   },
   label: {
     fontSize: 12,

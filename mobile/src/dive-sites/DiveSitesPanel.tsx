@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DIFFICULTY_LABELS, formatDepth, POSITION_SOURCE_LABELS, type DiveSite } from './api';
@@ -37,14 +38,14 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
         />
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('🤿 Dive sites')}</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Dive sites')}</Text>
             <Pressable
               hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -86,7 +87,7 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
                         onPress={() => onDirections(site)}
                         accessibilityRole="button"
                         accessibilityLabel={`Directions to ${site.name}`}>
-                        <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('🧭 Directions')}</Text>
+                        <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('Directions')}</Text>
                       </Pressable>
                       <Text style={styles.lastVerified}>{t('Verified {date}', { date: site.lastVerifiedAt })}</Text>
                     </View>
@@ -138,10 +139,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
   },
   hint: {
     fontSize: 12,

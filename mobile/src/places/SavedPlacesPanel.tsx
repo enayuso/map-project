@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Icon from '../ui/Icon';
 import MoreMenu from '../menu/MoreMenu';
 import type { SearchResult } from '../search/api';
 import { useI18n } from '../i18n/I18nContext';
@@ -35,7 +36,8 @@ export default function SavedPlacesPanel({
             accessibilityState={{ selected: tab === label }}
             onPress={() => setTab(label)}
             style={[styles.tab, tab === label && { backgroundColor: colors.card }]}>
-            <Text style={[styles.tabLabel, { color: colors.textPrimary }]}>{t(label)}</Text>
+            <Icon name={label === 'Saved' ? 'bookmark' : 'history'} color={tab === label ? colors.accent : colors.textSecondary} size={17} />
+            <Text style={[styles.tabLabel, { color: tab === label ? colors.accent : colors.textSecondary }]}>{t(label)}</Text>
           </Pressable>
         ))}
       </View>
@@ -56,7 +58,7 @@ export default function SavedPlacesPanel({
               accessibilityLabel={t('Remove {place} from recent places', { place: place.name })}
               onPress={() => onRemoveRecent(place.id)}
               style={styles.remove}>
-              <Text style={[styles.removeLabel, { color: colors.textSecondary }]}>×</Text>
+              <Icon name="x" color={colors.textSecondary} size={18} />
             </Pressable>
           )}
         </View>
@@ -77,13 +79,12 @@ export default function SavedPlacesPanel({
 
 const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', padding: 3, borderRadius: 14, marginBottom: 8 },
-  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, paddingHorizontal: 8 },
+  tab: { flex: 1, minHeight: 44, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 11, paddingHorizontal: 8 },
   tabLabel: { fontSize: 14, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   place: { flex: 1, minHeight: 48, justifyContent: 'center', paddingVertical: 9, gap: 3 },
   name: { fontSize: 15, fontWeight: '700' },
   remove: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  removeLabel: { fontSize: 22 },
   empty: { paddingVertical: 20 },
   link: { minHeight: 48, justifyContent: 'center' },
 });

@@ -30,6 +30,7 @@ type NominatimHit = {
   lon: string;
   osm_id?: number;
   osm_type?: string;
+  address?: Partial<Record<'city' | 'town' | 'village' | 'municipality' | 'hamlet', string>>;
   addresstype?: string;
   type?: string;
 };
@@ -162,9 +163,12 @@ export function mergeSearchResults(query: string, places: SearchResult[], pois: 
  */
 export function reverseGeocode(lat: number, lon: number, parent?: AbortSignal): Promise<SearchResult> {
   return withRequestTimeout(async signal => {
-    const res = await fetch(`${NOMINATIM_URL}/reverse?lat=${lat}&lon=${lon}&format=jsonv2`, { signal });
+    const res = await fetch(`${NOMINATIM_URL}/reverse?lat=${lat}&lon=${lon}&format=jsonv2&addressdetails=1`, { signal });
     if (!res.ok) throw new Error(`Nominatim ${res.status}`);
-    return { ...placeFromHit(await res.json()), lat, lon };
+    const hit: NominatimHit = await res.json();
+    const address = hit.address;
+    const locality = address?.city || address?.town || address?.village || address?.hamlet || address?.municipality;
+    return { ...placeFromHit(hit), lat, lon, locality };
   }, SEARCH_TIMEOUT_MS, parent);
 }
 
@@ -184,7 +188,7 @@ export async function searchAll(
     return [
       {
         id: `coords:${coords.lat.toFixed(5)},${coords.lon.toFixed(5)}`,
-        name: `📍 ${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`,
+        name: `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`,
         subtitle: 'Coordinates',
         lat: coords.lat,
         lon: coords.lon,
@@ -197,7 +201,7 @@ export async function searchAll(
     return [
       {
         id: `pluscode:${plus.code}`,
-        name: `📍 ${plus.code}`,
+        name: `${plus.code}`,
         subtitle: 'Plus Code',
         lat: plus.lat,
         lon: plus.lon,

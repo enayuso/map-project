@@ -14,7 +14,7 @@ struct BelizeMapWidgetsLiveActivity: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Text(context.state.maneuverEmoji).font(.title2)
+          Image(systemName: context.state.maneuverSymbol ?? "arrow.up").accessibilityHidden(true).font(.title2)
         }
         DynamicIslandExpandedRegion(.trailing) {
           Text("\(context.state.etaMinutes) min").font(.headline)
@@ -30,11 +30,11 @@ struct BelizeMapWidgetsLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        Text(context.state.maneuverEmoji)
+        Image(systemName: context.state.maneuverSymbol ?? "arrow.up").accessibilityHidden(true)
       } compactTrailing: {
         Text("\(context.state.etaMinutes)m")
       } minimal: {
-        Text(context.state.maneuverEmoji)
+        Image(systemName: context.state.maneuverSymbol ?? "arrow.up").accessibilityHidden(true)
       }
     }
   }
@@ -46,7 +46,7 @@ private struct LockScreenView: View {
 
   var body: some View {
     HStack(spacing: 14) {
-      Text(context.state.maneuverEmoji)
+      Image(systemName: context.state.maneuverSymbol ?? "arrow.up").accessibilityHidden(true)
         .font(.system(size: 34))
       VStack(alignment: .leading, spacing: 4) {
         Text(context.state.nextInstruction)

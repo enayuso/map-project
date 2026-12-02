@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTextPrompt } from '../modals/useTextPrompt';
@@ -79,7 +80,7 @@ export default function ListsManagerPanel({
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
-            {mode === 'menu' ? '📋 Shared lists' : 'Choose places'}
+            {mode === 'menu' ? t('Shared lists') : t('Choose places')}
           </Text>
           <Pressable
             hitSlop={10}
@@ -87,14 +88,14 @@ export default function ListsManagerPanel({
             onPress={mode === 'select' ? () => setMode('menu') : onClose}
             accessibilityRole="button"
             accessibilityLabel={mode === 'select' ? t('Back') : t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{mode === 'select' ? '‹' : '✕'}</Text>
+            <Icon name={mode === 'select' ? 'chevron-left' : 'x'} color={colors.textPrimary} size={18} />
           </Pressable>
         </View>
 
         {mode === 'menu' ? (
           <>
             {favorites.length === 0 ? (
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Save some places (★) first — a list is a named subset of those.')}</Text>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Save places to add them to a list.')}</Text>
             ) : (
               <Pressable
                 style={[styles.actionButton, { backgroundColor: colors.textPrimary }]}
@@ -243,10 +244,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 15,
-    color: '#3a3226',
   },
   hint: {
     fontSize: 12,

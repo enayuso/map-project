@@ -2,12 +2,13 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Icon, { type IconName } from '../ui/Icon';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
 export type MoreMenuItem = {
   key: string;
-  icon: string;
+  icon: IconName;
   label: string;
   onPress: () => void;
   /** Shows an "On" pill — for persistent map-layer toggles (hazards, dive
@@ -47,7 +48,7 @@ export default function MoreMenu({ visible, onClose, items = [], title = 'Map to
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+            <Icon name="x" color={colors.textPrimary} />
           </Pressable>
         </View>
 
@@ -65,11 +66,13 @@ export default function MoreMenu({ visible, onClose, items = [], title = 'Map to
               accessibilityRole="button"
               accessibilityLabel={item.label}
               accessibilityState={item.active !== undefined ? { selected: item.active } : undefined}>
-              <Text style={styles.icon}>{item.icon}</Text>
+              <View style={[styles.iconTile, { backgroundColor: item.active ? colors.selected : colors.divider }]}>
+                <Icon name={item.icon} color={item.active ? colors.accent : colors.textPrimary} size={19} />
+              </View>
               <Text style={[styles.label, { color: colors.textPrimary }]}>{item.label}</Text>
               {item.active && (
-                <View style={styles.activePill}>
-                  <Text style={styles.activePillText}>{t('On')}</Text>
+                <View style={[styles.activePill, { backgroundColor: colors.selected }]}>
+                  <Text style={[styles.activePillText, { color: colors.accent }]}>{t('On')}</Text>
                 </View>
               )}
             </Pressable>
@@ -108,9 +111,9 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '700',
-    color: '#3a3226',
+    letterSpacing: -0.35,
   },
   closeButton: {
     width: 44,
@@ -120,23 +123,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
+    minHeight: 56,
+    paddingVertical: 6,
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#f0ede4',
   },
   rowLast: {
     borderBottomWidth: 0,
   },
-  icon: {
-    fontSize: 20,
-    width: 30,
+  iconTile: {
+    width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
   },
   label: {
     flex: 1,

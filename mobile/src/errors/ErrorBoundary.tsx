@@ -12,6 +12,7 @@
  * App.tsx) or native crashes (below the JS bridge entirely — see
  * logger.ts's header comment).
  */
+import Icon from '../ui/Icon';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { logError } from './logger';
@@ -44,7 +45,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
     if (this.state.hasError) {
       return (
         <View style={styles.container}>
-          <Text style={styles.emoji}>⚠️</Text>
+          <Icon name="triangle-alert" size={38} color="#B3261E" />
           <Text style={styles.title}>{translate('Something went wrong')}</Text>
           <Text style={styles.body}>
             {translate(
@@ -73,11 +74,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 32,
   },
-  emoji: {
-    fontSize: 48,
-    marginBottom: 16,
-  },
   title: {
+    marginTop: 12,
     fontSize: 18,
     fontWeight: '700',
     color: '#3a3226',

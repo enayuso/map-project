@@ -31,7 +31,7 @@ class WidgetDataModule: NSObject, RCTBridgeModule {
     }
 
     let shared = WidgetSharedData(
-      weatherEmoji: data["weatherEmoji"] as? String,
+      weatherSymbol: data["weatherSymbol"] as? String,
       weatherLabel: data["weatherLabel"] as? String,
       tempDisplay: data["tempDisplay"] as? String,
       favorites: favorites,

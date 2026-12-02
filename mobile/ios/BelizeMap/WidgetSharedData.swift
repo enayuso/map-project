@@ -16,7 +16,7 @@ struct WidgetFavorite: Codable {
 }
 
 struct WidgetSharedData: Codable {
-  var weatherEmoji: String?
+  var weatherSymbol: String?
   var weatherLabel: String?
   var tempDisplay: String?
   var favorites: [WidgetFavorite]

@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { HAZARD_REPORT_REASON_LABELS, HAZARD_TYPE_LABELS, type HazardReport, type HazardReportReason } from './api';
@@ -92,7 +93,7 @@ export default function HazardInfoCard({
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel={t('Close')}>
-                <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+                <Icon name="x" color={colors.textPrimary} size={18} />
               </Pressable>
             </View>
 
@@ -130,7 +131,7 @@ export default function HazardInfoCard({
               accessibilityRole="button"
               accessibilityLabel={t('Report this hazard report')}
               hitSlop={4}>
-              <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>{t('🚩 Report this')}</Text>
+              <Text style={[styles.reportLabel, { color: colors.textSecondary }]}>{t('Report this')}</Text>
             </Pressable>
           </View>
         )}
@@ -173,10 +174,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
   },
   note: {
     marginTop: 10,

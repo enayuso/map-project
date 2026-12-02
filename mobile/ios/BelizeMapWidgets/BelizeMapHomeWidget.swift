@@ -39,7 +39,7 @@ struct BelizeMapHomeWidgetView: View {
     if let data = entry.data {
       VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 6) {
-          Text(data.weatherEmoji ?? "🌤️").font(.title2)
+          Image(systemName: data.weatherSymbol ?? "cloud.sun").font(.title2).accessibilityHidden(true)
           Text(data.tempDisplay ?? "—").font(.headline)
         }
         if let label = data.weatherLabel {
@@ -48,7 +48,7 @@ struct BelizeMapHomeWidgetView: View {
         if family == .systemMedium, !data.favorites.isEmpty {
           Divider()
           ForEach(data.favorites, id: \.name) { fav in
-            Text("📍 \(fav.name)")
+            Label(fav.name, systemImage: "bookmark")
               .font(.caption)
               .lineLimit(1)
           }

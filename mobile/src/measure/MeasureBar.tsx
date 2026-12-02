@@ -58,7 +58,7 @@ export default function MeasureBar({
                   mode === 'distance' && styles.modeLabelActive,
                   mode === 'distance' && { color: colors.onTextPrimary },
                 ]}>
-                {t('📏 Distance')}
+                {t('Distance')}
               </Text>
             </Pressable>
             <Pressable
@@ -78,7 +78,7 @@ export default function MeasureBar({
                   mode === 'area' && styles.modeLabelActive,
                   mode === 'area' && { color: colors.onTextPrimary },
                 ]}>
-                {t('⬜ Area')}
+                {t('Area')}
               </Text>
             </Pressable>
           </View>
@@ -88,7 +88,7 @@ export default function MeasureBar({
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('Done')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('✕ Done')}</Text>
+            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('Done')}</Text>
           </Pressable>
         </View>
 
@@ -122,7 +122,7 @@ export default function MeasureBar({
              * exact scope (clear one point vs. the whole path vs. exit
              * measuring) was never confirmed. Splitting it into two clearly
              * distinct actions (this one clears the shape but stays in
-             * measuring mode; "✕ Done" above fully exits) resolves that
+             * measuring mode; "Done" above fully exits) resolves that
              * ambiguity instead of guessing at Kakao's real behavior. */}
             <Pressable
               style={styles.smallButton}
@@ -139,7 +139,7 @@ export default function MeasureBar({
                   { color: colors.danger },
                   pointCount === 0 && styles.smallButtonLabelDisabled,
                 ]}>
-                {t('✕ Clear')}
+                {t('Clear')}
               </Text>
             </Pressable>
           </View>
@@ -159,7 +159,7 @@ export default function MeasureBar({
                   { color: colors.textPrimary },
                   (mode !== 'distance' || pointCount < 2) && styles.smallButtonLabelDisabled,
                 ]}>
-                {t('⬆ Share GPX')}
+                {t('Share GPX')}
               </Text>
             </Pressable>
             <Pressable
@@ -175,7 +175,7 @@ export default function MeasureBar({
               hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel={t('Import a GPX track')}>
-              <Text style={[styles.smallButtonLabel, { color: colors.textPrimary }]}>{t('⬇ Paste GPX')}</Text>
+              <Text style={[styles.smallButtonLabel, { color: colors.textPrimary }]}>{t('Paste GPX')}</Text>
             </Pressable>
           </View>
         )}

@@ -16,20 +16,8 @@ import type { Costing, RouteResult } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 import { useReduceMotion } from '../theme/useReduceMotion';
-
-export const COSTING_LABELS: Record<Costing, string> = {
-  auto: '🚗 Drive',
-  pedestrian: '🚶 Walk',
-  bicycle: '🚲 Bike',
-};
-
-// VoiceOver reads these instead of COSTING_LABELS above — same options,
-// minus the leading emoji glyph.
-const COSTING_ACCESSIBILITY_LABELS: Record<Costing, string> = {
-  auto: 'Drive',
-  pedestrian: 'Walk',
-  bicycle: 'Bike',
-};
+import Icon from '../ui/Icon';
+import { COSTING_ICONS, COSTING_LABELS, maneuverIcon } from './navigation';
 
 // A real drag-to-expand bottom sheet, not a fixed box — matching Kakao/
 // Naver's own route panel, which opens collapsed to just the essentials
@@ -39,7 +27,7 @@ const COSTING_ACCESSIBILITY_LABELS: Record<Costing, string> = {
 // (Camera.fitBounds's bottom padding) always reserves exactly the space
 // this panel actually occupies at rest, rather than an independent guess
 // that can drift out of sync with this file's own layout.
-export const PEEK_HEIGHT = 210;
+export const PEEK_HEIGHT = 231;
 export const ALTERNATIVES_ROW_HEIGHT = 74;
 const EXPANDED_FRACTION = 0.68; // of screen height, for the dragged-open state
 // Past the halfway point between the two heights (or a fast enough upward
@@ -184,20 +172,17 @@ export default function RoutePanel({
                   key={c}
                   style={[
                     styles.costingButton,
-                    { backgroundColor: colors.divider },
-                    costing === c && styles.costingButtonActive,
-                    costing === c && { backgroundColor: colors.textPrimary },
+                    { backgroundColor: costing === c ? colors.selected : colors.divider },
                   ]}
                   onPress={() => onChangeCosting(c)}
                   accessibilityRole="button"
-                  accessibilityLabel={t(COSTING_ACCESSIBILITY_LABELS[c])}
+                  accessibilityLabel={t(COSTING_LABELS[c])}
                   accessibilityState={{ selected: costing === c }}>
+                  <Icon name={COSTING_ICONS[c]} color={costing === c ? colors.accent : colors.textSecondary} size={17} />
                   <Text
                     style={[
                       styles.costingLabel,
-                      { color: colors.textPrimary },
-                      costing === c && styles.costingLabelActive,
-                      costing === c && { color: colors.onTextPrimary },
+                      { color: costing === c ? colors.accent : colors.textPrimary },
                     ]}>
                     {t(COSTING_LABELS[c])}
                   </Text>
@@ -208,7 +193,7 @@ export default function RoutePanel({
                 onPress={onClear}
                 accessibilityRole="button"
                 accessibilityLabel={t('Clear route')}>
-                <Text style={[styles.clearLabel, { color: colors.textPrimary }]}>✕</Text>
+                <Icon name="x" color={colors.textPrimary} size={18} />
               </Pressable>
             </View>
 
@@ -253,12 +238,12 @@ export default function RoutePanel({
                   style={[
                     styles.checkbox,
                     { borderColor: colors.textSecondary },
-                    preferPaved && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+                    preferPaved && { backgroundColor: colors.action, borderColor: colors.action },
                   ]}>
-                  {preferPaved && <Text style={styles.checkboxMark}>✓</Text>}
+                  {preferPaved && <Icon name="check" color={colors.onAction} size={15} />}
                 </View>
                 <Text style={[styles.preferPavedLabel, { color: colors.textSecondary }]}>
-                  {t('🛣️ Prefer paved roads')}
+                  {t('Prefer paved roads')}
                 </Text>
               </Pressable>
             )}
@@ -292,23 +277,24 @@ export default function RoutePanel({
                     {t('{dist} · {min} min', { dist: formatDistance(route.distanceKm), min: Math.round(route.durationMin) })}
                   </Text>
                   {route.hasFerry && (
-                    <Text style={[styles.ferryBadge, { color: colors.accent }]}>{t('⛴ includes ferry')}</Text>
+                    <View style={styles.ferryBadge}><Icon name="ship" color={colors.accent} size={15} /><Text style={{ color: colors.accent }}>{t('includes ferry')}</Text></View>
                   )}
                 </View>
                 <View style={styles.actionRow}>
                   <Pressable
-                    style={styles.startButton}
+                    style={[styles.startButton, { backgroundColor: colors.action }]}
                     onPress={onStartNavigation}
                     accessibilityRole="button"
                     accessibilityLabel={t('Start navigation')}>
-                    <Text style={styles.startLabel}>{t('▶ Start')}</Text>
+                    <Icon name="navigation" color={colors.onAction} size={17} />
+                    <Text style={[styles.startLabel, { color: colors.onAction }]}>{t('Start')}</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.alongRouteButton, { backgroundColor: colors.divider }]}
                     onPress={onSearchAlongRoute}
                     accessibilityRole="button"
                     accessibilityLabel={t('Search along route')}>
-                    <Text style={styles.alongRouteLabel}>🔍</Text>
+                    <Icon name="search" color={colors.textPrimary} />
                   </Pressable>
                   {gpxEnabled && (
                     <Pressable
@@ -316,12 +302,12 @@ export default function RoutePanel({
                       onPress={onShareGpx}
                       accessibilityRole="button"
                       accessibilityLabel={t('Share route as GPX')}>
-                      <Text style={styles.alongRouteLabel}>📤</Text>
+                      <Icon name="share-2" color={colors.textPrimary} />
                     </Pressable>
                   )}
                 </View>
                 <Pressable onPress={() => snapTo(isExpandedRef.current ? peek : expandedHeight)}>
-                  <Text style={[styles.dragHint, { color: colors.textSecondary }]}>{t('▲ Tap or drag up for full directions')}</Text>
+                  <Text style={[styles.dragHint, { color: colors.textSecondary }]}>{t('Tap or drag up for full directions')}</Text>
                 </Pressable>
               </>
             )}
@@ -331,6 +317,7 @@ export default function RoutePanel({
             <ScrollView style={styles.maneuverList} keyboardShouldPersistTaps="handled">
               {route.maneuvers.map((m, i) => (
                 <View key={i} style={[styles.maneuverRow, { borderBottomColor: colors.divider }]}>
+                  <Icon name={maneuverIcon(m.type)} color={colors.accent} size={19} />
                   <Text style={[styles.maneuverText, { color: colors.textPrimary }]}>{m.instruction}</Text>
                 </View>
               ))}
@@ -349,8 +336,8 @@ const styles = StyleSheet.create({
   },
   panel: {
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     paddingTop: 8,
     paddingHorizontal: 14,
     paddingBottom: 16,
@@ -375,22 +362,17 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   costingButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+    minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+    borderRadius: 12,
     backgroundColor: '#f0ede4',
     marginRight: 8,
-  },
-  costingButtonActive: {
-    backgroundColor: '#3a3226',
   },
   costingLabel: {
     fontSize: 13,
     color: '#3a3226',
     fontWeight: '600',
-  },
-  costingLabelActive: {
-    color: '#ffffff',
   },
   alternativesScroll: { flexGrow: 0, marginBottom: 10 },
   alternativesRow: { gap: 8 },
@@ -406,16 +388,12 @@ const styles = StyleSheet.create({
   alternativeDetail: { fontSize: 12, fontWeight: '500' },
   clearButton: {
     marginLeft: 'auto',
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 13,
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  clearLabel: {
-    fontSize: 15,
-    color: '#3a3226',
   },
   preferPavedRow: {
     flexDirection: 'row',
@@ -430,11 +408,6 @@ const styles = StyleSheet.create({
     marginRight: 8,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  checkboxMark: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
   },
   preferPavedLabel: {
     fontSize: 13,
@@ -478,9 +451,7 @@ const styles = StyleSheet.create({
     color: '#3a3226',
   },
   ferryBadge: {
-    marginLeft: 10,
-    fontSize: 12,
-    color: '#2b6cb0',
+    marginLeft: 10, flexDirection: 'row', alignItems: 'center', gap: 5,
   },
   actionRow: {
     flexDirection: 'row',
@@ -488,9 +459,9 @@ const styles = StyleSheet.create({
   },
   startButton: {
     flex: 1,
-    backgroundColor: '#2f9e44',
-    borderRadius: 20,
-    paddingVertical: 10,
+    minHeight: 44, flexDirection: 'row', gap: 8, justifyContent: 'center',
+    borderRadius: 13,
+    paddingVertical: 6,
     alignItems: 'center',
   },
   startLabel: {
@@ -500,15 +471,12 @@ const styles = StyleSheet.create({
   },
   alongRouteButton: {
     marginLeft: 8,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 13,
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  alongRouteLabel: {
-    fontSize: 16,
   },
   dragHint: {
     textAlign: 'center',
@@ -521,11 +489,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   maneuverRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f0ede4',
   },
   maneuverText: {
+    flex: 1,
     fontSize: 14,
     color: '#3a3226',
   },

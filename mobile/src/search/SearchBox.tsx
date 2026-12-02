@@ -15,16 +15,12 @@ import { useSearchResults } from './useSearchResults';
 import { findSavedPlaces, indexSavedPlaces } from './savedPlaces';
 import { useTheme } from '../theme/ThemeContext';
 import { useCoordinatedModal } from '../modals/useModalCoordinator';
-import MapGlyph from '../map/MapGlyph';
+import Icon, { type IconName } from '../ui/Icon';
+import { surfaces } from '../ui/surfaces';
 import { useI18n } from '../i18n/I18nContext';
 import { useRemoteConfig } from '../remoteConfig/RemoteConfigContext';
 import { useHomeWork } from '../places/homeWork';
 import { clearOverlay, setOverlay } from '../overlay/overlayStore';
-
-// VoiceOver labels describe what a row does in words — strip the leading
-// emoji glyph callers put in visible labels (extraShortcuts, section
-// headers) rather than reading it out character-by-character.
-export const stripLeadingEmoji = (label: string) => label.replace(/^[^\p{L}\p{N}]+/u, '');
 
 type Props = {
   /** Unique across every simultaneously-mounted SearchBox — this app has
@@ -59,10 +55,10 @@ type Props = {
   dropdownTop?: number;
   /** Extra, always-first rows in the shortcuts section (shown alongside/
    * above favorites and recents whenever the query's under 2 characters) —
-   * e.g. "📍 Use current location" / "🗺️ Select on map" for a directions
+   * e.g. "Use current location" / "Select on map" for a directions
    * field. Selecting one does not go through onSelect/clearOnSelect at all,
    * just calls its own onPress. */
-  extraShortcuts?: { label: string; onPress: () => void }[];
+  extraShortcuts?: { label: string; icon: IconName; onPress: () => void }[];
   /** Called when the input gains focus, in addition to this component's
    * own dropdown-opening logic — lets a parent track "which field is the
    * user interacting with right now" (DirectionsSearchPanel uses this to
@@ -205,10 +201,11 @@ export default function SearchBox({
               {extraShortcuts?.map(shortcut => (
                 <Pressable
                   key={shortcut.label}
-                  style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+                  style={[styles.resultRow, styles.shortcutRow, { borderBottomColor: colors.divider }]}
                   onPress={() => handleExtraShortcut(shortcut.onPress)}
                   accessibilityRole="button"
-                  accessibilityLabel={stripLeadingEmoji(shortcut.label)}>
+                  accessibilityLabel={shortcut.label}>
+                  <Icon name={shortcut.icon} color={colors.accent} size={18} />
                   <Text style={[styles.resultName, { color: colors.textPrimary }]}>{shortcut.label}</Text>
                 </Pressable>
               ))}
@@ -222,7 +219,7 @@ export default function SearchBox({
                       accessibilityRole="button"
                       accessibilityLabel={slot === 'home' ? t('Home') : t('Work')}>
                       <Text style={[styles.resultName, { color: colors.textPrimary }]}>
-                        {slot === 'home' ? t('🏠 Home') : t('💼 Work')}
+                        {slot === 'home' ? t('Home') : t('Work')}
                       </Text>
                       <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
                         {homeWork[slot]!.name}
@@ -232,7 +229,7 @@ export default function SearchBox({
                 )}
               {favorites.length > 0 && (
                 <>
-                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>
+                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('Saved places')}</Text>
                   {favorites.map(item => (
                     <Pressable
                       key={item.id}
@@ -250,7 +247,7 @@ export default function SearchBox({
               )}
               {recentSearches.length > 0 && (
                 <>
-                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('🕐 Recent')}</Text>
+                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('Recent')}</Text>
                   {recentSearches.map(item => (
                     <View key={item.id} style={[styles.recentRow, { borderBottomColor: colors.divider }]}>
                       <Pressable
@@ -269,7 +266,7 @@ export default function SearchBox({
                           onPress={() => onRemoveRecent(item.id)}
                           accessibilityRole="button"
                           accessibilityLabel={t('Remove {place} from recent places', { place: item.name })}>
-                          <Text style={{ color: colors.textSecondary }}>×</Text>
+                          <Icon name="x" color={colors.textSecondary} size={17} />
                         </Pressable>
                       )}
                     </View>
@@ -281,7 +278,7 @@ export default function SearchBox({
             <>
               {savedMatches.length > 0 && (
                 <>
-                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('⭐ Saved places')}</Text>
+                  <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('Saved places')}</Text>
                   {savedMatches.map(renderResult)}
                 </>
               )}
@@ -325,8 +322,8 @@ export default function SearchBox({
         ref={barRef}
         collapsable={false}
         onLayout={showResults ? measureBar : undefined}
-        style={[styles.searchBar, { backgroundColor: colors.card }, embedded && styles.searchBarEmbedded]}>
-        {!embedded && <View style={styles.searchGlyph}><MapGlyph name="search" color={colors.textSecondary} /></View>}
+        style={[styles.searchBar, embedded ? styles.searchBarEmbedded : [surfaces.floating, surfaces.control, { backgroundColor: colors.card, borderColor: colors.dividerStrong }]]}>
+        {!embedded && <View style={styles.searchGlyph}><Icon name="search" color={colors.accent} /></View>}
         <TextInput
           ref={inputRef}
           style={[styles.input, { color: colors.textPrimary }]}
@@ -376,15 +373,8 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
     paddingHorizontal: 14,
     minHeight: 48,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
   },
   searchBarEmbedded: {
     backgroundColor: 'transparent',
@@ -393,7 +383,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
   },
-  searchGlyph: { marginRight: 8 },
+  searchGlyph: { marginRight: 9 },
+  shortcutRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10 },
   recentRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   recentResult: { flex: 1, borderBottomWidth: 0 },
   removeRecent: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
@@ -410,7 +401,7 @@ const styles = StyleSheet.create({
   },
   resultsBox: {
     backgroundColor: '#ffffff',
-    borderRadius: 10,
+    borderRadius: 16,
     maxHeight: 280,
     shadowColor: '#000',
     shadowOpacity: 0.15,

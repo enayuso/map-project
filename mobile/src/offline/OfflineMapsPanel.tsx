@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -71,14 +72,14 @@ export default function OfflineMapsPanel({
       <View style={styles.container}>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('⬇️ Offline maps')}</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Offline maps')}</Text>
             <Pressable
               hitSlop={10}
               style={[styles.closeButton, { backgroundColor: colors.divider }]}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -210,10 +211,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
   },
   hint: {
     fontSize: 12,

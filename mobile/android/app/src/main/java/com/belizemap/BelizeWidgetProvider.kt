@@ -41,13 +41,13 @@ class BelizeWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_updated, "")
       } else {
         val temp = p.getString("temp", "") ?: ""
-        val emoji = p.getString("emoji", "") ?: ""
-        views.setTextViewText(R.id.widget_weather, "$emoji $temp".trim())
+        val label = p.getString("label", "").orEmpty()
+        views.setTextViewText(R.id.widget_weather, listOf(temp, label).filter { it.isNotBlank() }.joinToString(" · "))
         views.setTextViewText(R.id.widget_label, p.getString("label", "") ?: "")
         val ids = intArrayOf(R.id.widget_fav1, R.id.widget_fav2, R.id.widget_fav3)
         for (i in ids.indices) {
           val name = p.getString("fav$i", "") ?: ""
-          views.setTextViewText(ids[i], if (name.isEmpty()) "" else "★ $name")
+          views.setTextViewText(ids[i], name)
         }
         views.setTextViewText(
           R.id.widget_updated,

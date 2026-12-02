@@ -1,6 +1,9 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { maneuverIcon } from './navigation';
+import Icon from '../ui/Icon';
+import type { Costing } from './api';
+import { useTheme } from '../theme/ThemeContext';
+import { COSTING_ICONS, maneuverIcon } from './navigation';
 import { formatBelizeArrivalTime } from './arrivalTime';
 import { formatDistance } from '../units/units';
 import { useI18n } from '../i18n/I18nContext';
@@ -14,7 +17,7 @@ type Props = {
   remainingDistanceKm: number;
   remainingDurationMin: number;
   /** Travel mode, for the icon next to the remaining time. */
-  modeIcon?: string;
+  costing?: Costing;
   /** Voice guidance: whether it's on, whether to show the toggle at all, and the toggle. */
   /** Posted limit (mph) for the current road when known, shown as a sign beside the speedometer. */
   speedLimitMph?: number | null;
@@ -58,7 +61,7 @@ export default function NavigationBar({
   onEnd,
   onShareEta,
   summaryText = null,
-  modeIcon = '🚗',
+  costing = 'auto',
   speedLimitMph = null,
   arrivalTime = null,
   rerouting = false,
@@ -67,6 +70,7 @@ export default function NavigationBar({
   onToggleVoice,
 }: Props) {
   const { t, lang } = useI18n();
+  const { colors } = useTheme();
   const spoken = arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction;
 
   // Android announces changes of this text through accessibilityLiveRegion below; iOS has no live
@@ -90,14 +94,14 @@ export default function NavigationBar({
 
   return (
     <>
-      <View style={styles.topBanner}>
-        <Text style={styles.icon} importantForAccessibility="no" accessibilityElementsHidden>{arrived ? '🏁' : maneuverIcon(icon)}</Text>
+      <View style={[styles.topBanner, { backgroundColor: colors.action }]}>
+        <Icon name={arrived ? 'flag-triangle-right' : maneuverIcon(icon)} color={colors.onAction} size={32} />
         <View style={styles.instructionText}>
-          <Text style={styles.instruction} numberOfLines={2} accessibilityLiveRegion="polite">
+          <Text style={[styles.instruction, { color: colors.onAction }]} numberOfLines={2} accessibilityLiveRegion="polite">
             {spoken}
           </Text>
           {!arrived && !rerouting && (
-            <Text style={styles.distance}>
+            <Text style={[styles.distance, { color: colors.onAction }]}>
               {formatDistance(distanceToManeuverKm)}
             </Text>
           )}
@@ -131,15 +135,18 @@ export default function NavigationBar({
         </View>
       )}
 
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { backgroundColor: colors.card }]}>
         <View style={styles.summaryBlock}>
-          <Text style={styles.summary}>
+          <View style={styles.summaryRow}>
+            {!arrived && <Icon name={COSTING_ICONS[costing]} color={colors.accent} size={16} />}
+            <Text style={[styles.summary, { color: colors.textPrimary }]}>
             {arrived
               ? summaryText ?? t('Trip complete')
-              : `${modeIcon} ${t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}`}
-          </Text>
+              : t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}
+            </Text>
+          </View>
           {!arrived && arrivalTime && (
-            <Text style={styles.arrival}>
+            <Text style={[styles.arrival, { color: colors.accent }]}>
               {t('Arrive {time} (Belize time)', { time: formatBelizeArrivalTime(arrivalTime, lang) })}
             </Text>
           )}
@@ -150,7 +157,7 @@ export default function NavigationBar({
             onPress={onShareEta}
             accessibilityRole="button"
             accessibilityLabel={t('Share my arrival time')}>
-            <Text style={styles.voiceLabel}>📤</Text>
+            <Icon name="share-2" color={colors.textPrimary} size={20} />
           </Pressable>
         )}
         {voiceAvailable && (
@@ -160,7 +167,7 @@ export default function NavigationBar({
             accessibilityRole="button"
             accessibilityState={{ selected: voiceOn }}
             accessibilityLabel={voiceOn ? t('Mute voice guidance') : t('Unmute voice guidance')}>
-            <Text style={styles.voiceLabel}>{voiceOn ? '🔊' : '🔇'}</Text>
+            <Icon name={voiceOn ? 'volume-2' : 'volume-x'} color={colors.textPrimary} size={20} />
           </Pressable>
         )}
         <Pressable
@@ -168,7 +175,7 @@ export default function NavigationBar({
           onPress={onEnd}
           accessibilityRole="button"
           accessibilityLabel={t('End navigation')}>
-          <Text style={styles.endLabel}>{t('✕ End')}</Text>
+          <Text style={styles.endLabel}>{t('End')}</Text>
         </Pressable>
       </View>
     </>
@@ -184,21 +191,14 @@ const styles = StyleSheet.create({
     zIndex: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#3a3226',
-    borderRadius: 14,
+    gap: 12,
+    borderRadius: 16,
     padding: 14,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 6,
-  },
-  icon: {
-    fontSize: 32,
-    color: '#ffffff',
-    marginRight: 14,
-    width: 40,
-    textAlign: 'center',
   },
   instructionText: {
     flex: 1,
@@ -273,14 +273,7 @@ const styles = StyleSheet.create({
     color: '#8a8578',
     marginTop: -2,
   },
-  voiceButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    marginRight: 4,
-  },
-  voiceLabel: {
-    fontSize: 18,
-  },
+  voiceButton: { minHeight: 44, minWidth: 36, alignItems: 'center', justifyContent: 'center' },
   bottomBar: {
     position: 'absolute',
     bottom: 32,
@@ -307,7 +300,9 @@ const styles = StyleSheet.create({
     color: '#7a7466',
     marginTop: 1,
   },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   summary: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: '600',
     color: '#3a3226',

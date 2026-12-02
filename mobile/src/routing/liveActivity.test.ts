@@ -16,7 +16,7 @@ it('starts one ActivityKit card and clears it when an end arrives during startup
   const native = NativeModules.LiveActivityModule;
   let finishStart!: (started: boolean) => void;
   native.startActivity.mockReturnValue(new Promise<boolean>(resolve => { finishStart = resolve; }));
-  const first = { nextInstruction: 'Continue straight', distanceToManeuverKm: 0.2, etaMinutes: 6, maneuverEmoji: '⬆️' };
+  const first = { nextInstruction: 'Continue straight', distanceToManeuverKm: 0.2, etaMinutes: 6, maneuverSymbol: 'arrow.up' };
   const next = { ...first, etaMinutes: 5 };
 
   // A new JS process must also clear activities left by an interrupted trip.

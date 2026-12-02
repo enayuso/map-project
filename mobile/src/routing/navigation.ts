@@ -9,51 +9,72 @@
  * which this doesn't attempt.
  */
 
-import type { RouteManeuver, RouteResult } from './api';
+import type { IconName } from '../ui/Icon';
+import type { Costing, RouteManeuver, RouteResult } from './api';
 
 /** Once you're this close to a maneuver's start coordinate, consider it
  * "reached" and advance to counting down to the next one. 30m comfortably
  * covers normal GPS drift without skipping a maneuver early. */
 export const MANEUVER_ARRIVAL_THRESHOLD_KM = 0.03;
 
-/** Valhalla's maneuver type codes → a single glyph for the nav banner. Not
- * every code Valhalla defines is listed (transit-specific ones don't apply
- * to car/foot/bike routing, which is all this app does) — anything unlisted
- * falls back to a plain straight-ahead arrow rather than showing nothing. */
-const MANEUVER_ICONS: Record<number, string> = {
-  1: '🚦', // start
-  2: '🚦', // start right
-  3: '🚦', // start left
-  4: '🏁', // destination
-  5: '🏁', // destination right
-  6: '🏁', // destination left
-  7: '↑', // becomes (road name changes, same direction)
-  8: '↑', // continue
-  9: '↗', // slight right
-  10: '↱', // right
-  11: '⤴', // sharp right
-  12: '↩', // uturn right
-  13: '↩', // uturn left
-  14: '⤵', // sharp left
-  15: '↰', // left
-  16: '↖', // slight left
-  17: '↑', // ramp straight
-  18: '↱', // ramp right
-  19: '↰', // ramp left
-  20: '↱', // exit right
-  21: '↰', // exit left
-  22: '↑', // stay straight
-  23: '↗', // stay right
-  24: '↖', // stay left
-  25: '↑', // merge
-  26: '🔄', // roundabout enter
-  27: '🔄', // roundabout exit
-  28: '⛴️', // ferry enter
-  29: '↑', // ferry exit
+export const COSTING_ICONS: Record<Costing, IconName> = {
+  auto: 'car',
+  pedestrian: 'person-walking',
+  bicycle: 'bike',
 };
 
-export function maneuverIcon(type: number): string {
-  return MANEUVER_ICONS[type] ?? '↑';
+export const COSTING_LABELS: Record<Costing, string> = {
+  auto: 'Drive',
+  pedestrian: 'Walk',
+  bicycle: 'Bike',
+};
+
+// Valhalla maneuver types. Unlisted types use direction of travel.
+const MANEUVER_ICONS: Partial<Record<number, IconName>> = {
+  1: 'navigation',
+  2: 'navigation',
+  3: 'navigation',
+  4: 'flag-triangle-right',
+  5: 'flag-triangle-right',
+  6: 'flag-triangle-right',
+  9: 'arrow-up-right',
+  10: 'corner-up-right',
+  11: 'corner-up-right',
+  12: 'redo-2',
+  13: 'undo-2',
+  14: 'corner-up-left',
+  15: 'corner-up-left',
+  16: 'arrow-up-left',
+  18: 'corner-up-right',
+  19: 'corner-up-left',
+  20: 'corner-up-right',
+  21: 'corner-up-left',
+  23: 'arrow-up-right',
+  24: 'arrow-up-left',
+  26: 'rotate-cw',
+  27: 'rotate-cw',
+  28: 'ship',
+};
+
+export function maneuverIcon(type: number): IconName {
+  return MANEUVER_ICONS[type] ?? 'arrow-up';
+}
+
+const MANEUVER_SYSTEM_SYMBOLS: Partial<Record<IconName, string>> = {
+  navigation: 'location',
+  'flag-triangle-right': 'flag.checkered',
+  'arrow-up-right': 'arrow.up.right',
+  'arrow-up-left': 'arrow.up.left',
+  'corner-up-right': 'arrow.turn.up.right',
+  'corner-up-left': 'arrow.turn.up.left',
+  'rotate-cw': 'arrow.clockwise',
+  'redo-2': 'arrow.uturn.right',
+  'undo-2': 'arrow.uturn.left',
+  ship: 'ferry',
+};
+
+export function maneuverSystemSymbol(type: number): string {
+  return MANEUVER_SYSTEM_SYMBOLS[maneuverIcon(type)] ?? 'arrow.up';
 }
 
 export type UpcomingManeuver = {

@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React, { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CATEGORIES } from '../categories/categories';
@@ -10,11 +11,11 @@ import { useI18n } from '../i18n/I18nContext';
 // so it's the same "replaces the previous bottom sheet" interaction.
 
 const FIELD_LABELS: Record<CorrectionField, string> = {
-  name: '✏️ Wrong name',
-  category: '🏷️ Wrong category',
-  closed: '🚫 Permanently closed',
-  hours: '🕐 Wrong hours',
-  other: '💬 Something else',
+  name: 'Wrong name',
+  category: 'Wrong category',
+  closed: 'Permanently closed',
+  hours: 'Wrong hours',
+  other: 'Something else',
 };
 
 // VoiceOver reads these instead of FIELD_LABELS above — same options, minus
@@ -107,7 +108,7 @@ export default function ReportCorrectionSheet({
               onPress={handleClose}
               accessibilityRole="button"
               accessibilityLabel={t('Close')}>
-              <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+              <Icon name="x" color={colors.textPrimary} size={18} />
             </Pressable>
           </View>
 
@@ -187,7 +188,7 @@ export default function ReportCorrectionSheet({
                       categoryKey === c.key && styles.fieldLabelActive,
                       categoryKey === c.key && { color: colors.onTextPrimary },
                     ]}>
-                    {c.emoji} {c.label}
+                    {c.label}
                   </Text>
                 </Pressable>
               ))}
@@ -262,10 +263,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 14,
-    color: '#3a3226',
   },
   hint: {
     fontSize: 12,

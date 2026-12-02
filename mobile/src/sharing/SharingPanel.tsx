@@ -1,3 +1,4 @@
+import Icon from '../ui/Icon';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
@@ -52,14 +53,14 @@ export default function SharingPanel({
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('📡 Location sharing')}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Location sharing')}</Text>
           <Pressable
             hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
-            <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>✕</Text>
+            <Icon name="x" color={colors.textPrimary} size={18} />
           </Pressable>
         </View>
 
@@ -202,10 +203,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeLabel: {
-    fontSize: 13,
-    color: '#3a3226',
   },
   section: {
     paddingVertical: 8,

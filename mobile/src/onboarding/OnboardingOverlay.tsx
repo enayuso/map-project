@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Icon, { type IconName } from '../ui/Icon';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -7,21 +8,21 @@ import { useI18n } from '../i18n/I18nContext';
 // permission prompts still appear later, in context (when you tap "my location" or start navigating),
 // where the reason is obvious. Also reachable again from More › Welcome tour.
 
-type Card = { emoji: string; title: string; body: string };
+type Card = { icon: IconName; title: string; body: string };
 
 const CARDS: Card[] = [
   {
-    emoji: '🗺️',
+    icon: 'map',
     title: 'Welcome to BelizeMap',
     body: 'Search places, get directions and see ferries, dive sites and festivals across Belize. Choose your language below; you can change it any time in More.',
   },
   {
-    emoji: '📍',
+    icon: 'map-pin',
     title: 'Your location',
     body: 'BelizeMap asks for your location when you tap the location button or start directions. It is used to show you on the map and to calculate routes. It is shared with others only if you turn on live location sharing.',
   },
   {
-    emoji: '🔔',
+    icon: 'bell',
     title: 'Navigation in the background',
     body: 'While you navigate, a notification keeps spoken directions working with the screen off. On Android you may be asked to allow notifications. Spoken directions need a Spanish or English voice installed on your phone.',
   },
@@ -45,7 +46,7 @@ export default function OnboardingOverlay({ visible, onDone }: Props) {
     <Modal transparent visible={visible} animationType="fade" onRequestClose={finish}>
       <View style={styles.backdrop}>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={styles.emoji} importantForAccessibility="no" accessibilityElementsHidden>{card.emoji}</Text>
+          <View style={[styles.iconTile, { backgroundColor: colors.selected }]}><Icon name={card.icon} color={colors.accent} size={28} /></View>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t(card.title)}</Text>
           <Text style={[styles.body, { color: colors.textPrimary }]}>{t(card.body)}</Text>
 
@@ -90,7 +91,7 @@ export default function OnboardingOverlay({ visible, onDone }: Props) {
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 20 },
   card: { borderRadius: 20, padding: 22 },
-  emoji: { fontSize: 44, textAlign: 'center', marginBottom: 8 },
+  iconTile: { width: 58, height: 58, borderRadius: 18, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   title: { fontSize: 20, fontWeight: '700', textAlign: 'center', marginBottom: 10 },
   body: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
   langRow: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 16 },

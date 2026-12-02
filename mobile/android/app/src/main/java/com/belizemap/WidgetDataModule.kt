@@ -29,7 +29,7 @@ class WidgetDataModule(private val reactContext: ReactApplicationContext) : Reac
     val e = reactContext.getSharedPreferences(BelizeWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
     // Only overwrite what the app actually sent: on a fresh launch favorites arrive before the
     // weather has loaded, and blanking the last good weather would leave the widget empty.
-    for ((key, field) in listOf("emoji" to "weatherEmoji", "label" to "weatherLabel", "temp" to "tempDisplay")) {
+    for ((key, field) in listOf("label" to "weatherLabel", "temp" to "tempDisplay")) {
       val v = if (update.hasKey(field)) update.getString(field) else null
       if (!v.isNullOrEmpty()) e.putString(key, v)
     }

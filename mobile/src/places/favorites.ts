@@ -1,7 +1,7 @@
 /**
  * Saved places + recent searches — persisted locally via AsyncStorage, no
  * backend involved. This is the other half of "tap a place, see it later"
- * that Kakao/Naver offer alongside search and category browsing: a ★ button
+ * that Kakao/Naver offer alongside search and category browsing: a save button
  * on the place card, and a recents/saved shortcut when the search box is
  * empty (see SearchBox.tsx).
  */
@@ -32,7 +32,14 @@ async function readList(key: string): Promise<SearchResult[]> {
     const raw = await AsyncStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // Earlier builds prefixed coordinate and Plus Code names with a map pin.
+    return parsed.map((place: SearchResult) =>
+      typeof place?.id === 'string' && /^(coords|pluscode):/.test(place.id) &&
+      typeof place.name === 'string' && place.name.startsWith('📍 ')
+        ? { ...place, name: place.name.slice('📍 '.length) }
+        : place,
+    );
   } catch {
     // Corrupt or missing storage shouldn't crash the app — just start fresh.
     return [];
