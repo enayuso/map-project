@@ -1,0 +1,110 @@
+{
+  "162a0c2e-2a8d-4886-a988-106a83d014c0": {
+    "expected_name": "Cerro Maya Archaeological Reserve",
+    "expected_location": [
+      18.35957623308,
+      -88.341233432293
+    ],
+    "correct_osm_ref": "relation/19622602",
+    "reason": "Outside the mapped Cerro Maya reserve."
+  },
+  "d8391bb3-222f-4bd0-8569-896012611ec7": {
+    "expected_name": "Cerro Maya Archaeological Reserve",
+    "expected_location": [
+      18.29565642343437,
+      -88.3572078040136
+    ],
+    "correct_osm_ref": "relation/19622602",
+    "reason": "Outside the mapped Cerro Maya reserve."
+  },
+  "cbe7f3bd-e217-433d-9d76-93a38e0386a1": {
+    "expected_name": "Xunantunich",
+    "expected_location": [
+      17.16271108739266,
+      -89.06996326271187
+    ],
+    "correct_osm_ref": "way/503599492",
+    "reason": "Outside the mapped Xunantunich reserve."
+  },
+  "a7491761-ae26-4b11-8113-bc9aafda6ff0": {
+    "expected_name": "Xunantunich",
+    "expected_location": [
+      17.083888888889,
+      -89.133888888889
+    ],
+    "correct_osm_ref": "way/503599492",
+    "reason": "Outside the mapped Xunantunich reserve."
+  },
+  "808cdec8-76ce-45a9-9261-cbf96cb895a2": {
+    "expected_name": "Caracol Mayan Ruin Belize",
+    "expected_location": [
+      17.157367838139,
+      -89.069760104092
+    ],
+    "correct_osm_ref": "relation/9475653",
+    "reason": "In or near San Ignacio, far from the mapped Caracol reserve."
+  },
+  "5304324f-c559-402e-9582-c95c6166add9": {
+    "expected_name": "Caracol Mayan Ruin Belize",
+    "expected_location": [
+      17.1254184815,
+      -89.0593819033
+    ],
+    "correct_osm_ref": "relation/9475653",
+    "reason": "In or near San Ignacio, far from the mapped Caracol reserve."
+  },
+  "3d6565ef-37d4-478d-802d-3e74241ec86e": {
+    "expected_name": "Actun Tunichil Muknal",
+    "expected_location": [
+      17.189877777778,
+      -88.49765
+    ],
+    "correct_osm_ref": "way/240710976",
+    "reason": "Far from the mapped Actun Tunichil Muknal Natural Monument."
+  },
+  "90519d62-06c5-4c59-b447-ba334c16b02a": {
+    "expected_name": "Actun Tunichil Muknal (ATM) Caves",
+    "expected_location": [
+      17.15747831163,
+      -89.070199215002
+    ],
+    "correct_osm_ref": "way/240710976",
+    "reason": "Far from the mapped Actun Tunichil Muknal Natural Monument."
+  },
+  "cf207936-beff-4723-b6a9-b694ff9658b7": {
+    "expected_name": "Nim Li Punit",
+    "expected_location": [
+      17.5092579559,
+      -88.2223449145
+    ],
+    "correct_osm_ref": "way/1257203460",
+    "reason": "In Belize City, far from the mapped Nim Li Punit reserve in Toledo."
+  },
+  "88e257ec-6995-4a11-b790-41263ab73827": {
+    "expected_name": "Great Blue Hole",
+    "expected_location": [
+      17.914480531,
+      -87.9687691952
+    ],
+    "correct_osm_ref": "way/129894734",
+    "reason": "On Ambergris Caye, far from the mapped Great Blue Hole at Lighthouse Reef Atoll."
+  },
+  "ebf83457-ef3c-4fdf-a2d2-a9008265fee3": {
+    "expected_name": "San Ignacio Community Hospital",
+    "expected_location": [
+      17.15653,
+      -89.08132
+    ],
+    "correct_osm_ref": "relation/12933649",
+    "reason": "The pin is near a supermarket on Bullet Tree Road. The hospital occupies a mapped compound off Bullet Tree Road."
+  },
+  "4fd855f3-65ed-4741-92a5-54cb0b7adb90": {
+    "expected_name": "Shark Ray Alley",
+    "expected_location": [
+      17.911534056586,
+      -87.969663334317
+    ],
+    "correct_osm_ref": "node/11780841569",
+    "reason": "On Ambergris Caye, north of the mapped snorkeling site in Zone D of Hol Chan Marine Reserve."
+  }
+}

@@ -19,7 +19,7 @@
     "phone": "+5013802053",
     "website": "https://owtc.org/",
     "hours": "Mo-Th 08:00-12:00,13:00-16:00; Fr 08:00-12:00,13:00-15:00",
-    "info_source_url": "https://owtc.org/about-us/",
+    "info_source_url": "https://owtc.org/",
     "info_verified_on": "2026-12-03"
   },
   "area-376474857": {
@@ -51,6 +51,416 @@
     "aliases": ["Central Park", "Queen Elizabeth Park", "Queen Elizabeth II Park"],
     "osm_ref": "way/206292135",
     "info_source_url": "https://belizetourismboard.org/wp-content/uploads/2019/10/OW-TDDP-10-1-19.pdf#page=100",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-404313977": {
+    "expected_name": "Banquitas House of Culture",
+    "name": "Las Banquitas House of Culture",
+    "aliases": ["Banquitas", "Orange Walk House of Culture"],
+    "address": "Main Street, Orange Walk Town",
+    "website": "https://nichbelize.org/hoc-map/banquitas-house-of-culture/",
+    "info_source_url": "https://nichbelize.org/hoc-map/banquitas-house-of-culture/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376677809": {
+    "expected_name": "Sandy Hunter Library",
+    "aliases": ["Orange Walk Library", "Sandy Hunter Public Library"],
+    "info_source_url": "https://www.travelbelize.org/blog/orange-walk-town-opens-new-trailorange-walk-new-trail/",
+    "info_verified_on": "2026-12-03"
+  },
+  "3798820774": {
+    "expected_name": "Orange Walk Clock",
+    "aliases": ["Orange Walk Town Clock", "Town Clock"],
+    "info_source_url": "https://www.travelbelize.org/blog/orange-walk-town-opens-new-trailorange-walk-new-trail/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area--9662054": {
+    "expected_name": "La Inmaculada Catholic Church",
+    "aliases": ["La Inmaculada Church", "Immaculada Church Orange Walk"],
+    "info_source_url": "https://www.travelbelize.org/blog/orange-walk-town-opens-new-trailorange-walk-new-trail/",
+    "info_verified_on": "2026-12-03"
+  },
+  "c916b675-b820-40eb-aa7e-2c0c931d7a21": {
+    "expected_name": "Orange Walk People's Stadium",
+    "aliases": ["People's Stadium", "Peoples Stadium Orange Walk"],
+    "osm_ref": "way/445731824",
+    "info_source_url": "https://www.pressoffice.gov.bz/wp-content/uploads/2024/10/Min-of-Youth-Sports-Transport-ATR-2023-2024.pdf#page=29",
+    "info_verified_on": "2026-12-03"
+  },
+  "85bfcb8c-0964-48db-9acd-154d62b4e441": {
+    "expected_name": "Lamanai Archaeological Reserve",
+    "aliases": ["Lamanai Maya Site", "Lamanai Ruins", "Lamanai Mayan Ruins", "Lamanai"],
+    "info_source_url": "https://www.travelbelize.org/attraction/lamanai/",
+    "info_verified_on": "2026-12-03",
+    "osm_ref": "relation/3094909",
+    "locality": "Indian Church",
+    "address": "New River Lagoon, near Indian Church, Orange Walk District"
+  },
+  "area-1052742365": {
+    "expected_name": "Lamanai Museum",
+    "aliases": ["Lamanai Visitor Center", "Lamanai Archaeological Reserve Visitor Center"],
+    "address": "Lamanai Archaeological Reserve, near Indian Church, Orange Walk District",
+    "hours": "",
+    "info_source_url": "https://www.travelbelize.org/attraction/lamanai/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376470638": {
+    "expected_name": "Orange Walk Fire Station",
+    "info_source_url": "https://www.travelbelize.org/blog/orange-walk-town-opens-new-trailorange-walk-new-trail/",
+    "info_verified_on": "2026-12-03"
+  },
+  "7297816785": {
+    "expected_name": "House of Culture",
+    "name": "Corozal House of Culture",
+    "info_source_url": "https://nichbelize.org/hoc-map/corozal-house-of-culture/",
+    "info_verified_on": "2026-12-03"
+  },
+  "57b777bb-039f-4f53-9a97-e024319d32cc": {
+    "expected_name": "Santa Rita Archaeological Reserve",
+    "aliases": ["Santa Rita Ruins", "Santa Rita Maya Site", "Santa Rita Corozal"],
+    "info_source_url": "https://www.travelbelize.org/attraction/santa-rita/",
+    "info_verified_on": "2026-12-03",
+    "osm_ref": "way/1001585693",
+    "address": "Santa Rita, Corozal Town"
+  },
+  "area-1431227969": {
+    "expected_name": "Site Museum",
+    "name": "Cerro Maya Archaeological Reserve",
+    "aliases": ["Cerros", "Cerro Maya", "Cerros Archaeological Reserve", "Cerros Site Museum"],
+    "address": "Cerro Maya Site Museum, Corozal District",
+    "info_source_url": "https://www.travelbelize.org/attraction/cerros/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377530002": {
+    "expected_name": "Corozal Community Hospital",
+    "aliases": ["Corozal Hospital"],
+    "address": "Santa Rita Hill, Corozal Town",
+    "info_source_url": "https://agm.gov.bz/services/associated-registries/vital-statistics-unit",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377059129": {
+    "expected_name": "Corozal Post Office",
+    "phone": "+5014022462",
+    "hours": "Mo-Fr 08:00-17:00",
+    "info_source_url": "https://www.belizepostalservice.gov.bz/careers",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-259179297": {
+    "expected_name": "Museum of Belize",
+    "aliases": ["Belize Museum", "Museum of Belize Belize City"],
+    "info_source_url": "https://nichbelize.org/museum-of-belize-houses-of-culture/",
+    "info_verified_on": "2026-12-03"
+  },
+  "c849ad1f-d163-4dc0-8535-88823164004a": {
+    "expected_name": "Baron Bliss Lighthouse",
+    "aliases": ["Fort George Lighthouse", "Belize City Lighthouse"],
+    "info_source_url": "https://www.travelbelize.org/blog/landmarks-to-identify-belize-by-districts/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-130793100": {
+    "expected_name": "St. John's Anglican Cathedral",
+    "aliases": ["St John's Cathedral", "Saint John Anglican Cathedral Belize City"],
+    "info_source_url": "https://www.travelbelize.org/attraction/st-johns-cathedral/",
+    "info_verified_on": "2026-12-03"
+  },
+  "e4ea2ee0-6086-4ff2-8335-c0daced08532": {
+    "expected_name": "Philip S.W. Goldson International Airport",
+    "name": "Philip S. W. Goldson International Airport",
+    "aliases": ["PGIA", "BZE", "Belize International Airport", "Philip Goldson Airport"],
+    "address": "Ladyville, Belize District",
+    "phone": "+5012252045",
+    "website": "https://www.pgiabelize.com/",
+    "info_source_url": "https://www.pgiabelize.com/passenger-info/quick-facts/",
+    "info_verified_on": "2026-12-03"
+  },
+  "4a780394-0735-4a4b-b8e0-e8b65bf6cada": {
+    "expected_name": "Sir Barry Bowen Municipal Airport",
+    "aliases": ["Belize City Municipal Airport", "Belize Municipal Airport"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-253110664": {
+    "expected_name": "Altún Ha",
+    "aliases": ["Altun Ha Archaeological Reserve", "Altun Ha Ruins", "Altun Ha Maya Site"],
+    "info_source_url": "https://nichbelize.org/institute-of-archaeology/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-130793104": {
+    "expected_name": "House of Culture",
+    "name": "Museum of Belizean Art",
+    "aliases": ["Government House", "Government House Belize City", "MOBA"],
+    "website": "https://ticketing.nichbelize.org/product/museum-of-belizean-art/",
+    "info_source_url": "https://ticketing.nichbelize.org/product/museum-of-belizean-art/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-542003754": {
+    "expected_name": "Belize Zoo",
+    "name": "The Belize Zoo",
+    "aliases": ["Belize Zoo", "The Belize Zoo and Tropical Education Center"],
+    "address": "Mile 29, George Price Highway, Belize District",
+    "website": "https://www.belizezoo.org/plan-your-visit/",
+    "info_source_url": "https://www.belizezoo.org/plan-your-visit/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-295699807": {
+    "expected_name": "Karl Heusner Memorial Hospital",
+    "aliases": ["KHMH", "KHMHA"],
+    "address": "Princess Margaret Drive, Belize City",
+    "phone": "+5012801548",
+    "website": "https://khmh.bz/",
+    "info_source_url": "https://khmh.bz/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-375308336": {
+    "expected_name": "Queen Square Post Office",
+    "aliases": ["Queens Square Post Office", "Belize City Queen Square Post Office"],
+    "phone": "+5012071155",
+    "hours": "Mo-Fr 08:00-17:00",
+    "info_source_url": "https://www.belizepostalservice.gov.bz/careers",
+    "info_verified_on": "2026-12-03"
+  },
+  "7aa8446a-f07d-422a-bc54-27a268448cf8": {
+    "expected_name": "San Ignacio Market",
+    "aliases": ["San Ignacio Farmers Market", "San Ignacio Municipal Market"],
+    "info_source_url": "https://www.travelbelize.org/attraction/san-ignacio-market/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-503599493": {
+    "expected_name": "Xunantunich Visitor's Center",
+    "name": "Xunantunich Visitor Center",
+    "aliases": ["Xunantunich Archaeological Reserve Visitor Center", "Xunantunich Maya Ruins"],
+    "info_source_url": "https://nichbelize.org/institute-of-archaeology/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-638557197": {
+    "expected_name": "Caracol Visitor Center",
+    "aliases": ["Caracol Archaeological Reserve Visitor Center", "Caracol Maya Site Visitor Center", "Caracol Ruins Visitor Center"],
+    "info_source_url": "https://www.travelbelize.org/attraction/caracol/",
+    "info_verified_on": "2026-12-03"
+  },
+  "6094085978": {
+    "expected_name": "Actun Tunichil Muknal Site Entrance",
+    "aliases": ["ATM Cave Site Entrance", "Actun Tunichil Muknal Entrance"],
+    "info_source_url": "https://www.travelbelize.org/attraction/actun-tunichil-muknal-atm/",
+    "info_verified_on": "2026-12-03"
+  },
+  "afe691d5-f897-4747-b239-f4a75d6d7579": {
+    "expected_name": "Guanacaste National Park",
+    "info_source_url": "https://www.travelbelize.org/attraction/guanacaste-national-park/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-223261644": {
+    "expected_name": "St. Herman's Blue Hole National Park",
+    "aliases": ["St Herman Blue Hole National Park", "Inland Blue Hole"],
+    "info_source_url": "https://www.travelbelize.org/attraction/st-hermans-blue-hole-national-park/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-455816636": {
+    "expected_name": "Belmopan Bus Station",
+    "aliases": ["Belmopan Bus Terminal"],
+    "info_source_url": "https://www.pressoffice.gov.bz/wp-content/uploads/2019/12/D.O.T-Press-Release-2-of-2020-October-27-2020.pdf#page=1",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377503570": {
+    "expected_name": "Benque House of Culture",
+    "aliases": ["Benque Viejo House of Culture"],
+    "info_source_url": "https://nichbelize.org/museum-of-belize-houses-of-culture/",
+    "info_verified_on": "2026-12-03"
+  },
+  "87ee5795-e70c-4066-b94a-3f9305b2355b": {
+    "expected_name": "Maya Flats Airstrip",
+    "aliases": ["Maya Flats Airport", "Cayo Airport"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03",
+    "category": "transport"
+  },
+  "area-201661582": {
+    "expected_name": "Cahal Pech Archaeological Reserve",
+    "name": "Cahal Pech",
+    "aliases": ["Cahal Pech Archaeological Site", "Cahal Pech Ruins"],
+    "hours": "",
+    "info_source_url": "https://agm.gov.bz/uploads/laws/67fe89693f1f5_SI_No._013_of_2025_National_Institute_of_Culture_and_History__Admission_Fees_and_Opening_Hours__Rules__2025.pdf#page=3",
+    "info_verified_on": "2026-12-03"
+  },
+  "3606098137": {
+    "expected_name": "Cahal Pech Visitor Center",
+    "aliases": ["Cahal Pech Archaeological Reserve Visitor Center"],
+    "info_source_url": "https://ticketing.nichbelize.org/site-tickets/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-293941427": {
+    "expected_name": "Western Regional Hospital",
+    "aliases": ["Belmopan Hospital"],
+    "address": "Constitution Drive, Belmopan",
+    "info_source_url": "https://www.pressoffice.gov.bz/wp-content/uploads/2025/12/Min.-of-Health-Wellness-ATR-2024-2025.pdf#page=45",
+    "info_verified_on": "2026-12-03"
+  },
+  "area--12933649": {
+    "expected_name": "San Ignacio Hospital",
+    "name": "San Ignacio Community Hospital",
+    "aliases": ["San Ignacio Hospital"],
+    "address": "Off Bullet Tree Road, San Ignacio",
+    "info_source_url": "https://www.mpuele.gov.bz/wp-content/uploads/2024/04/Belize-Country-Brief_Final_CTU_March-21.pdf#page=7",
+    "info_verified_on": "2026-12-03"
+  },
+  "7010907412": {
+    "expected_name": "Gulisi Garifuna Museum",
+    "aliases": ["Gulisi Museum", "Garifuna Museum Dangriga"],
+    "info_source_url": "https://www.travelbelize.org/attraction/gulisi-garifuna-museum/",
+    "info_verified_on": "2026-12-03"
+  },
+  "2693715177": {
+    "expected_name": "Cockscomb Basin Wildlife Sanctuary",
+    "aliases": ["Cockscomb Jaguar Preserve", "Cockscomb Basin Jaguar Preserve"],
+    "info_source_url": "https://www.travelbelize.org/attraction/cockscomb-basin-wildlife-sanctuary/",
+    "info_verified_on": "2026-12-03"
+  },
+  "1817038b-19ab-4085-a097-12ca71ebefb2": {
+    "expected_name": "Placencia Airport",
+    "aliases": ["Placencia Municipal Airport", "Placencia Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "2c63d14d-f57b-4548-8392-d6df939a82b4": {
+    "expected_name": "Dangriga Airport",
+    "aliases": ["Pelican Beach Airstrip", "Pelican Beach Airport"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-453387042": {
+    "expected_name": "Southern Regional Hospital",
+    "aliases": ["Dangriga Hospital"],
+    "address": "Dangriga, Stann Creek District",
+    "info_source_url": "https://agm.gov.bz/services/associated-registries/vital-statistics-unit",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-1078937952": {
+    "expected_name": "Maura Lopez Market",
+    "aliases": ["Punta Gorda Municipal Market", "Punta Gorda Market"],
+    "info_source_url": "https://amandala.com.bz/news/wp-content/uploads/2024/10/3781-Friday-October-11-2024-Friday-Issue.pdf#page=17",
+    "info_verified_on": "2026-12-03"
+  },
+  "eccf12f3-ace7-48d1-9b57-ab568ff24dc6": {
+    "expected_name": "Punta Gorda Airport",
+    "aliases": ["Punta Gorda Airstrip", "Punta Gorda Municipal Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-372424610": {
+    "expected_name": "Nim Li Punit Visitor Center",
+    "aliases": ["Nim Li Punit Archaeological Reserve Visitor Center", "Nim Li Punit Ruins Visitor Center"],
+    "info_source_url": "https://ticketing.nichbelize.org/site-tickets/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area--17302774": {
+    "expected_name": "Lubaantun",
+    "aliases": ["Lubaantun Archaeological Reserve", "Lubaantun Ruins", "Lubaaantun"],
+    "info_source_url": "https://agm.gov.bz/uploads/laws/67fe89693f1f5_SI_No._013_of_2025_National_Institute_of_Culture_and_History__Admission_Fees_and_Opening_Hours__Rules__2025.pdf#page=2",
+    "info_verified_on": "2026-12-03",
+    "hours": "Mo-Su 08:00-17:00",
+    "website": "https://nichbelize.org/ia-sites/lubaantun/"
+  },
+  "area-187234133": {
+    "expected_name": "Punta Gorda Hospital",
+    "aliases": ["Punta Gorda Community Hospital"],
+    "address": "George Price Street, Punta Gorda",
+    "info_source_url": "https://agm.gov.bz/services/associated-registries/vital-statistics-unit",
+    "info_verified_on": "2026-12-03"
+  },
+  "576e72b8-4119-4aa0-9165-a7948c8243fa": {
+    "expected_name": "San Pedro Airport",
+    "name": "John Greif II Airport",
+    "aliases": ["San Pedro Municipal Airport", "John Grief II Airport"],
+    "osm_ref": "way/358461076",
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "18dc2fc2-2c83-43db-a9e6-b8e757126491": {
+    "expected_name": "Caye Caulker Municipal Airport",
+    "aliases": ["Caye Caulker Airport", "Caye Caulker Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03",
+    "osm_ref": "way/297503102",
+    "category": "transport"
+  },
+  "7021161604": {
+    "expected_name": "The Split",
+    "name": "The Split, Caye Caulker",
+    "aliases": ["The Split Caye Caulker", "Caye Caulker Split"],
+    "info_source_url": "https://www.travelbelize.org/blog/8-cheap-or-free-things-do-belize/",
+    "info_verified_on": "2026-12-03"
+  },
+  "f9502eaa-a1d4-42df-9440-9b7566e5123c": {
+    "expected_name": "Secret Beach",
+    "aliases": ["Secret Beach San Pedro", "Secret Beach Ambergris Caye"],
+    "osm_ref": "node/3761066873",
+    "info_source_url": "https://www.travelbelize.org/wp-content/uploads/2021/06/BHA-HOTEL-ACCOMODATION-GUIDE.pdf#page=14",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-129894734": {
+    "expected_name": "Great Blue Hole",
+    "aliases": ["Blue Hole Natural Monument", "Great Blue Hole Belize"],
+    "info_source_url": "https://www.travelbelize.org/attraction/blue-hole/",
+    "info_verified_on": "2026-12-03",
+    "address": "Lighthouse Reef Atoll",
+    "hours": ""
+  },
+  "area-1413164379": {
+    "expected_name": "San Pedro Belize Express Water Taxi",
+    "name": "San Pedro Marine Terminal",
+    "aliases": ["San Pedro Belize Express San Pedro", "San Pedro Belize Express Coconut Drive"],
+    "address": "Coconut Drive, San Pedro, Ambergris Caye",
+    "website": "https://belizewatertaxi.com/info/schedule",
+    "info_source_url": "https://belizewatertaxi.com/contact",
+    "info_verified_on": "2026-12-03"
+  },
+  "2730281389": {
+    "expected_name": "San Pedro Belize Express",
+    "name": "Caye Caulker Marine Terminal",
+    "aliases": ["San Pedro Belize Express Caye Caulker", "Caye Caulker Water Taxi Terminal"],
+    "address": "Avenida Hicaco, Caye Caulker",
+    "website": "https://belizewatertaxi.com/info/schedule",
+    "category": "transport",
+    "info_source_url": "https://belizewatertaxi.com/contact",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377171160": {
+    "expected_name": "San Pedro Post Office",
+    "phone": "+5012062260",
+    "hours": "Mo-Fr 08:00-17:00",
+    "info_source_url": "https://www.belizepostalservice.gov.bz/careers",
+    "info_verified_on": "2026-12-03"
+  },
+  "60d3e0ee-332a-463d-8201-ec5e88af6467": {
+    "expected_name": "San Pedro Town Council",
+    "aliases": ["San Pedro Town Hall"],
+    "address": "Barrier Reef Drive, San Pedro Town",
+    "phone": "+5012262198",
+    "hours": "Mo-Th 08:00-17:00; Fr 08:00-16:00",
+    "website": "https://sanpedrotowncouncil.org/",
+    "info_source_url": "https://sanpedrotowncouncil.org/contact/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-453836698": {
+    "expected_name": "Dr. Otto Rodriguez San Pedro Polyclinic",
+    "aliases": ["Dr Otto Rodriguez Polyclinic", "San Pedro Polyclinic II"],
+    "info_source_url": "https://www.pressoffice.gov.bz/wp-content/uploads/2021/01/Approved-COVID-19-Testing-Facilities-updated-final.pdf#page=1",
+    "info_verified_on": "2026-12-03"
+  },
+  "1574464135": {
+    "expected_name": "Hol Chan Cut",
+    "aliases": ["Hol Chan Marine Reserve Cut", "Hol Chan Channel"],
+    "address": "Hol Chan Marine Reserve, Belize Barrier Reef",
+    "website": "https://holchanmarinereserve.org/",
+    "info_source_url": "https://holchanmarinereserve.org/",
+    "info_verified_on": "2026-12-03"
+  },
+  "11780841569": {
+    "expected_name": "Shark & Ray alley",
+    "name": "Shark Ray Alley",
+    "aliases": ["Shark Ray Alley Belize", "Hol Chan Zone D"],
+    "address": "Zone D, Hol Chan Marine Reserve",
+    "info_source_url": "https://www.travelbelize.org/attraction/shark-ray-alley/",
     "info_verified_on": "2026-12-03"
   }
 }

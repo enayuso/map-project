@@ -9,9 +9,10 @@ from urllib.parse import quote
 from build_poi_index import import_documents, staged_collection, typesense_request
 
 PROFILES = Path(__file__).resolve().parent.parent / "search" / "reviewed_places.json"
+EXCLUSIONS = PROFILES.with_name("misplaced_overture_places.json")
 
 
-def apply_profiles(collection: str, entries: dict) -> int:
+def apply_profiles(collection: str, entries: dict, exclusions: dict | None = None) -> int:
     collection = staged_collection(collection)
     updates = []
     for place_id, profile in entries.items():
@@ -37,10 +38,32 @@ def apply_profiles(collection: str, entries: dict) -> int:
             "aliases": [alias for alias in aliases if alias.casefold() != name.casefold()],
         })
     import_documents(collection, updates, "update")
+    for place_id, reviewed in (exclusions or {}).items():
+        path = f"/collections/{collection}/documents/{quote(place_id, safe='')}"
+        status, body = typesense_request("GET", path)
+        if status == 404:
+            continue
+        if status != 200:
+            raise RuntimeError(f"Could not read misplaced place {place_id} (HTTP {status}).")
+        document = json.loads(body)
+        # Upstream can fix the location while retaining its ID.
+        matches = (
+            document["source"] == "overture"
+            and document["name"] == reviewed["expected_name"]
+            and document["location"] == reviewed["expected_location"]
+        )
+        if not matches:
+            print(f"Misplaced place {place_id} changed. Retained for review.", file=sys.stderr)
+            continue
+        status, _ = typesense_request("DELETE", path)
+        if status not in (200, 404):
+            raise RuntimeError(f"Could not remove misplaced place {place_id} (HTTP {status}).")
+        print(f"Excluded misplaced Overture place {place_id} from {collection}.")
     return len(updates)
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("Usage: apply_poi_profiles.py STAGED_COLLECTION")
-    print(f"Applied {apply_profiles(sys.argv[1], json.loads(PROFILES.read_text()))} reviewed place profiles.")
+    count = apply_profiles(sys.argv[1], json.loads(PROFILES.read_text()), json.loads(EXCLUSIONS.read_text()))
+    print(f"Applied {count} reviewed place profiles.")

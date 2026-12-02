@@ -42,6 +42,47 @@ Clinic hours have their own label in the app. They do not determine the
 open or closed status of the whole facility. Review route entrances before
 changing coordinates. [Orange Walk pilot](../docs/research/19-naver-kakao-follow-up.md#orange-walk-pilot-candidate)
 
+The Belize rollout started in Orange Walk and expanded through all six
+districts, including Ambergris Caye and Caye Caulker. The reviewed profiles
+cover named public services, transport stops, visitor sites and landmarks.
+Source links in each profile identify where the details were checked.
+
+| Area | New profiles | Examples |
+|---|---:|---|
+| Orange Walk | 8 | Las Banquitas, the town clock, People's Stadium, the fire station and the Lamanai visitor area |
+| Corozal | 5 | Cerro Maya, Santa Rita, the House of Culture, the hospital and the post office |
+| Belize District mainland | 10 | The Museum of Belize, Museum of Belizean Art, the Belize Zoo, KHMH and both Belize City-area airports |
+| Cayo | 13 | San Ignacio Market, Cahal Pech, Xunantunich and Caracol visitor centers, Western Regional Hospital and Belmopan Bus Station |
+| Stann Creek | 5 | Gulisi Garifuna Museum, Cockscomb Basin, Southern Regional Hospital and the Dangriga and Placencia airports |
+| Toledo | 5 | Maura Lopez Market, Punta Gorda Hospital and Airport, Nim Li Punit Visitor Center and Lubaantun |
+| Cayes and reef | 12 | John Greif II Airport, the San Pedro and Caye Caulker ferry terminals, Secret Beach, Hol Chan Cut, Shark Ray Alley and the Great Blue Hole |
+
+The index also applies [reviewed Overture exclusions](misplaced_overture_places.json).
+Each entry identifies a misplaced listing and the corresponding OpenStreetMap
+feature. The staged build drops the listing only while its source, name and
+coordinates match the observed record. If Overture moves or renames the
+listing, the build retains it for review. [OpenStreetMap licensing](https://www.openstreetmap.org/copyright) · [Overture attribution](https://docs.overturemaps.org/attribution/)
+
+### Access and coverage checks
+
+The staged release contained 65 reviewed profiles including the original
+pilot. Through the mobile search code, 104 of 111 tested names and aliases
+ranked the reviewed record first. The remaining seven ranked it second.
+All 92 exact map-feature lookups in the run returned the reviewed record.
+
+- Lamanai's mapped restaurant in Orange Walk Town and the reserve near Indian
+  Church are separate search results. A drive from San Carlos reached the
+  mapped gate. The test walk from that gate to the museum was about 420 m.
+- The Cerro Maya result pins the site's museum. The tested drive ended about
+  200 m away and the tested walking route ended about 9 m away. At Xunantunich
+  those distances were about 106 m and 24 m. The results describe the routing
+  graph. They do not establish that the gates or ferry are operating today.
+- The Great Blue Hole result points to Lighthouse Reef Atoll. The driving
+  query from Belize City returned no usable route.
+- The Orange Walk Post Office and bus terminals, the Belize City ferry
+  boarding point and the Rio Blanco visitor entrance need further
+  location or operational confirmation.
+
 ## Category taxonomy (docs/PLAN.md Phase 2 item 6)
 
 An 18-category fixed enum (`scripts/build_poi_index.py`'s `AMENITY_MAP`/`SHOP_MAP`/`TOURISM_MAP`), sized like Kakao Local API's `category_group_code` model rather than Naver's freeform hierarchical string (see [research/03-geocoding-search.md](../docs/research/03-geocoding-search.md) for why that's the better template to copy). Every document keeps its source OSM tag (`osm_tag` field) for traceability, and anything amenity/shop/tourism-tagged but not explicitly mapped falls into `other` rather than being silently dropped or excluded.
