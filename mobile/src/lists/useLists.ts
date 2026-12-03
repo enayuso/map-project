@@ -23,6 +23,7 @@ export type UseLists = {
   closeManager: () => void;
   localLists: LocalList[];
   creating: boolean;
+  deleting: boolean;
   createList: (label: string, placeIds: string[]) => Promise<void>;
   deleteLocalList: (code: string) => Promise<void>;
   viewCodeInput: string;
@@ -39,6 +40,7 @@ export function useLists(favorites: SearchResult[], closeUtilityPanels: () => vo
   const [managerVisible, setManagerVisible] = useState(false);
   const [localLists, setLocalLists] = useState<LocalList[]>([]);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [viewCodeInput, setViewCodeInput] = useState('');
   const [viewingBusy, setViewingBusy] = useState(false);
   const [viewingError, setViewingError] = useState<string | null>(null);
@@ -64,9 +66,13 @@ export function useLists(favorites: SearchResult[], closeUtilityPanels: () => vo
       .map(f => ({ id: f.id, name: f.name, subtitle: f.subtitle, lat: f.lat, lon: f.lon }));
     setCreating(true);
     try {
-      const { code } = await createList(label, places);
-      const updated = await addLocalList({ code, label, placeIds });
-      setLocalLists(updated);
+      const { code, ownerToken } = await createList(label, places);
+      try {
+        setLocalLists(await addLocalList({ code, ownerToken, label, placeIds }));
+      } catch (error) {
+        await deleteList(code, ownerToken).catch(() => {});
+        throw error;
+      }
     } catch (e) {
       logError('lists:create', e);
       Alert.alert(translate('Could not create the list'), translate('Please try again.'));
@@ -76,9 +82,18 @@ export function useLists(favorites: SearchResult[], closeUtilityPanels: () => vo
   };
 
   const handleDeleteLocalList = async (code: string) => {
-    deleteList(code).catch(() => {}); // best-effort — a local-only removal still un-shares it from this device's point of view even if the network call fails
-    const updated = await removeLocalList(code);
-    setLocalLists(updated);
+    const list = localLists.find(item => item.code === code);
+    if (!list || deleting || creating) return;
+    setDeleting(true);
+    try {
+      if (list.ownerToken) await deleteList(code, list.ownerToken);
+      setLocalLists(await removeLocalList(code));
+    } catch (error) {
+      logError('lists:delete', error);
+      Alert.alert(translate('Could not remove the list'), translate('Please try again.'));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const viewListCode = async () => {
@@ -103,6 +118,7 @@ export function useLists(favorites: SearchResult[], closeUtilityPanels: () => vo
     closeManager: () => setManagerVisible(false),
     localLists,
     creating,
+    deleting,
     createList: handleCreateList,
     deleteLocalList: handleDeleteLocalList,
     viewCodeInput,

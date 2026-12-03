@@ -87,33 +87,39 @@ class TestShares:
 class TestLists:
     def test_create_get_update_delete_cycle(self):
         places = [{"id": "p1", "name": "Test Place", "subtitle": "test", **BELIZE_CITY}]
-        resp = client.post("/lists", json={"label": "My List", "places": places})
+        resp = client.post("/lists", json={"label": "My List", "places": places, "access": "owner-token"})
         assert resp.status_code == 200
         code = resp.json()["code"]
+        owner = {"X-List-Owner-Token": resp.json()["ownerToken"]}
 
         got = client.get(f"/lists/{code}")
         assert got.status_code == 200
         assert got.json()["label"] == "My List"
         assert len(got.json()["places"]) == 1
+        assert "ownerToken" not in got.json()
+        assert got.headers["cache-control"] == "no-store"
 
         updated_places = places + [{"id": "p2", "name": "Second", "subtitle": "t2", **BELIZE_CITY}]
-        upd = client.put(f"/lists/{code}", json={"label": "Renamed", "places": updated_places})
+        update = {"label": "Renamed", "places": updated_places}
+        assert client.put(f"/lists/{code}", json=update).status_code == 403
+        assert client.delete(f"/lists/{code}", headers={"X-List-Owner-Token": "x" * 43}).status_code == 403
+        upd = client.put(f"/lists/{code}", json=update, headers=owner)
         assert upd.status_code == 200
         got2 = client.get(f"/lists/{code}")
         assert got2.json()["label"] == "Renamed"
         assert len(got2.json()["places"]) == 2
 
-        assert client.delete(f"/lists/{code}").status_code == 200
+        assert client.delete(f"/lists/{code}", headers=owner).status_code == 200
         assert client.get(f"/lists/{code}").status_code == 404
 
     def test_update_unknown_code_404(self):
-        resp = client.put("/lists/ZZZZZZ", json={"label": "x", "places": []})
+        resp = client.put("/lists/ZZZZZZ", json={"label": "x", "places": []}, headers={"X-List-Owner-Token": "x" * 43})
         assert resp.status_code == 404
 
     def test_rejects_too_many_places(self):
         # MAX_LIST_PLACES is 200
         places = [{"id": f"p{i}", "name": "x", "subtitle": "y", **BELIZE_CITY} for i in range(201)]
-        resp = client.post("/lists", json={"label": "big", "places": places})
+        resp = client.post("/lists", json={"label": "big", "places": places, "access": "owner-token"})
         assert resp.status_code == 422
 
 
@@ -199,7 +205,12 @@ class TestHazards:
 
 
 class TestPoiCorrections:
-    def test_submit_and_list(self):
+    @pytest.fixture
+    def admin_headers(self, monkeypatch):
+        monkeypatch.setattr(main, "ADMIN_TOKEN", "pytest-admin-token")
+        return {"X-Admin-Token": "pytest-admin-token"}
+
+    def test_submit_and_list(self, admin_headers):
         resp = client.post(
             "/poi-corrections",
             json={"poi_id": "pytest-poi", "poi_name": "Pytest Place", "field": "closed", "note": "pytest"},
@@ -207,7 +218,9 @@ class TestPoiCorrections:
         assert resp.status_code == 200
         correction_id = resp.json()["id"]
 
-        listing = client.get("/poi-corrections", params={"status": "pending"})
+        assert client.get("/poi-corrections").status_code == 401
+        assert client.get("/poi-corrections", headers={"X-Admin-Token": "wrong"}).status_code == 401
+        listing = client.get("/poi-corrections", params={"status": "pending"}, headers=admin_headers)
         assert listing.status_code == 200
         assert any(c["id"] == correction_id for c in listing.json()["corrections"])
         # Approve/reject now exist as admin-token-gated HTTP endpoints too
@@ -219,8 +232,8 @@ class TestPoiCorrections:
         resp = client.post("/poi-corrections", json={"poi_id": "x", "poi_name": "y", "field": "bogus"})
         assert resp.status_code == 422
 
-    def test_rejects_invalid_status_filter(self):
-        assert client.get("/poi-corrections", params={"status": "bogus"}).status_code == 422
+    def test_rejects_invalid_status_filter(self, admin_headers):
+        assert client.get("/poi-corrections", params={"status": "bogus"}, headers=admin_headers).status_code == 422
 
 
 class TestAdminModeration:
@@ -347,7 +360,7 @@ class TestAdminModeration:
         assert approved.status_code == 200
         assert approved.json()["manualAction"] is not None
 
-        listing = client.get("/poi-corrections", params={"status": "approved"})
+        listing = client.get("/poi-corrections", params={"status": "approved"}, headers=self._headers())
         assert any(c["id"] == correction_id for c in listing.json()["corrections"])
 
         conn = get_conn()

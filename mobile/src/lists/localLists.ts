@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type LocalList = {
   code: string;
+  ownerToken?: string;
   label: string;
   placeIds: string[];
 };
@@ -30,13 +31,7 @@ async function readLists(): Promise<LocalList[]> {
 }
 
 async function writeLists(lists: LocalList[]): Promise<void> {
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(lists));
-  } catch {
-    // Best-effort — losing this just means re-discovering an already-
-    // shared list's code isn't possible locally, not data loss on the
-    // server side.
-  }
+  await AsyncStorage.setItem(KEY, JSON.stringify(lists));
 }
 
 export function getLocalLists(): Promise<LocalList[]> {

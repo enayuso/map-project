@@ -69,6 +69,13 @@
 </head>
 <body>
 
+<section id="file-notice" class="lock-screen" hidden>
+  <h1>Console</h1>
+  <p class="muted">Open the console through the BelizeMap server to load settings and moderation data.</p>
+  <p><a href="http://127.0.0.1:8090/admin">Open the local console</a></p>
+  <p class="muted">On a deployed server, open <code>/api/admin</code>.</p>
+</section>
+
 <div id="lock" class="lock-screen">
   <h1>Console</h1>
   <p class="muted">Enter the admin token to continue.</p>
@@ -138,6 +145,12 @@
 <script>
 (function () {
   var lockEl = document.getElementById('lock');
+  if (window.location.protocol === 'file:') {
+    lockEl.hidden = true;
+    document.getElementById('file-notice').hidden = false;
+    return;
+  }
+
   var appEl = document.getElementById('app');
   var tokenKey = 'belizeAdminToken';
 
@@ -162,7 +175,8 @@
   function authedFetch(path, opts) {
     opts = opts || {};
     opts.headers = Object.assign({}, opts.headers, { 'X-Admin-Token': getToken() });
-    return fetch(path, opts).then(function (res) {
+    const apiPrefix = window.location.pathname.replace(/\/admin\/?$/, '');
+    return fetch(apiPrefix + path, opts).then(function (res) {
       if (res.status === 401) {
         clearToken();
         showLock('Invalid or expired token — try again.');
@@ -423,7 +437,7 @@
   function loadCorrections() {
     var status = document.getElementById('correction-status').value;
     setStatus('corrections-status', 'Loading…');
-    fetch('/poi-corrections?status=' + encodeURIComponent(status))
+    authedFetch('/poi-corrections?status=' + encodeURIComponent(status))
       .then(function (r) { return r.json(); })
       .then(function (data) {
         setStatus('corrections-status', '');

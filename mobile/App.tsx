@@ -1892,6 +1892,7 @@ function App(): React.JSX.Element {
         favorites={favorites}
         localLists={lists.localLists}
         creating={lists.creating}
+        deleting={lists.deleting}
         onCreateList={lists.createList}
         onDeleteList={lists.deleteLocalList}
         viewCodeInput={lists.viewCodeInput}
@@ -1923,6 +1924,7 @@ function App(): React.JSX.Element {
         packs={offlineMaps.packs}
         estimatedTiles={offlineMaps.estimatedTiles}
         estimatedBytes={offlineMaps.estimatedBytes}
+        onDownloadPackPlaces={offlineMaps.downloadPackPlaces}
         onDeletePack={offlineMaps.deletePack}
       />
 

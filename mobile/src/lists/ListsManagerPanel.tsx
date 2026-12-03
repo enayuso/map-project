@@ -22,6 +22,7 @@ type Props = {
   favorites: SearchResult[];
   localLists: LocalList[];
   creating: boolean;
+  deleting: boolean;
   onCreateList: (label: string, placeIds: string[]) => void;
   onDeleteList: (code: string) => void;
   viewCodeInput: string;
@@ -37,6 +38,7 @@ export default function ListsManagerPanel({
   favorites,
   localLists,
   creating,
+  deleting,
   onCreateList,
   onDeleteList,
   viewCodeInput,
@@ -100,7 +102,7 @@ export default function ListsManagerPanel({
               <Pressable
                 style={[styles.actionButton, { backgroundColor: colors.textPrimary }]}
                 onPress={startSelecting}
-                disabled={creating}
+                disabled={creating || deleting}
                 accessibilityRole="button"
                 accessibilityLabel={t('Create list from favorites')}>
                 <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>{t('+ Create list from favorites')}</Text>
@@ -116,14 +118,16 @@ export default function ListsManagerPanel({
                       <Text style={[styles.listCode, { color: colors.textSecondary }]} selectable>
                         {l.code}
                       </Text>
+                      {!l.ownerToken && <Text style={[styles.listCode, { color: colors.textSecondary }]}>{t('Older list · view only')}</Text>}
                     </View>
                     <Pressable
                       style={[styles.deleteButton, { backgroundColor: colors.divider }]}
                       onPress={() => onDeleteList(l.code)}
+                      disabled={creating || deleting}
                       hitSlop={6}
                       accessibilityRole="button"
-                      accessibilityLabel={t('Delete list')}>
-                      <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
+                      accessibilityLabel={t(l.ownerToken ? 'Stop sharing' : 'Remove from this device')}>
+                      <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t(l.ownerToken ? 'Stop sharing' : 'Remove')}</Text>
                     </Pressable>
                   </View>
                 ))}

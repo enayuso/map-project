@@ -96,3 +96,25 @@ its manifest. Voice guidance was left out of the simulator pass.
 The simulator uses its host's network connection. An isolated app gateway
 allows deterministic latency and backend failure testing while keeping the
 host network available. [Apple Simulator networking guidance](https://developer.apple.com/library/archive/documentation/IDEs/Conceptual/iOS_Simulator_Guide/TestingontheiOSSimulator/TestingontheiOSSimulator.html) · [Caddy response header policies](https://caddyserver.com/docs/caddyfile/directives/header)
+
+## Orange Walk release verification
+
+The staged place index returned the expected record first on ten queries
+biased toward Orange Walk Town. The sample covered Northern Regional Hospital,
+Northern Medical Plaza, the police station, Town Council, post office, Fort
+Cairns Market, the bus terminal, Sandy Hunter Public Library, Las Banquitas
+House of Culture, and Central Park under its Queen Elizabeth II Park alias.
+The replay router calculated walking routes from Central Park to the two
+medical facilities, station, council, post office, market, and bus terminal.
+This exercise verified search ranking and route calculation to mapped pins.
+An on-site check is needed to confirm public entrances and bus boarding points.
+
+The Belize Police Department publishes the station's Queen Victoria Avenue
+address and phone number. The reviewed record now carries that street address.
+The Postal Service confirms the branch phone. Keep the postal entrance and
+the clinic's second same-name search result on the field-check list until
+their roles are clear. The official market construction tender and a report
+of temporary vendor relocation also warrant a check of where shoppers should
+go before changing the market's routing destination.
+
+[Belize Police Department](https://www.belizepolice.bz/contact-us/) · [Belize Postal Service](https://www.belizepostalservice.gov.bz/contact-us) · [Market procurement](https://procurement.gov.bz/mof-siudp-request-for-bids-design-and-construction-of-market-complex-orange-walk-town-belize-0037-mof2025/) · [Report on market construction and temporary relocation](https://wp.caribscopeonline.com/2026/09/04/orange-walk-undergoing-transformation-through-idb-projects/)

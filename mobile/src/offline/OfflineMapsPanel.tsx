@@ -7,12 +7,15 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import type { LngLatBounds, OfflinePackStatus } from '@maplibre/maplibre-react-native';
 import type { PackMetadata } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+
+export type PlaceDownloadStatus = 'missing' | 'downloading' | 'ready' | 'failed' | 'too-large';
 
 export type PackListItem = {
   id: string;
@@ -21,6 +24,9 @@ export type PackListItem = {
   sizeBytes: number;
   tileCount: number;
   resourceCount: number;
+  hasPlaces: boolean;
+  placesStatus: PlaceDownloadStatus;
+  placesDownloadedAt?: string;
 };
 
 type Props = {
@@ -37,6 +43,7 @@ type Props = {
   packs: PackListItem[];
   estimatedTiles: number | null;
   estimatedBytes: number | null;
+  onDownloadPackPlaces: (id: string) => void;
   onDeletePack: (id: string) => void;
 };
 
@@ -59,10 +66,12 @@ export default function OfflineMapsPanel({
   packs,
   estimatedTiles,
   estimatedBytes,
+  onDownloadPackPlaces,
   onDeletePack,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
+  const { height } = useWindowDimensions();
   if (!visible) return null;
   const downloadDisabled = downloading || mapUnavailable || !estimatedTiles;
 
@@ -84,7 +93,7 @@ export default function OfflineMapsPanel({
           </View>
 
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            {t('Move or zoom the map to choose the area inside the outline. Saved places work offline. New routes need a connection.')}
+            {t('Move or zoom to select an area. New routes need a connection.')}
           </Text>
           {mapUnavailable ? (
             <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Connect to download a new area.')}</Text>
@@ -132,27 +141,57 @@ export default function OfflineMapsPanel({
             <>
               <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
               <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Downloaded areas')}</Text>
-              <ScrollView style={styles.list}>
-                {packs.map(pack => (
-                  <View key={pack.id} style={[styles.packRow, { borderBottomColor: colors.divider }]}>
-                    <View style={styles.packInfo}>
-                      <Text style={[styles.packLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                        {pack.metadata?.label || t('Unnamed area')}
-                      </Text>
-                      <Text style={[styles.packSize, { color: colors.textSecondary }]}>
-                        {pack.resourceCount > 0 ? formatBytes(pack.sizeBytes) : t('Download incomplete')}
-                      </Text>
+              <ScrollView style={{ maxHeight: Math.min(300, height * 0.38) }} keyboardShouldPersistTaps="handled">
+                {packs.map(pack => {
+                  const area = pack.metadata?.label || t('Unnamed area');
+                  const placesDate = pack.placesDownloadedAt && new Date(pack.placesDownloadedAt).toLocaleDateString(
+                    lang === 'es' ? 'es-BZ' : 'en-BZ', { dateStyle: 'medium', timeZone: 'America/Belize' },
+                  );
+                  const action = pack.placesStatus === 'failed' ? 'Retry place download'
+                    : pack.hasPlaces ? 'Update places' : 'Download places';
+                  return (
+                    <View key={pack.id} style={[styles.packRow, { borderBottomColor: colors.divider }]}>
+                      <View style={styles.packInfo}>
+                        <Text style={[styles.packLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {area}
+                        </Text>
+                        <Text style={[styles.packSize, { color: colors.textSecondary }]}>
+                          {pack.resourceCount > 0 ? t('Map ready · {size}', { size: formatBytes(pack.sizeBytes) }) : t('Download incomplete')}
+                        </Text>
+                        {pack.resourceCount > 0 && (
+                          <>
+                            {(pack.hasPlaces || pack.placesStatus === 'ready') && (
+                              <Text style={[styles.packSize, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
+                                {placesDate ? t('Place search ready · {date}', { date: placesDate }) : t('Place search ready')}
+                              </Text>
+                            )}
+                            {pack.placesStatus === 'downloading' || pack.placesStatus === 'too-large' ? (
+                              <Text style={[styles.packSize, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
+                                {t(pack.placesStatus === 'downloading' ? 'Downloading places…' : 'Choose a smaller area to download places.')}
+                              </Text>
+                            ) : (
+                              <Pressable
+                                style={styles.placesButton}
+                                onPress={() => onDownloadPackPlaces(pack.id)}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('{action} for {area}', { action: t(action), area })}>
+                                <Text style={[styles.placesLabel, { color: colors.accent }]}>{t(action)}</Text>
+                              </Pressable>
+                            )}
+                          </>
+                        )}
+                      </View>
+                      <Pressable
+                        style={[styles.deleteButton, { backgroundColor: colors.divider }]}
+                        onPress={() => onDeletePack(pack.id)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('Delete {area}', { area })}>
+                        <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
+                      </Pressable>
                     </View>
-                    <Pressable
-                      style={[styles.deleteButton, { backgroundColor: colors.divider }]}
-                      onPress={() => onDeletePack(pack.id)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('Delete {area}', { area: pack.metadata?.label || t('Unnamed area') })}>
-                      <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete')}</Text>
-                    </Pressable>
-                  </View>
-                ))}
+                  );
+                })}
               </ScrollView>
             </>
           )}
@@ -268,9 +307,6 @@ const styles = StyleSheet.create({
     color: '#3a3226',
     marginBottom: 6,
   },
-  list: {
-    maxHeight: 200,
-  },
   packRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -291,6 +327,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8a8578',
     marginTop: 2,
+  },
+  placesButton: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+  },
+  placesLabel: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   deleteButton: {
     paddingHorizontal: 10,

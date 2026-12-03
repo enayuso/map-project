@@ -6,7 +6,7 @@ type SearchState = {
   query: string;
   language: string;
   results: SearchResult[];
-  status: 'loading' | 'ready' | 'error';
+  status: 'loading' | 'ready' | 'downloaded' | 'error';
 };
 
 export function useSearchResults(query: string, language: string, open: boolean) {
@@ -20,8 +20,15 @@ export function useSearchResults(query: string, language: string, open: boolean)
       const update = (results: SearchResult[], status: SearchState['status']) => {
         if (!controller.signal.aborted) setState({ query, language, results, status });
       };
-      searchAll(query, { signal: controller.signal, onResults: results => update(results, 'loading') })
-        .then(results => update(results, 'ready'))
+      let fromDownload = false;
+      searchAll(query, {
+        signal: controller.signal,
+        onResults: (results, source) => {
+          fromDownload = source === 'downloaded';
+          update(results, fromDownload ? 'downloaded' : 'loading');
+        },
+      })
+        .then(results => update(results, fromDownload ? 'downloaded' : 'ready'))
         .catch(() => update([], 'error'));
     }, DEBOUNCE_MS);
     return () => {

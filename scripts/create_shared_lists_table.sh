@@ -12,8 +12,10 @@ CREATE TABLE IF NOT EXISTS shared_lists (
   code TEXT PRIMARY KEY,
   label TEXT NOT NULL,
   places_json TEXT NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  owner_token_hash TEXT
 );
+ALTER TABLE shared_lists ADD COLUMN IF NOT EXISTS owner_token_hash TEXT;
 "
 
 echo "shared_lists table ready."

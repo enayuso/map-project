@@ -1,0 +1,118 @@
+import { createAsyncStorage } from '@react-native-async-storage/async-storage';
+import { haversineKm } from '../categories/categories';
+import type { LatLon } from '../pluscodes/pluscodes';
+import type { SearchResult } from '../search/api';
+import { listOfflinePacks } from './api';
+
+const storage = createAsyncStorage('offline_places');
+const prefix = (id: string) => `v1:${id}:`;
+const manifestKey = (id: string) => `${prefix(id)}pages`;
+
+const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+type IndexedPlace = { place: SearchResult; names: string[]; words: string[]; details: string[] };
+let searchIndex: Promise<IndexedPlace[] | null> | undefined;
+
+type PlaceDownload = { pages: number; downloadedAt?: string };
+
+export async function getOfflinePlaceDownload(id: string): Promise<PlaceDownload | null> {
+  const raw = await storage.getItem(manifestKey(id));
+  if (raw === null) return null;
+  const parsed = JSON.parse(raw) as number | PlaceDownload | null;
+  const download = typeof parsed === 'number' ? { pages: parsed } : parsed;
+  return download && Number.isInteger(download.pages) && download.pages >= 0 ? download : null;
+}
+
+export async function saveOfflinePlaces(id: string, pages: SearchResult[][]): Promise<void> {
+  // Each page is a small SQLite row. Commit the manifest with its pages so
+  // search only reads downloads that made it all the way to disk.
+  const download: PlaceDownload = { pages: pages.length, downloadedAt: new Date().toISOString() };
+  const entries: Record<string, string> = { [manifestKey(id)]: JSON.stringify(download) };
+  pages.forEach((page, i) => { entries[`${prefix(id)}${i}`] = JSON.stringify(page); });
+  await storage.setMany(entries);
+  searchIndex = undefined;
+}
+
+export async function removeOfflinePlaces(id: string): Promise<void> {
+  searchIndex = undefined;
+  try {
+    const keys = (await storage.getAllKeys()).filter(key => key.startsWith(prefix(id)));
+    if (keys.length) await storage.removeMany(keys);
+  } finally {
+    searchIndex = undefined;
+  }
+}
+
+async function readPack(id: string): Promise<SearchResult[] | null> {
+  const download = await getOfflinePlaceDownload(id);
+  if (!download) return null;
+  if (download.pages === 0) return [];
+  const keys = Array.from({ length: download.pages }, (_, i) => `${prefix(id)}${i}`);
+  const stored = await storage.getMany(keys);
+  const results: SearchResult[] = [];
+  for (const key of keys) {
+    const page = stored[key];
+    if (!page) return null;
+    results.push(...JSON.parse(page) as SearchResult[]);
+  }
+  return results;
+}
+
+async function buildSearchIndex(): Promise<IndexedPlace[] | null> {
+  const keys = new Set(await storage.getAllKeys());
+  if (!keys.size) return null;
+  // A deleted map must never contribute results, even if the app closed
+  // between removing its native pack and cleaning up these records.
+  const packs = (await listOfflinePacks()).filter(pack => keys.has(manifestKey(pack.id)));
+  const prepared = await Promise.all(packs.map(pack => readPack(pack.id).catch(() => null)));
+  if (prepared.every(places => places === null)) return null;
+  const unique = new Map<string, SearchResult>();
+  for (const places of prepared) {
+    places?.forEach(place => { unique.set(place.id, place); });
+  }
+  return Array.from(unique.values(), place => {
+    const names = [place.name, ...(place.aliases ?? [])].map(normalize);
+    return {
+      place,
+      names,
+      words: names.join(' ').split(' '),
+      details: [
+        ...names,
+        ...[place.category, place.locality, place.address].filter((part): part is string => !!part).map(normalize),
+      ].join(' ').split(' '),
+    };
+  });
+}
+
+function matchRank(query: string, tokens: string[], { names, words, details }: IndexedPlace): number {
+  if (names[0] === query) return 5;
+  if (names.includes(query)) return 4;
+  if (names.some(name => name.startsWith(query))) return 3;
+  if (tokens.every(token => words.some(word => word.startsWith(token)))) return 2;
+  return tokens.every(token => details.some(word => word.startsWith(token))) ? 1 : 0;
+}
+
+/** null means no downloaded search data. An empty array means no match. */
+export async function searchOfflinePlaces(query: string, reference: LatLon): Promise<SearchResult[] | null> {
+  const term = normalize(query);
+  if (term.length < 2) return null;
+  const pending = searchIndex ??= buildSearchIndex();
+  try {
+    const index = await pending;
+    if (pending !== searchIndex) return searchOfflinePlaces(query, reference);
+    if (!index) return null;
+
+    const tokens = term.split(' ');
+    return index.flatMap(entry => {
+      const rank = matchRank(term, tokens, entry);
+      return rank ? [{ place: entry.place, rank, distance: haversineKm(reference, entry.place) }] : [];
+    })
+      .sort((a, b) => b.rank - a.rank || a.distance - b.distance)
+      .slice(0, 7)
+      .map(({ place }) => place);
+  } catch {
+    if (searchIndex === pending) searchIndex = undefined;
+    return null;
+  }
+}

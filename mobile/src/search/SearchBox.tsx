@@ -124,7 +124,7 @@ export default function SearchBox({
     { place: work, label: `Work ${t('Work')}` },
   ]), [favorites, home, work, t]);
   const savedMatches = showResults ? findSavedPlaces(trimmed, savedIndex) : [];
-  const onlineMatches = results.filter(result => !savedMatches.some(saved => saved.id === result.id));
+  const placeMatches = results.filter(result => !savedMatches.some(saved => saved.id === result.id));
 
   const loading = status === 'loading';
   // Below 2 characters there's nothing to search yet — this is also exactly
@@ -136,7 +136,8 @@ export default function SearchBox({
 
   const modal = useCoordinatedModal(
     id,
-    showResults && (showShortcuts || savedMatches.length > 0 || results.length > 0 || status === 'ready' || status === 'error'),
+    showResults && (showShortcuts || savedMatches.length > 0 || results.length > 0 ||
+      status === 'ready' || status === 'downloaded' || status === 'error'),
   );
   useEffect(() => {
     // Search uses a root overlay, so it has no native onDismiss callback.
@@ -282,7 +283,15 @@ export default function SearchBox({
                   {savedMatches.map(renderResult)}
                 </>
               )}
-              {onlineMatches.map(renderResult)}
+              {status === 'downloaded' && placeMatches.length > 0 && (
+                <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{t('Downloaded places')}</Text>
+              )}
+              {placeMatches.map(renderResult)}
+              {status === 'downloaded' && results.length === 0 && (
+                <Text accessibilityLiveRegion="polite" style={[styles.resultRow, { color: colors.textSecondary }]}>
+                  {t('No matches in downloaded areas.')}
+                </Text>
+              )}
               {status === 'error' && (
                 <Text accessibilityLiveRegion="polite" style={[styles.resultRow, { color: colors.textSecondary }]}>
                   {t(savedMatches.length > 0

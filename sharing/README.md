@@ -105,7 +105,8 @@ Mobile: `ProfilePanel`'s signup form gained a real checkbox ("I agree to the **T
    ```bash
    cd sharing && docker compose up -d --build
    ```
-3. API on **http://127.0.0.1:8090**.
+3. The local API runs at **http://127.0.0.1:8090**. Open the console at
+   [the local admin URL](http://127.0.0.1:8090/admin) or at `/api/admin` on the deployed HTTPS origin.
 
 ## API
 
@@ -115,17 +116,17 @@ Mobile: `ProfilePanel`'s signup form gained a real checkbox ("I agree to the **T
 | `PUT /shares/{code}` — body `{lat, lon}` | Push a new position. Also refreshes `expires_at`. 404 if the code doesn't exist or already expired. |
 | `GET /shares/{code}` | Read the current position. Returns `{lat, lon, label, updatedAt, expiresAt}`. 404 if not found/expired — the viewer side polls this. |
 | `DELETE /shares/{code}` | Stop sharing immediately (the explicit "I'm done" action, not just waiting for expiry). |
-| `POST /lists` — body `{label, places}` | Create a shared list. Returns `{code}`. No expiry. |
-| `PUT /lists/{code}` — body `{label, places}` | Re-sync the list's contents (the owner's device calls this whenever it changes locally — a viewer polling `GET` then sees the update). 404 if the code doesn't exist. |
+| `POST /lists` — body `{label, places, access: "owner-token"}` | Create a shared list. Returns the view code and a separate `ownerToken`. The client stores the owner token locally. |
+| `PUT /lists/{code}` — body `{label, places}` | Update a shared list. Requires the `X-List-Owner-Token` header. |
 | `GET /lists/{code}` | Read a shared list. Returns `{label, places, updatedAt}`. 404 if not found — the viewer side calls this. |
-| `DELETE /lists/{code}` | Delete the list entirely. |
+| `DELETE /lists/{code}` | Stop sharing. Requires the `X-List-Owner-Token` header. Older lists without an owner token remain readable and should be recreated to manage sharing. |
 | `POST /hazards` — body `{type, lat, lon, note?}` | Report a hazard. Returns `{id, deleteToken, expiresAt}` — TTL depends on `type` (see `HAZARD_TYPE_TTL` in `app/main.py`). |
 | `GET /hazards?min_lat=&max_lat=&min_lon=&max_lon=` | List non-expired reports in a bbox. Returns `{hazards: [...]}`. |
 | `POST /hazards/{id}/confirm` | "Still here" — bumps `expires_at` forward (capped at 3 days from the original report) and increments `confirm_count`. |
 | `DELETE /hazards/{id}?delete_token=` | Retract a report. 404 if the token doesn't match (or the report doesn't exist). |
 | `POST /hazards/{id}/report` — body `{reason}` | Flags a report for a human to review (`reason` is one of `not_here`\|`spam`\|`duplicate`\|`inappropriate`) — never auto-hides anything, see `scripts/review_hazard_reports.py`. Anyone can report, no `delete_token` needed. 404 if the report doesn't exist or has expired. |
 | `POST /poi-corrections` — body `{poi_id, poi_name, field, current_value?, suggested_value?, note?}` | Submit a correction (`field` is `name`\|`category`\|`closed`\|`other`). Returns `{id}`. Always lands as `pending` — never applied here. |
-| `GET /poi-corrections?status=pending` | List corrections by status. Read-only — safe to leave open without auth, since nothing here can be mutated through this endpoint. |
+| `GET /poi-corrections?status=pending` | List corrections and their notes for review. Requires the `X-Admin-Token` header. |
 | `GET /ferry-routes` | Returns the curated water-taxi/ferry route list — read straight from `data/ferry_routes.json`, not a database. |
 | `GET /dive-sites` | Returns the curated dive-site list — read straight from `data/dive_sites.json`, not a database. |
 | `GET /border-crossings` | Returns the curated border-crossing info (hours/fees/documents/scam warnings) — read straight from `data/border_crossings.json`, not a database. |
@@ -195,7 +196,7 @@ docker exec belize-sharing pytest -v
 
 **`ADMIN_TOKEN`** (`sharing/.env`, see `.env.example`) gates every mutating `/admin/*` route via `require_admin` — a single long random secret compared in constant time (`secrets.compare_digest`), not the profile/bcrypt system used elsewhere in this file (there's no "admin profile" concept in this schema, and building one for a single operator would be more auth system than a one-person tool needs). Unset by default, so these routes fail closed rather than open — consistent with this service's own "wide-open CORS/no auth, called out explicitly" posture for everything else: a mutation was never going to be safe to leave open the way a plain read already is.
 
-`GET /admin` serves `data/admin.html` — plain HTML/JS, no build step, no secrets baked in (the token is entered into the page at runtime and sent as an `X-Admin-Token` header on every admin call; stored in `sessionStorage`, so it clears when the tab closes). It lists the same two queues the CLI scripts do — flagged hazard reports and pending POI corrections — with Approve/Reject/Dismiss/Remove buttons calling the new endpoints. The listing itself (`GET /poi-corrections`) stays the existing public, unauthenticated route (nothing there can be mutated); only the actions that change data require the token. Both CLI scripts still work completely unmodified — this is an additional way to do the same moderation, not a replacement.
+`GET /admin` serves the moderation page. The reviewer enters the token at runtime, and the page sends it in the `X-Admin-Token` header when reading either queue or taking action. The page stores it in `sessionStorage`. The CLI scripts use the database directly.
 
 **A real bug this surfaced, not a hypothetical one**: the first version used `window.confirm()`/`window.alert()` for the destructive actions (reject, remove) and the Typesense-manual-action notice. Testing it live in this session's own Browser tool, its dialog policy silently suppresses native `confirm()`/`alert()` — `confirm()` just returns `false` with a console warning, no dialog ever shown — which would have made Reject/Remove appear to do nothing, and the manual-Typesense-delete instructions never appear at all. This is the exact failure mode the the reference system research (the same comparison referenced above) had already turned up independently: their admin console's own delete-confirmation modal has a comment noting `window.confirm()` was found to no-op under some browser security policies, so they built a custom modal instead. Fixed here the same way: a two-click inline confirm (`armConfirm` in `admin.html` — first click relabels the button and arms it for 3 seconds, a second click within that window actually runs the action) replaces `confirm()`, and a dismissible inline banner replaces `alert()` for the manual-Typesense-delete message.
 

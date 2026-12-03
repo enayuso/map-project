@@ -1,0 +1,102 @@
+import * as storageModule from '@react-native-async-storage/async-storage';
+import { OfflineManager, type LngLatBounds, type OfflinePack } from '@maplibre/maplibre-react-native';
+import { fetchOfflinePlacePages, searchAll } from '../search/api';
+import { getOfflinePlaceDownload, removeOfflinePlaces, saveOfflinePlaces } from './places';
+
+const bounds: LngLatBounds = [-88.59, 18.05, -88.53, 18.11];
+const city = { lat: 18.08, lon: -88.56 };
+const park = {
+  id: 'park', location: [city.lat, city.lon], name: 'Orange Walk Central Park',
+  aliases: ['Queen Elizabeth II Park'], locality: 'Orange Walk', category: 'park',
+};
+const example = (id: string) => ({ ...park, id, name: `Shop ${id}`, aliases: [] });
+const response = (found: number, docs: typeof park[]) => ({
+  ok: true,
+  json: async () => ({ found, hits: docs.map(document => ({ document })) }),
+} as Response);
+
+it('downloads all area pages, retaining verified fields and excluding results beyond the map bounds', async () => {
+  const firstPage = Array.from({ length: 200 }, (_, i) => example(String(i)));
+  const fetch = jest.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response(202, firstPage))
+    .mockResolvedValueOnce(response(202, [park, { ...example('outside'), location: [17.5, -88.2] }]));
+
+  try {
+    const pages = await fetchOfflinePlacePages(bounds);
+    expect(pages.map(page => page.length)).toEqual([200, 1]);
+    expect(pages[1][0]).toMatchObject({ id: 'poi-park', ...city, aliases: park.aliases });
+    expect(fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('page'))).toEqual(['1', '2']);
+    expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get('filter_by')).toBe(
+      'location:(18.05,-88.59,18.05,-88.53,18.11,-88.53,18.11,-88.59)',
+    );
+    fetch.mockResolvedValueOnce(response(201, firstPage)).mockResolvedValueOnce(response(201, []));
+    await expect(fetchOfflinePlacePages(bounds)).rejects.toThrow('Incomplete offline place results');
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it('reads persisted packs after a cold search start, publishes instantly on a slow connection, and deduplicates overlaps', async () => {
+  const packs = ['orange-walk', 'overlap'].map(id => ({ id }) as OfflinePack);
+  const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(1, [park]));
+  const [page] = await fetchOfflinePlacePages(bounds);
+  await saveOfflinePlaces(packs[0].id, [page]);
+  await saveOfflinePlaces(packs[1].id, [page]);
+
+  try {
+    // Reload the search modules while keeping the database and native pack
+    // inventory alive, as they would be after terminating the app process.
+    jest.doMock('@react-native-async-storage/async-storage', () => storageModule);
+    jest.doMock('./api', () => ({ listOfflinePacks: async () => packs }));
+    await jest.isolateModulesAsync(async () => {
+      const { searchAll: coldSearch } = require('../search/api') as typeof import('../search/api');
+      const controller = new AbortController();
+      fetch.mockImplementation(() => new Promise(() => {}));
+      let showDownloaded!: () => void;
+      const displayed = new Promise<void>(resolve => { showDownloaded = resolve; });
+      const onResults = jest.fn((_matches, source) => { if (source === 'downloaded') showDownloaded(); });
+      const results = coldSearch('quéen eli', { onResults, signal: controller.signal });
+      try {
+        await displayed;
+        expect(onResults).toHaveBeenCalledWith(page, 'downloaded');
+      } finally {
+        controller.abort();
+        await results;
+      }
+
+      fetch.mockRejectedValue(new Error('Airplane mode'));
+      await expect(coldSearch('queen elizabeth II', { onResults })).resolves.toEqual(page);
+      await expect(coldSearch('nothing here', { onResults })).resolves.toEqual([]);
+      expect(onResults).toHaveBeenLastCalledWith([], 'downloaded');
+    });
+  } finally {
+    jest.dontMock('./api');
+    jest.dontMock('@react-native-async-storage/async-storage');
+    fetch.mockRestore();
+    await Promise.all(packs.map(pack => removeOfflinePlaces(pack.id)));
+  }
+});
+
+it('keeps online search results authoritative when downloaded data is available', async () => {
+  const pack = { id: 'orange-walk-online' } as OfflinePack;
+  const list = jest.spyOn(OfflineManager, 'getPacks').mockResolvedValue([pack]);
+  const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(1, [park]));
+  try {
+    await saveOfflinePlaces(pack.id, await fetchOfflinePlacePages(bounds));
+    expect(await getOfflinePlaceDownload(pack.id)).toMatchObject({ pages: 1, downloadedAt: expect.any(String) });
+    fetch.mockImplementation(async url => String(url).includes('/documents/search')
+      ? response(1, [{ ...park, name: 'Updated Orange Walk Central Park' }])
+      : { ok: true, json: async () => [] } as Response);
+    await expect(searchAll('queen elizabeth')).resolves.toMatchObject([{ name: 'Updated Orange Walk Central Park' }]);
+    fetch.mockImplementation(async url => String(url).includes('/documents/search')
+      ? response(1, [{ ...park, id: 'other', name: 'Queen Elizabeth Point' }])
+      : { ok: true, json: async () => [] } as Response);
+    await expect(searchAll('queen elizabeth')).resolves.toMatchObject([
+      { name: 'Queen Elizabeth Point' }, { name: 'Orange Walk Central Park' },
+    ]);
+  } finally {
+    await removeOfflinePlaces(pack.id);
+    fetch.mockRestore();
+    list.mockRestore();
+  }
+});

@@ -37,6 +37,15 @@ def main():
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=wanted.values())
     subsetter.subset(font)
+    # Lucide's outlines already have an inset, but the source font sets the
+    # left side bearings to zero. Preserve the inset when rendering the icons.
+    glyphs = font['glyf']
+    for glyph_name in font.getBestCmap().values():
+        glyph = glyphs[glyph_name]
+        glyph.recalcBounds(glyphs)
+        advance, _ = font['hmtx'][glyph_name]
+        font['hmtx'][glyph_name] = (advance, glyph.xMin)
+
     for record in font['name'].names:
         if record.nameID in (1, 4, 6):
             record.string = 'BelizeMapIcons'.encode(record.getEncoding())

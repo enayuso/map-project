@@ -1,6 +1,8 @@
 import { NOMINATIM_URL, TYPESENSE_URL, TYPESENSE_SEARCH_KEY } from '../config';
+import type { LngLatBounds } from '@maplibre/maplibre-react-native';
 import { withRequestTimeout } from '../network/request';
 import { haversineKm } from '../categories/categories';
+import { searchOfflinePlaces } from '../offline/places';
 
 import { parsePlusCodeQuery, type LatLon } from '../pluscodes/pluscodes';
 import { parseCoordinateQuery } from './coordinates';
@@ -139,7 +141,7 @@ function poiFromHit({ document }: TypesenseHit): SearchResult {
   };
 }
 
-async function fetchPois(params: URLSearchParams, parent?: AbortSignal, defaultSort?: string): Promise<SearchResult[]> {
+async function fetchPoiPage(params: URLSearchParams, parent?: AbortSignal, defaultSort?: string) {
   return withRequestTimeout(async signal => {
     const request = (collection: string) =>
       fetch(`${TYPESENSE_URL}/collections/${collection}/documents/search?${params}`, {
@@ -159,9 +161,53 @@ async function fetchPois(params: URLSearchParams, parent?: AbortSignal, defaultS
       res = await request('pois');
     }
     if (!res.ok) throw new Error(`Typesense ${res.status}`);
-    const body: { hits: TypesenseHit[] } = await res.json();
-    return body.hits.map(poiFromHit);
+    const body: { found: number; hits: TypesenseHit[] } = await res.json();
+    return { found: body.found, results: body.hits.map(poiFromHit) };
   }, SEARCH_TIMEOUT_MS, parent);
+}
+
+async function fetchPois(params: URLSearchParams, parent?: AbortSignal, defaultSort?: string): Promise<SearchResult[]> {
+  return (await fetchPoiPage(params, parent, defaultSort)).results;
+}
+
+export class OfflinePlaceAreaTooLargeError extends Error {}
+
+/** Snapshot the indexed places within a MapLibre pack's downloaded bounds. */
+export async function fetchOfflinePlacePages(
+  [west, south, east, north]: LngLatBounds,
+  signal?: AbortSignal,
+): Promise<SearchResult[][]> {
+  const pageSize = 200;
+  const limit = 20_000;
+  const pages: SearchResult[][] = [];
+  const params = new URLSearchParams({
+    q: '*',
+    query_by: 'name',
+    filter_by: `location:(${south},${west},${south},${east},${north},${east},${north},${west})`,
+    sort_by: '_seq_id:asc',
+    per_page: String(pageSize),
+    highlight_fields: 'none',
+  });
+  let total: number | undefined;
+  for (let offset = 0; offset < limit; offset += pageSize) {
+    params.set('page', String(offset / pageSize + 1));
+    const { found, results } = await fetchPoiPage(params, signal);
+    if (found > limit) throw new OfflinePlaceAreaTooLargeError('Too many places in the downloaded area');
+    total ??= found;
+    if (!Number.isInteger(found) || found < 0 || found !== total ||
+      results.length !== Math.min(pageSize, Math.max(0, found - offset))) {
+      throw new Error('Incomplete offline place results');
+    }
+    if (results.length) {
+      // The server's polygon follows geodesic edges. Keep every record
+      // within the same coordinate bounds as the native tile pack.
+      pages.push(results.filter(place =>
+        place.lat >= south && place.lat <= north && place.lon >= west && place.lon <= east,
+      ));
+    }
+    if (offset + pageSize >= found) return pages;
+  }
+  throw new Error('Incomplete offline place results');
 }
 
 /** Resolve a saved or map-selected place by its stable map feature identity. */
@@ -269,7 +315,10 @@ export function reverseGeocode(lat: number, lon: number, parent?: AbortSignal): 
  */
 export async function searchAll(
   query: string,
-  { signal, onResults }: { signal?: AbortSignal; onResults?: (results: SearchResult[]) => void } = {},
+  { signal, onResults }: {
+    signal?: AbortSignal;
+    onResults?: (results: SearchResult[], source?: 'downloaded') => void;
+  } = {},
 ): Promise<SearchResult[]> {
   // A pasted Plus Code is an exact location, not a text query — answer it
   // locally (offline, instant) instead of sending it to Nominatim, which
@@ -303,15 +352,25 @@ export async function searchAll(
   }
   let places: SearchResult[] = [];
   let pois: SearchResult[] = [];
-  const publish = () => {
-    if (!signal?.aborted) onResults?.(mergeSearchResults(query, places, pois, reference));
+  let downloaded: SearchResult[] | null = null;
+  const publish = (offline = false) => {
+    const online = mergeSearchResults(query, places, pois, reference);
+    const fallback = online.length === 0 && (downloaded?.length || offline) ? downloaded : null;
+    const extras = downloaded?.filter(saved => !pois.some(live => live.id === saved.id || (
+      saved.osmRef && (live.osmRef === saved.osmRef || live.obsoleteOsmRefs?.includes(saved.osmRef))
+    ))) ?? [];
+    const results = fallback ?? (extras.length ? mergeSearchResults(query, places, [...pois, ...extras], reference) : online);
+    if (!signal?.aborted) onResults?.(results, fallback ? 'downloaded' : undefined);
+    return results;
   };
-  const pending = await Promise.allSettled([
+  const [geocoder, index] = await Promise.allSettled([
     searchPlaces(query, reference, signal).then(results => { places = results; publish(); }),
     searchPOIs(query, reference, signal).then(results => { pois = results; publish(); }),
+    searchOfflinePlaces(query, reference).then(results => { downloaded = results; publish(); }),
   ]);
-  if (pending[0].status === 'rejected' && pending[1].status === 'rejected') throw pending[0].reason;
-  return mergeSearchResults(query, places, pois, reference);
+  const offline = geocoder.status === 'rejected' && index.status === 'rejected';
+  if (offline && downloaded === null) throw geocoder.reason;
+  return publish(offline);
 }
 
 const legacyNearbyTags: Record<string, string[]> = {

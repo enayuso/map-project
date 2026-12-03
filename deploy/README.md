@@ -7,6 +7,11 @@ public traffic to it.
 
 ## Release settings
 
+- Run `scripts/create_shared_lists_table.sh` against the app database before
+  bringing up the updated app API. The migration preserves existing share
+  codes as read-only. Distribute the updated mobile clients alongside the API
+  so new lists can store the separate owner token. Make list and correction
+  checks against an isolated candidate before promotion.
 - Set the production Postgres password, `MARTIN_DATABASE_URL` with the
   percent-encoded password where the legacy Martin stack is used, and the
   matching `sharing/.env` database password.

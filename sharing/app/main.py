@@ -6,11 +6,9 @@ time limit removed entirely in Nov 2025, per docs/research/
 folders (Dec 2022). Both are pure product engineering, not dependent on
 Belize-specific data the way most of this project's remaining gaps are.
 
-Deliberately no user accounts for either: a short random code is the whole
-access model — create a share/list, get a code back, give the code to
-whoever should see it. Same trust model as e.g. a shared Google Doc link,
-not a real authentication system; fine for a hobby-scale v1, called out
-here so it's never mistaken for more secure than it is.
+A short code grants access to a location share or saved-place list. Shared
+lists use a separate owner token for edits and deletion. The creating app
+stores the token and shares only the read code. Older lists remain readable.
 
 A location share's expiry is sliding, not fixed: every position update
 pushes expires_at forward by TTL again, so an actively-shared location
@@ -22,10 +20,8 @@ would have. See scripts/cleanup_expired_shares.sh for the actual
 row-deletion side of this (queries here just filter expired rows out;
 something still has to eventually DELETE them).
 
-Shared lists (place folders) have no expiry at all, deliberately — unlike
-a live location, a saved list of places isn't inherently ephemeral, and
-Naver's own version doesn't expire them either. They persist until their
-owner explicitly deletes them.
+Shared lists (place folders) have no scheduled expiry. The owner stops
+sharing by deleting the list with the owner token.
 
 Profiles (added 2026-09-15, see docs/research/14-naver-kakao-profile-
 systems.md) are the one exception to "no accounts" above — the first
@@ -59,6 +55,7 @@ either auth method directly, specifically so both can coexist in the
 schema without a rework.
 """
 
+import hashlib
 import json
 import os
 import secrets
@@ -288,30 +285,47 @@ class ListPlace(BaseModel):
 MAX_LIST_PLACES = 200
 
 
-class CreateListBody(BaseModel):
-    label: str = Field(max_length=80)
-    places: list[ListPlace] = Field(max_length=MAX_LIST_PLACES)
-
-
 class UpdateListBody(BaseModel):
     label: str = Field(max_length=80)
     places: list[ListPlace] = Field(max_length=MAX_LIST_PLACES)
 
 
+class CreateListBody(UpdateListBody):
+    access: Literal["owner-token"]
+
+
+def list_owner_digest(x_list_owner_token: str | None = Header(default=None)) -> str:
+    if not x_list_owner_token or len(x_list_owner_token) != 43 or not x_list_owner_token.isascii():
+        raise HTTPException(403, "List owner access is required")
+    return hashlib.sha256(x_list_owner_token.encode("ascii")).hexdigest()
+
+
+def require_list_owner(cur, code: str, owner_digest: str) -> None:
+    cur.execute("SELECT owner_token_hash FROM shared_lists WHERE code=%s FOR UPDATE", (code,))
+    row = cur.fetchone()
+    if row is None:
+        raise HTTPException(404, "List not found")
+    if not row[0] or not secrets.compare_digest(row[0], owner_digest):
+        raise HTTPException(403, "List owner access is required")
+
+
 @app.post("/lists")
 @limiter.limit(MUTATE_LIMIT)
-def create_list(request: Request, body: CreateListBody):
+def create_list(request: Request, response: Response, body: CreateListBody):
     code = generate_code()
+    owner_token = secrets.token_urlsafe(32)
+    owner_digest = list_owner_digest(owner_token)
     now = datetime.now(timezone.utc)
     places_json = json.dumps([p.model_dump() for p in body.places])
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO shared_lists (code, label, places_json, updated_at) VALUES (%s, %s, %s, %s)",
-                (code, body.label, places_json, now),
+                "INSERT INTO shared_lists (code, label, places_json, updated_at, owner_token_hash) VALUES (%s, %s, %s, %s, %s)",
+                (code, body.label, places_json, now, owner_digest),
             )
-        return {"code": code}
+        response.headers["Cache-Control"] = "no-store"
+        return {"code": code, "ownerToken": owner_token}
     except psycopg2.errors.UniqueViolation:
         raise HTTPException(500, "Code collision, please try again") from None
     finally:
@@ -320,7 +334,7 @@ def create_list(request: Request, body: CreateListBody):
 
 @app.put("/lists/{code}")
 @limiter.limit(POLL_LIMIT)
-def update_list(request: Request, code: str, body: UpdateListBody):
+def update_list(request: Request, code: str, body: UpdateListBody, owner_digest: str = Depends(list_owner_digest)):
     """The owner's device calls this whenever the list's contents change
     locally — a viewer polling GET /lists/{code} then sees the update,
     matching Naver's own "shared lists stay live" behavior (Dec 2022)."""
@@ -329,12 +343,11 @@ def update_list(request: Request, code: str, body: UpdateListBody):
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
+            require_list_owner(cur, code, owner_digest)
             cur.execute(
                 "UPDATE shared_lists SET label=%s, places_json=%s, updated_at=%s WHERE code=%s",
                 (body.label, places_json, now, code),
             )
-            if cur.rowcount == 0:
-                raise HTTPException(404, "List not found")
         return {"ok": True}
     finally:
         conn.close()
@@ -342,7 +355,7 @@ def update_list(request: Request, code: str, body: UpdateListBody):
 
 @app.get("/lists/{code}")
 @limiter.limit(POLL_LIMIT)
-def get_list(request: Request, code: str):
+def get_list(request: Request, response: Response, code: str):
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -350,6 +363,7 @@ def get_list(request: Request, code: str):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, "List not found")
+            response.headers["Cache-Control"] = "no-store"
         return {
             "label": row["label"],
             "places": json.loads(row["places_json"]),
@@ -361,10 +375,11 @@ def get_list(request: Request, code: str):
 
 @app.delete("/lists/{code}")
 @limiter.limit(MUTATE_LIMIT)
-def delete_list(request: Request, code: str):
+def delete_list(request: Request, code: str, owner_digest: str = Depends(list_owner_digest)):
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
+            require_list_owner(cur, code, owner_digest)
             cur.execute("DELETE FROM shared_lists WHERE code=%s", (code,))
         return {"ok": True}
     finally:
@@ -611,6 +626,15 @@ def report_hazard_issue(request: Request, hazard_id: int, body: ReportHazardIssu
         conn.close()
 
 
+# An unset token disables access to the moderation queues and actions.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
+
+
+def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
+    if not ADMIN_TOKEN or not x_admin_token or not secrets.compare_digest(x_admin_token, ADMIN_TOKEN):
+        raise HTTPException(401, "Missing or invalid admin token")
+
+
 class SubmitCorrectionBody(BaseModel):
     poi_id: str = Field(max_length=200)
     poi_name: str = Field(max_length=200)
@@ -646,13 +670,11 @@ def submit_correction(request: Request, body: SubmitCorrectionBody):
 
 @app.get("/poi-corrections")
 @limiter.limit(POLL_LIMIT)
-def list_corrections(request: Request, status: Literal["pending", "approved", "rejected"] = "pending"):
-    """Read-only queue listing — low-risk to expose without auth (nothing
-    here can be mutated through this endpoint). Approving/rejecting IS now
-    also reachable over HTTP (see the /admin/poi-corrections/* routes
-    below) — unlike this listing route, those require the require_admin
-    dependency, since a mutation was never safe to leave open on this
-    wide-open-CORS, no-auth-by-default service the way a plain read is."""
+def list_corrections(
+    request: Request, response: Response, status: Literal["pending", "approved", "rejected"] = "pending",
+    _admin: None = Depends(require_admin),
+):
+    response.headers["Cache-Control"] = "no-store"
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -709,31 +731,12 @@ TYPESENSE_API_KEY = os.environ.get("TYPESENSE_API_KEY", "typesense_dev_local_onl
 # import path between app/ and scripts/ for it.
 AUTO_APPLIED_FIELDS = {"name", "category", "hours"}
 
-# Deliberately NOT the profile/bcrypt system used elsewhere in this file —
-# there's no such thing as an "admin profile" in this schema, and building
-# a whole account for a single operator (you) would be more auth system
-# than a one-person moderation tool needs. A single long random token,
-# compared in constant time, is the smallest thing that actually gates a
-# mutation. Empty by default, matching this service's own "fail closed,
-# not open" posture: an unset ADMIN_TOKEN means these routes simply don't
-# work yet (secrets.compare_digest never matches against ""), not that
-# they're wide open the way the rest of this service's routes are.
-ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
-
-
-def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
-    if not ADMIN_TOKEN or not x_admin_token or not secrets.compare_digest(x_admin_token, ADMIN_TOKEN):
-        raise HTTPException(401, "Missing or invalid admin token")
-
 
 @app.get("/admin")
 @limiter.limit(STATIC_LIMIT)
 def get_admin_page(request: Request):
     """The page itself is static HTML/JS with no secrets baked in — the
-    operator enters the admin token into the page at runtime, and it's
-    sent as a header on every mutating call below. Unauthenticated for the
-    same reason /privacy-policy is: serving inert markup costs nothing,
-    the gate belongs on the actions, not the page."""
+    reviewer enters the admin token to read queues and take action."""
     return read_html_data("admin.html")
 
 
