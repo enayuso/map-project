@@ -19,6 +19,7 @@ import { clearOverlay, setOverlay } from '../overlay/overlayStore';
 type Props = {
   visible: boolean;
   loading: boolean;
+  downloaded: boolean;
   error: string | null;
   categoryLabel: string;
   radiusKm: number;
@@ -36,6 +37,7 @@ type Props = {
 export default function CategoryResultsSheet({
   visible,
   loading,
+  downloaded,
   error,
   categoryLabel,
   radiusKm,
@@ -87,7 +89,13 @@ export default function CategoryResultsSheet({
         </Text>
       )}
 
-      {!loading && results.length > 0 && (
+      {downloaded && results.length > 0 && (
+        <Text style={[styles.empty, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
+          {t('Downloaded places')}
+        </Text>
+      )}
+
+      {results.length > 0 && (
         <ScrollView style={styles.list}>
           {results.map(r => (
             <Pressable

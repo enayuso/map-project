@@ -2,12 +2,13 @@ import { NOMINATIM_URL, TYPESENSE_URL, TYPESENSE_SEARCH_KEY } from '../config';
 import type { LngLatBounds } from '@maplibre/maplibre-react-native';
 import { withRequestTimeout } from '../network/request';
 import { haversineKm } from '../categories/categories';
-import { searchOfflinePlaces } from '../offline/places';
+import { searchOfflineNearbyPlaces, searchOfflinePlaces } from '../offline/places';
 
 import { parsePlusCodeQuery, type LatLon } from '../pluscodes/pluscodes';
 import { parseCoordinateQuery } from './coordinates';
 import { getSearchReference } from './searchReference';
 import { getActiveLanguage } from '../i18n/translate';
+import { includesSearchPhrase, isLocalSearchTerm, NEARBY_RADIUS_KM } from './localSearch';
 
 
 export type SearchResult = {
@@ -69,12 +70,6 @@ type TypesenseHit = {
 };
 
 const SEARCH_TIMEOUT_MS = 6500;
-const NEARBY_RADIUS_KM = 8;
-const localSearchTerms = new Set([
-  'town hall', 'town council', 'city hall', 'city council',
-  'post office', 'police station', 'fire station', 'library', 'public library',
-  'bus terminal', 'bus station', 'municipal market',
-]);
 
 function normalizeName(value: string): string {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
@@ -228,7 +223,7 @@ export async function findIndexedPlace(osmRef: string, signal?: AbortSignal): Pr
 
 function searchPOIs(query: string, { lat, lon }: LatLon, signal?: AbortSignal): Promise<SearchResult[]> {
   const term = normalizeName(query);
-  const localLookup = localSearchTerms.has(term);
+  const localLookup = isLocalSearchTerm(term);
   const defaultSort = `_text_match:desc,location(${lat},${lon}):asc`;
   // Use a fixed vocabulary for filter literals. Keep distant results in the
   // same response, after the local matches, without an extra request.
@@ -269,7 +264,7 @@ export function mergeSearchResults(
       results[duplicateIndex] = { ...poi, subtitle: poi.address ?? place.subtitle };
     }
   }
-  if (!reference || !localSearchTerms.has(exact)) {
+  if (!reference || !isLocalSearchTerm(exact)) {
     return results.sort((a, b) => match(b, exact) - match(a, exact));
   }
   return results
@@ -278,7 +273,7 @@ export function mergeSearchResults(
       const nearby = haversineKm(reference, result) <= NEARBY_RADIUS_KM && (
         exactRank > 0 || [result.name, ...(result.aliases ?? [])].some(label => {
           const words = normalizeName(label).replace(/[^\p{L}\p{N}]+/gu, ' ');
-          return ` ${words} `.includes(` ${exact} `);
+          return includesSearchPhrase(words, exact);
         })
       );
       return { result, nearby: Number(nearby), exactRank };
@@ -403,4 +398,28 @@ export async function searchNearby(
     sort_by: `location(${center.lat},${center.lon}):asc`,
     per_page: '50',
   }), signal);
+}
+
+/** Map browsing can show nearby downloaded matches while online results load. */
+export async function searchNearbyForMap(
+  category: string,
+  center: LatLon,
+  radiusKm: number,
+  { signal, onDownloaded }: { signal?: AbortSignal; onDownloaded?: (places: SearchResult[]) => void } = {},
+): Promise<{ places: SearchResult[]; downloaded: boolean }> {
+  let onlineReady = false;
+  const local = searchOfflineNearbyPlaces(category, center, radiusKm).then(places => {
+    if (!onlineReady && places.length > 0 && !signal?.aborted) onDownloaded?.(places);
+    return places;
+  });
+  try {
+    const places = await searchNearby(category, center, radiusKm, signal);
+    onlineReady = true;
+    return { places, downloaded: false };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const places = await local;
+    if (signal?.aborted || !places.length) throw error;
+    return { places, downloaded: true };
+  }
 }

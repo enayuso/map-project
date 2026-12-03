@@ -2,6 +2,7 @@ import { createAsyncStorage } from '@react-native-async-storage/async-storage';
 import { haversineKm } from '../categories/categories';
 import type { LatLon } from '../pluscodes/pluscodes';
 import type { SearchResult } from '../search/api';
+import { includesSearchPhrase, isLocalSearchTerm, NEARBY_RADIUS_KM } from '../search/localSearch';
 import { listOfflinePacks } from './api';
 
 const storage = createAsyncStorage('offline_places');
@@ -93,26 +94,47 @@ function matchRank(query: string, tokens: string[], { names, words, details }: I
   return tokens.every(token => details.some(word => word.startsWith(token))) ? 1 : 0;
 }
 
-/** null means no downloaded search data. An empty array means no match. */
-export async function searchOfflinePlaces(query: string, reference: LatLon): Promise<SearchResult[] | null> {
-  const term = normalize(query);
-  if (term.length < 2) return null;
+async function getSearchIndex(): Promise<IndexedPlace[] | null> {
   const pending = searchIndex ??= buildSearchIndex();
   try {
     const index = await pending;
-    if (pending !== searchIndex) return searchOfflinePlaces(query, reference);
-    if (!index) return null;
-
-    const tokens = term.split(' ');
-    return index.flatMap(entry => {
-      const rank = matchRank(term, tokens, entry);
-      return rank ? [{ place: entry.place, rank, distance: haversineKm(reference, entry.place) }] : [];
-    })
-      .sort((a, b) => b.rank - a.rank || a.distance - b.distance)
-      .slice(0, 7)
-      .map(({ place }) => place);
+    return pending === searchIndex ? index : getSearchIndex();
   } catch {
     if (searchIndex === pending) searchIndex = undefined;
     return null;
   }
+}
+
+/** null means no downloaded search data. An empty array means no match. */
+export async function searchOfflinePlaces(query: string, reference: LatLon): Promise<SearchResult[] | null> {
+  const term = normalize(query);
+  if (term.length < 2) return null;
+  const index = await getSearchIndex();
+  if (!index) return null;
+
+  const tokens = term.split(' ');
+  const localLookup = isLocalSearchTerm(term);
+  return index.flatMap(entry => {
+    const rank = matchRank(term, tokens, entry);
+    if (!rank) return [];
+    const distance = haversineKm(reference, entry.place);
+    const nearby = localLookup && distance <= NEARBY_RADIUS_KM &&
+      entry.names.some(name => includesSearchPhrase(name, term));
+    return [{ place: entry.place, rank, distance, nearby: Number(nearby) }];
+  })
+    .sort((a, b) => b.nearby - a.nearby || b.rank - a.rank || a.distance - b.distance)
+    .slice(0, 7)
+    .map(({ place }) => place);
+}
+
+export async function searchOfflineNearbyPlaces(category: string, center: LatLon, radiusKm: number): Promise<SearchResult[]> {
+  const index = await getSearchIndex();
+  return (index ?? []).flatMap(({ place }) => {
+    if (place.category !== category) return [];
+    const distance = haversineKm(center, place);
+    return distance <= radiusKm ? [{ place, distance }] : [];
+  })
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 50)
+    .map(({ place }) => place);
 }

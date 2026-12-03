@@ -1,7 +1,7 @@
 import * as storageModule from '@react-native-async-storage/async-storage';
 import { OfflineManager, type LngLatBounds, type OfflinePack } from '@maplibre/maplibre-react-native';
-import { fetchOfflinePlacePages, searchAll } from '../search/api';
-import { getOfflinePlaceDownload, removeOfflinePlaces, saveOfflinePlaces } from './places';
+import { fetchOfflinePlacePages, searchAll, searchNearbyForMap, type SearchResult } from '../search/api';
+import { getOfflinePlaceDownload, removeOfflinePlaces, saveOfflinePlaces, searchOfflinePlaces } from './places';
 
 const bounds: LngLatBounds = [-88.59, 18.05, -88.53, 18.11];
 const city = { lat: 18.08, lon: -88.56 };
@@ -94,6 +94,56 @@ it('keeps online search results authoritative when downloaded data is available'
     await expect(searchAll('queen elizabeth')).resolves.toMatchObject([
       { name: 'Queen Elizabeth Point' }, { name: 'Orange Walk Central Park' },
     ]);
+  } finally {
+    await removeOfflinePlaces(pack.id);
+    fetch.mockRestore();
+    list.mockRestore();
+  }
+});
+
+it('uses the map area for generic civic queries across packs and preserves fully named searches', async () => {
+  const local = { ...city, id: 'local-city', name: 'Northern Regional Hospital', kind: 'poi', subtitle: 'Orange Walk Town' } satisfies SearchResult;
+  const distant = { lat: 17.25, lon: -88.77, id: 'other-city', name: 'Hospital', kind: 'poi', subtitle: 'Belmopan' } satisfies SearchResult;
+  const packs = [local, distant].map(({ id }) => ({ id }) as OfflinePack);
+  const list = jest.spyOn(OfflineManager, 'getPacks').mockResolvedValue(packs);
+  try {
+    await saveOfflinePlaces(local.id, [[local]]);
+    await saveOfflinePlaces(distant.id, [[distant]]);
+    await expect(searchOfflinePlaces('hospital', city)).resolves.toEqual([local, distant]);
+    await expect(searchOfflinePlaces('hospital', distant)).resolves.toEqual([distant, local]);
+    await expect(searchOfflinePlaces('Northern Regional Hospital', distant)).resolves.toEqual([local]);
+  } finally {
+    await Promise.all(packs.map(pack => removeOfflinePlaces(pack.id)));
+    list.mockRestore();
+  }
+});
+
+it('shows downloaded nearby categories during a connection failure and uses online results after recovery', async () => {
+  const pack = { id: 'category-download' } as OfflinePack;
+  const cafe: SearchResult = { ...city, id: 'offline-cafe', name: 'Local Cafe', subtitle: '', kind: 'poi', category: 'cafe' };
+  const other = { ...cafe, id: 'other-category', category: 'restaurant' };
+  const distant = { ...cafe, id: 'distant-cafe', lat: 17.5 };
+  const list = jest.spyOn(OfflineManager, 'getPacks').mockResolvedValue([pack]);
+  let rejectFetch!: (error: Error) => void;
+  const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise((_, reject) => { rejectFetch = reject; }));
+  try {
+    await saveOfflinePlaces(pack.id, [[cafe, other, distant]]);
+    let showDownloaded!: (places: SearchResult[]) => void;
+    const displayed = new Promise<SearchResult[]>(resolve => { showDownloaded = resolve; });
+    const pending = searchNearbyForMap('cafe', city, 2, { onDownloaded: showDownloaded });
+    try {
+      await expect(displayed).resolves.toEqual([cafe]);
+    } finally {
+      rejectFetch(new Error('Airplane mode'));
+      await expect(pending).resolves.toEqual({ places: [cafe], downloaded: true });
+    }
+    fetch.mockResolvedValue(response(1, [{ ...park, id: 'current-cafe', name: 'Current Cafe', category: 'cafe' }]));
+    await expect(searchNearbyForMap('cafe', city, 2)).resolves.toMatchObject({
+      places: [{ id: 'poi-current-cafe', name: 'Current Cafe' }], downloaded: false,
+    });
+    await removeOfflinePlaces(pack.id);
+    fetch.mockRejectedValue(new Error('Airplane mode'));
+    await expect(searchNearbyForMap('cafe', city, 2)).rejects.toThrow('Airplane mode');
   } finally {
     await removeOfflinePlaces(pack.id);
     fetch.mockRestore();

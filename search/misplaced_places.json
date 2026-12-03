@@ -164,5 +164,26 @@
     "correct_osm_ref": "node/10225925740",
     "reason": "Beside the Caribbean Sprinter terminal. The San Pedro Belize Express timetable places the Belize Marine Terminal at 111 North Front Street.",
     "evidence_url": "https://belizewatertaxi.com/info/schedule"
+  },
+  "a1225e15-f1a1-4de6-86b4-5283f8232b34": {
+    "expected_name": "Belize international airport",
+    "expected_location": [17.252380155977, -88.803605032623],
+    "correct_osm_ref": "relation/17268586",
+    "reason": "Near Belmopan, roughly 61 km from the only international airport, which the operator locates in Ladyville.",
+    "evidence_url": "https://www.pgiabelize.com/about-us/"
+  },
+  "bfe69101-0a64-43a7-bc19-3d71aa1c2146": {
+    "expected_name": "Altun Ha Ruins",
+    "expected_location": [17.494626972685257, -88.18953967093823],
+    "correct_osm_ref": "way/253110664",
+    "reason": "In Belize City, roughly 34 km from the archaeological site near Rockstone Pond on the Old Northern Highway.",
+    "evidence_url": "https://www.travelbelize.org/attraction/altun-ha/"
+  },
+  "6b2d5ff4-5526-41d0-b618-f4ca8ec67164": {
+    "expected_name": "Lamanai",
+    "expected_location": [17.915643193943, -87.965268904994],
+    "correct_osm_ref": "relation/3094909",
+    "reason": "This historic-site record is in San Pedro, roughly 75 km from the Lamanai reserve by Indian Church Village.",
+    "evidence_url": "https://nichbelize.org/ia-sites/lamanai/"
   }
 }

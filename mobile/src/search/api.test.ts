@@ -90,6 +90,13 @@ it('ranks municipal markets by the search area when more than one town matches',
   expect(mergeSearchResults('municipal market', [], markets, sanIgnacio)).toEqual([sanIgnacio, orangeWalk]);
 });
 
+it('ranks a nearby hospital above exact hospital names elsewhere', () => {
+  const local = { ...result('Northern Regional Hospital', 18.094, 'poi', 'Orange Walk'), lon: -88.563 };
+  const distant = { ...result('Hospital', 17.25, 'poi', 'Belmopan'), lon: -88.77 };
+  const reference = { lat: 18.08, lon: -88.56 };
+  expect(mergeSearchResults('hospital', [], [distant, local], reference)).toEqual([local, distant]);
+});
+
 it('uses the replacement for an obsolete post office reference and keeps its routing coordinates', () => {
   const branch = {
     ...result('Orange Walk Post Office', 18.080108, 'poi', 'Orange Walk Town'),
@@ -116,13 +123,13 @@ it('limits local server ranking to the supported civic terms', async () => {
     json: async () => String(url).includes('/documents/search') ? { hits: [] } : [],
   } as Response));
   try {
-    for (const query of ['Town Hall', 'Orange Walk Town Hall', 'town hall ` || *']) {
+    for (const query of ['Town Hall', 'hospital', 'Orange Walk Town Hall', 'town hall ` || *']) {
       fetch.mockClear();
       await searchAll(query);
       const typesense = fetch.mock.calls.find(([url]) => String(url).includes('/documents/search'));
       const search = new URL(String(typesense?.[0])).searchParams;
       expect(search.get('q')).toBe(query);
-      expect(search.get('sort_by')?.startsWith('_eval(')).toBe(query === 'Town Hall');
+      expect(search.get('sort_by')?.startsWith('_eval(')).toBe(query === 'Town Hall' || query === 'hospital');
       expect(fetch).toHaveBeenCalledTimes(2);
     }
   } finally {

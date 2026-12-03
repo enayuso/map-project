@@ -34,7 +34,7 @@ import basicStyle from './src/styles/basic.json';
 import basicDarkStyle from './src/styles/basic-dark.json';
 import hybridStyle from './src/styles/hybrid.json';
 import SearchBox from './src/search/SearchBox';
-import { reverseGeocode, searchNearby, type SearchResult } from './src/search/api';
+import { reverseGeocode, searchNearbyForMap, type SearchResult } from './src/search/api';
 import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
 import {
   isSavedLocation, listSavedDirections, makeSavedDirections, removeSavedDirections, toggleSavedDirections,
@@ -683,6 +683,7 @@ function App(): React.JSX.Element {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryResults, setCategoryResults] = useState<NearbyResult[]>([]);
+  const [categoryDownloaded, setCategoryDownloaded] = useState(false);
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
@@ -697,6 +698,7 @@ function App(): React.JSX.Element {
     setCategorySheetOpen(true);
     setSelectedPlace(null);
     setCategoryResults([]);
+    setCategoryDownloaded(false);
     setCategoryLoading(true);
     setCategoryError(null);
     try {
@@ -704,14 +706,17 @@ function App(): React.JSX.Element {
       if (controller.signal.aborted) return;
       if (!center) throw new Error('no map center');
       const [lon, lat] = center;
-      const nearby = await searchNearby(
-        key, { lat, lon }, remoteConfig.map.categorySearchRadiusKm, controller.signal,
-      );
-      if (!controller.signal.aborted) {
-        setCategoryResults(
-          nearby.map(result => ({ ...result, distanceKm: haversineKm({ lat, lon }, result) })),
-        );
-      }
+      const reference = { lat, lon };
+      const showResults = (places: SearchResult[], downloaded: boolean) => {
+        if (controller.signal.aborted) return;
+        setCategoryResults(places.map(place => ({ ...place, distanceKm: haversineKm(reference, place) })));
+        setCategoryDownloaded(downloaded);
+      };
+      const result = await searchNearbyForMap(key, reference, remoteConfig.map.categorySearchRadiusKm, {
+        signal: controller.signal,
+        onDownloaded: places => showResults(places, true),
+      });
+      showResults(result.places, result.downloaded);
     } catch (error) {
       if (!controller.signal.aborted) {
         logError('category:nearby', error, { category: key });
@@ -745,6 +750,7 @@ function App(): React.JSX.Element {
     setActiveCategory(null);
     setCategorySheetOpen(false);
     setCategoryResults([]);
+    setCategoryDownloaded(false);
     setCategoryError(null);
   };
 
@@ -1981,6 +1987,7 @@ function App(): React.JSX.Element {
       <CategoryResultsSheet
         visible={modals.categoryResults.visible}
         loading={categoryLoading}
+        downloaded={categoryDownloaded}
         error={categoryError}
         categoryLabel={activeCategory ? categoryLabel(activeCategory) : ''}
         radiusKm={remoteConfig.map.categorySearchRadiusKm}
