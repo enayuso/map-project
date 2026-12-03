@@ -57,11 +57,13 @@ Source links in each profile identify where the details were checked.
 | Toledo | 5 | Maura Lopez Market, Punta Gorda Hospital and Airport, Nim Li Punit Visitor Center and Lubaantun |
 | Cayes and reef | 12 | John Greif II Airport, the San Pedro and Caye Caulker ferry terminals, Secret Beach, Hol Chan Cut, Shark Ray Alley and the Great Blue Hole |
 
-The index also applies [reviewed Overture exclusions](misplaced_overture_places.json).
+The index also applies [reviewed place exclusions](misplaced_places.json).
 Each entry identifies a misplaced listing and the corresponding OpenStreetMap
 feature. The staged build drops the listing only while its source, name and
-coordinates match the observed record. If Overture moves or renames the
-listing, the build retains it for review. [OpenStreetMap licensing](https://www.openstreetmap.org/copyright) · [Overture attribution](https://docs.overturemaps.org/attribution/)
+coordinates match the observed record. If the provider moves or renames the
+listing, the build retains it for review. When an obsolete OpenStreetMap
+reference has a reviewed replacement, the search uses the replacement's
+coordinates and details. [OpenStreetMap licensing](https://www.openstreetmap.org/copyright) · [Overture attribution](https://docs.overturemaps.org/attribution/)
 
 ### Access and coverage checks
 
@@ -79,6 +81,7 @@ All 92 exact map-feature lookups in the run returned the reviewed record.
   graph. They do not establish that the gates or ferry are operating today.
 - The Great Blue Hole result points to Lighthouse Reef Atoll. The driving
   query from Belize City returned no usable route.
+
 ### Nationwide directory and category review
 
 The next pass added 48 profiles and brought the reviewed total to 113.
@@ -99,12 +102,36 @@ Library Service](https://www.bnlsis.org/libraries)
 - The city council's published stop for the inter-town Orange Walk service
   matches the vicinity of the Dunn Street terminal. The Sugar City terminal
   remains searchable for village connections. [Council timetable](https://publictransport.belizecitycouncil.org/20260711-20271231/ow-to-bmp.html)
-- Orange Walk Post Office now has the published branch number and hours.
-  The routing test reached the mapped building vicinity. The branch's
-  visitor entrance still needs direct confirmation. [Belize Postal Service](https://www.belizepostalservice.gov.bz/careers)
-- Rio Blanco National Park now appears as a distinct destination. The visitor
-  entrance, Belize City's ferry boarding point, and a current gym pin in
-  Punta Gorda remain open checks.
+- Orange Walk Post Office now has the published branch number and hours. A
+  geotagged 2023 photograph shows the signed post office and street-facing
+  steps beside the mapped building. The duplicate pin lies inside Town Hall.
+  The current condition of the entrance still needs a field check. [Belize
+  Postal Service](https://www.belizepostalservice.gov.bz/careers) · [Post office
+  photograph](https://www.flickr.com/photos/courthouselover/52740461467/)
+- San Pedro Belize Express now points to its published departure address at
+  111 North Front Street in Belize City. The passenger entrance at the
+  address still needs a field check. [Operator
+  timetable](https://belizewatertaxi.com/info/schedule)
+- Rio Blanco National Park appears as a distinct destination. The visitor
+  entrance and a current gym pin in Punta Gorda remain open checks.
+- Common civic searches such as “Town Hall” and “Post Office” prefer results
+  near the map centre. Full names and aliases keep their normal ranking.
+
+### Local search and route endpoint checks
+
+The staged build returned the intended place for 255 name and alias queries.
+All 114 exact place names ranked first. Twelve additional checks covered civic
+shorthand and terminal searches across the districts and San Pedro. These
+checks used the mobile search code against Typesense and Nominatim.
+
+Eleven Valhalla checks covered driving and walking endpoints. The Orange
+Walk Post Office walk ended 11 metres from the building pin. At 111 North
+Front Street, the test walk ended within 2 metres of the published address
+pin and the test drive within 7 metres. The Caribbean Sprinter test reached
+its separate stop by the Swing Bridge. The mapped walk at Rio Blanco reached
+the trail network about 61 metres from the park pin. These are routing graph
+distances and leave the current conditions at the entrances open for field
+verification.
 
 ## Category taxonomy (docs/PLAN.md Phase 2 item 6)
 

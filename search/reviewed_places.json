@@ -479,6 +479,7 @@
   "area-376471353": {
     "expected_name": "Orange Walk Post Office",
     "aliases": ["Belize Postal Service Orange Walk"],
+    "address": "Queen Victoria Avenue, Orange Walk Town",
     "phone": "+5013022345",
     "hours": "Mo-Fr 08:00-17:00",
     "info_source_url": "https://www.belizepostalservice.gov.bz/careers",
@@ -816,6 +817,18 @@
     "category": "fitness",
     "address": "San Martin Street, Orange Walk Town",
     "info_source_url": "https://belize.worldplaces.me/directory/gym-physical-fitness-centers.html",
+    "info_verified_on": "2026-12-03"
+  },
+  "10225925740": {
+    "expected_name": "Belize Terminal - San Pedro Belize Express Watertaxi",
+    "name": "San Pedro Belize Express, Belize City Terminal",
+    "aliases": ["Belize Marine Terminal", "San Pedro Belize Express Belize City", "Belize City Water Taxi Terminal"],
+    "address": "111 North Front Street, Belize City",
+    "osm_ref": "way/1158897522",
+    "location": [17.4949705, -88.1846179],
+    "phone": "+5012232225",
+    "website": "https://belizewatertaxi.com/contact",
+    "info_source_url": "https://belizewatertaxi.com/info/schedule",
     "info_verified_on": "2026-12-03"
   }
 }

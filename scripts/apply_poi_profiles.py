@@ -6,15 +6,15 @@ from pathlib import Path
 import sys
 from urllib.parse import quote
 
-from build_poi_index import import_documents, staged_collection, typesense_request
+from build_poi_index import import_documents, lookup_id, staged_collection, typesense_request
 
 PROFILES = Path(__file__).resolve().parent.parent / "search" / "reviewed_places.json"
-EXCLUSIONS = PROFILES.with_name("misplaced_overture_places.json")
+EXCLUSIONS = PROFILES.with_name("misplaced_places.json")
 
 
 def apply_profiles(collection: str, entries: dict, exclusions: dict | None = None) -> int:
     collection = staged_collection(collection)
-    updates = []
+    updates = {}
     for place_id, profile in entries.items():
         path = f"/collections/{collection}/documents/{quote(place_id, safe='')}"
         status, body = typesense_request("GET", path)
@@ -32,12 +32,12 @@ def apply_profiles(collection: str, entries: dict, exclusions: dict | None = Non
         aliases = list(dict.fromkeys([
             *document.get("aliases", []), expected_name, *profile.get("aliases", []),
         ]))
-        updates.append({
+        updates[place_id] = {
             **{key: value for key, value in profile.items() if key not in ("expected_name", "aliases")},
             "id": place_id,
             "aliases": [alias for alias in aliases if alias.casefold() != name.casefold()],
-        })
-    import_documents(collection, updates, "update")
+        }
+    deletions = []
     for place_id, reviewed in (exclusions or {}).items():
         path = f"/collections/{collection}/documents/{quote(place_id, safe='')}"
         status, body = typesense_request("GET", path)
@@ -46,19 +46,32 @@ def apply_profiles(collection: str, entries: dict, exclusions: dict | None = Non
         if status != 200:
             raise RuntimeError(f"Could not read misplaced place {place_id} (HTTP {status}).")
         document = json.loads(body)
+        source = reviewed.get("expected_source", "overture")
         # Upstream can fix the location while retaining its ID.
         matches = (
-            document["source"] == "overture"
+            document["source"] == source
             and document["name"] == reviewed["expected_name"]
             and document["location"] == reviewed["expected_location"]
         )
         if not matches:
             print(f"Misplaced place {place_id} changed. Retained for review.", file=sys.stderr)
             continue
+        replacement = reviewed.get("replacement_id")
+        if replacement:
+            target = updates.get(replacement)
+            if not target or source != "osm":
+                raise RuntimeError(f"Misplaced place {place_id} needs a reviewed OpenStreetMap replacement.")
+            osm_id = lookup_id(place_id)
+            osm_kind = {"N": "node", "W": "way", "R": "relation"}[osm_id[0]]
+            target.setdefault("obsolete_osm_refs", []).append(f"{osm_kind}/{osm_id[1:]}")
+        deletions.append((place_id, path, source))
+
+    import_documents(collection, list(updates.values()), "update")
+    for place_id, path, source in deletions:
         status, _ = typesense_request("DELETE", path)
         if status not in (200, 404):
             raise RuntimeError(f"Could not remove misplaced place {place_id} (HTTP {status}).")
-        print(f"Excluded misplaced Overture place {place_id} from {collection}.")
+        print(f"Excluded misplaced {source} place {place_id} from {collection}.")
     return len(updates)
 
 

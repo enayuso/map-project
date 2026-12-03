@@ -1,4 +1,5 @@
 import { mergeSearchResults, searchAll, type SearchResult } from './api';
+import { getSearchReference, setSearchReference } from './searchReference';
 
 const result = (name: string, lat: number, kind: SearchResult['kind'], subtitle: string): SearchResult => ({
   id: `${kind}-${lat}`, name, lat, lon: -88.02, kind, subtitle,
@@ -59,4 +60,57 @@ it('combines a reviewed map feature with its older geocoder name and ranks a sea
   const unrelated = result('Elizabeth Garden', 18.075, 'poi', 'Orange Walk Town');
   const geocoder = { ...result('Queen Elizabeth II Park', 18.08028, 'place', 'Louisiana'), osmRef: reviewed.osmRef };
   expect(mergeSearchResults('Queen Elizabeth Park', [geocoder], [unrelated, reviewed])).toEqual([reviewed, unrelated]);
+});
+
+it('puts a local civic destination ahead of a distant exact label and keeps both results', () => {
+  const council = {
+    ...result('Orange Walk Town Council', 18.0805, 'poi', 'Orange Walk Town'),
+    lon: -88.5614,
+    aliases: ['Town Hall'],
+  };
+  const farTownHall = result('Town Hall', 17.05, 'place', 'Elsewhere');
+  const reference = { lat: 18.08, lon: -88.56 };
+  expect(mergeSearchResults('Town Hall', [farTownHall], [council], reference)).toEqual([council, farTownHall]);
+  expect(mergeSearchResults('Town Hall', [farTownHall], [council], farTownHall)).toEqual([farTownHall, council]);
+});
+
+it('uses the replacement for an obsolete post office reference and keeps its routing coordinates', () => {
+  const branch = {
+    ...result('Orange Walk Post Office', 18.080108, 'poi', 'Orange Walk Town'),
+    lon: -88.5616356,
+    osmRef: 'way/376471353',
+    obsoleteOsmRefs: ['node/9741978956'],
+    address: 'Queen Victoria Avenue, Orange Walk Town',
+  };
+  const obsolete = {
+    ...result('Orange Walk Post Office', 18.080512, 'place', 'Inside Town Hall'),
+    lon: -88.5614841,
+    osmRef: 'node/9741978956',
+  };
+  expect(mergeSearchResults('Post Office', [obsolete], [branch], branch)).toEqual([
+    { ...branch, subtitle: branch.address },
+  ]);
+});
+
+it('limits local server ranking to the supported civic terms', async () => {
+  const originalReference = getSearchReference();
+  setSearchReference({ lat: 18.08, lon: -88.56 });
+  const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => ({
+    ok: true,
+    json: async () => String(url).includes('/documents/search') ? { hits: [] } : [],
+  } as Response));
+  try {
+    for (const query of ['Town Hall', 'Orange Walk Town Hall', 'town hall ` || *']) {
+      fetch.mockClear();
+      await searchAll(query);
+      const typesense = fetch.mock.calls.find(([url]) => String(url).includes('/documents/search'));
+      const search = new URL(String(typesense?.[0])).searchParams;
+      expect(search.get('q')).toBe(query);
+      expect(search.get('sort_by')?.startsWith('_eval(')).toBe(query === 'Town Hall');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  } finally {
+    fetch.mockRestore();
+    setSearchReference(originalReference);
+  }
 });

@@ -2,7 +2,7 @@ import { NOMINATIM_URL, TYPESENSE_URL, TYPESENSE_SEARCH_KEY } from '../config';
 import { withRequestTimeout } from '../network/request';
 import { haversineKm } from '../categories/categories';
 
-import { parsePlusCodeQuery } from '../pluscodes/pluscodes';
+import { parsePlusCodeQuery, type LatLon } from '../pluscodes/pluscodes';
 import { parseCoordinateQuery } from './coordinates';
 import { getSearchReference } from './searchReference';
 import { getActiveLanguage } from '../i18n/translate';
@@ -18,6 +18,7 @@ export type SearchResult = {
   category?: string;
   locality?: string;
   osmRef?: string;
+  obsoleteOsmRefs?: string[];
   /** Free-text opening hours (OSM syntax where known) — only for our own POIs. */
   hours?: string;
   hoursKind?: 'clinic';
@@ -59,12 +60,23 @@ type TypesenseHit = {
     info_source_url?: string;
     info_verified_on?: string;
     osm_ref?: string;
+    obsolete_osm_refs?: string[];
     locality?: string;
     district?: string;
   };
 };
 
 const SEARCH_TIMEOUT_MS = 6500;
+const NEARBY_RADIUS_KM = 8;
+const localSearchTerms = new Set([
+  'town hall', 'town council', 'city hall', 'city council',
+  'post office', 'police station', 'fire station', 'library', 'public library',
+  'bus terminal', 'bus station',
+]);
+
+function normalizeName(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
+}
 
 function placeFromHit(hit: NominatimHit): SearchResult {
   return {
@@ -79,8 +91,7 @@ function placeFromHit(hit: NominatimHit): SearchResult {
   };
 }
 
-async function searchPlaces(query: string, parent?: AbortSignal): Promise<SearchResult[]> {
-  const { lat, lon } = getSearchReference();
+async function searchPlaces(query: string, { lat, lon }: LatLon, parent?: AbortSignal): Promise<SearchResult[]> {
   // Bias the map's vicinity without excluding candidates elsewhere in Belize.
   const viewbox = [lon - 0.15, lat + 0.15, lon + 0.15, lat - 0.15].join(',');
   const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '7', countrycodes: 'bz', viewbox });
@@ -115,6 +126,7 @@ function poiFromHit({ document }: TypesenseHit): SearchResult {
     kind: 'poi',
     category,
     osmRef,
+    obsoleteOsmRefs: document.obsolete_osm_refs,
     locality: locality.join(' · ') || undefined,
     hours: document.hours,
     hoursKind: document.hours_kind,
@@ -127,7 +139,7 @@ function poiFromHit({ document }: TypesenseHit): SearchResult {
   };
 }
 
-async function fetchPois(params: URLSearchParams, parent?: AbortSignal): Promise<SearchResult[]> {
+async function fetchPois(params: URLSearchParams, parent?: AbortSignal, defaultSort?: string): Promise<SearchResult[]> {
   return withRequestTimeout(async signal => {
     const request = (collection: string) =>
       fetch(`${TYPESENSE_URL}/collections/${collection}/documents/search?${params}`, {
@@ -135,10 +147,15 @@ async function fetchPois(params: URLSearchParams, parent?: AbortSignal): Promise
         headers: { 'X-TYPESENSE-API-KEY': TYPESENSE_SEARCH_KEY },
       });
     let res = await request('pois_live');
+    if (res.status === 400 && defaultSort) {
+      params.set('sort_by', defaultSort);
+      res = await request('pois_live');
+    }
     if ([401, 403, 404].includes(res.status)) {
       // The first release can still read a server with the original collection.
       params.set('query_by', 'name');
       params.delete('query_by_weights');
+      if (defaultSort) params.set('sort_by', defaultSort);
       res = await request('pois');
     }
     if (!res.ok) throw new Error(`Typesense ${res.status}`);
@@ -163,31 +180,41 @@ export async function findIndexedPlace(osmRef: string, signal?: AbortSignal): Pr
     results.find(result => result.osmRef === osmRef);
 }
 
-function searchPOIs(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  const { lat, lon } = getSearchReference();
+function searchPOIs(query: string, { lat, lon }: LatLon, signal?: AbortSignal): Promise<SearchResult[]> {
+  const term = normalizeName(query);
+  const localLookup = localSearchTerms.has(term);
+  const defaultSort = `_text_match:desc,location(${lat},${lon}):asc`;
+  // Use a fixed vocabulary for filter literals. Keep distant results in the
+  // same response, after the local matches, without an extra request.
+  const exactTerm = '`' + term + '`';
+  const localSort = `_eval(location:(${lat}, ${lon}, ${NEARBY_RADIUS_KM} km) && (name:${exactTerm} || aliases:${exactTerm})):desc`;
   return fetchPois(new URLSearchParams({
     q: query,
     query_by: 'name,aliases,locality,district',
     query_by_weights: '8,5,2,1',
     text_match_type: 'max_weight',
-    sort_by: `_text_match:desc,location(${lat},${lon}):asc`,
+    sort_by: localLookup ? `${localSort},${defaultSort}` : defaultSort,
     per_page: '7',
-  }), signal);
+  }), signal, localLookup ? defaultSort : undefined);
 }
 
-export function mergeSearchResults(query: string, places: SearchResult[], pois: SearchResult[]): SearchResult[] {
-  const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-  const exact = normalize(query);
+export function mergeSearchResults(
+  query: string,
+  places: SearchResult[],
+  pois: SearchResult[],
+  reference?: LatLon,
+): SearchResult[] {
+  const exact = normalizeName(query);
   const match = (result: SearchResult, value: string): number => {
-    if (normalize(result.name) === value) return 2;
-    return result.aliases?.some(alias => normalize(alias) === value) ? 1 : 0;
+    if (normalizeName(result.name) === value) return 2;
+    return result.aliases?.some(alias => normalizeName(alias) === value) ? 1 : 0;
   };
   const results = [...pois];
   for (const place of places) {
-    const name = normalize(place.name);
+    const name = normalizeName(place.name);
     const duplicateIndex = results.findIndex(poi =>
       poi.kind === 'poi' && (place.osmRef && poi.osmRef
-        ? place.osmRef === poi.osmRef
+        ? place.osmRef === poi.osmRef || poi.obsoleteOsmRefs?.includes(place.osmRef)
         : match(poi, name) > 0 && haversineKm(place, poi) <= 0.05),
     );
     if (duplicateIndex === -1) results.push(place);
@@ -196,7 +223,22 @@ export function mergeSearchResults(query: string, places: SearchResult[], pois: 
       results[duplicateIndex] = { ...poi, subtitle: poi.address ?? place.subtitle };
     }
   }
-  return results.sort((a, b) => match(b, exact) - match(a, exact));
+  if (!reference || !localSearchTerms.has(exact)) {
+    return results.sort((a, b) => match(b, exact) - match(a, exact));
+  }
+  return results
+    .map(result => {
+      const exactRank = match(result, exact);
+      const nearby = haversineKm(reference, result) <= NEARBY_RADIUS_KM && (
+        exactRank > 0 || [result.name, ...(result.aliases ?? [])].some(label => {
+          const words = normalizeName(label).replace(/[^\p{L}\p{N}]+/gu, ' ');
+          return ` ${words} `.includes(` ${exact} `);
+        })
+      );
+      return { result, nearby: Number(nearby), exactRank };
+    })
+    .sort((a, b) => b.nearby - a.nearby || b.exactRank - a.exactRank)
+    .map(({ result }) => result);
 }
 
 /**
@@ -245,7 +287,8 @@ export async function searchAll(
       },
     ];
   }
-  const plus = parsePlusCodeQuery(query, getSearchReference());
+  const reference = getSearchReference();
+  const plus = parsePlusCodeQuery(query, reference);
   if (plus) {
     return [
       {
@@ -261,14 +304,14 @@ export async function searchAll(
   let places: SearchResult[] = [];
   let pois: SearchResult[] = [];
   const publish = () => {
-    if (!signal?.aborted) onResults?.(mergeSearchResults(query, places, pois));
+    if (!signal?.aborted) onResults?.(mergeSearchResults(query, places, pois, reference));
   };
   const pending = await Promise.allSettled([
-    searchPlaces(query, signal).then(results => { places = results; publish(); }),
-    searchPOIs(query, signal).then(results => { pois = results; publish(); }),
+    searchPlaces(query, reference, signal).then(results => { places = results; publish(); }),
+    searchPOIs(query, reference, signal).then(results => { pois = results; publish(); }),
   ]);
   if (pending[0].status === 'rejected' && pending[1].status === 'rejected') throw pending[0].reason;
-  return mergeSearchResults(query, places, pois);
+  return mergeSearchResults(query, places, pois, reference);
 }
 
 const legacyNearbyTags: Record<string, string[]> = {
@@ -287,7 +330,7 @@ const legacyNearbyTags: Record<string, string[]> = {
 export async function searchNearby(
   category: string,
   center: { lat: number; lon: number },
-  radiusKm = 8,
+  radiusKm = NEARBY_RADIUS_KM,
   signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   const tags = legacyNearbyTags[category];

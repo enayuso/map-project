@@ -142,5 +142,27 @@
     ],
     "correct_osm_ref": "way/295700590",
     "reason": "Down Princess Margaret Drive from the mapped library building and the national library service headquarters."
+  },
+  "9741978956": {
+    "expected_source": "osm",
+    "expected_name": "Orange Walk Post Office",
+    "expected_location": [
+      18.080512000241125,
+      -88.5614841
+    ],
+    "correct_osm_ref": "way/376471353",
+    "replacement_id": "area-376471353",
+    "reason": "The node is inside Orange Walk Town Hall. A geotagged January 2023 photograph shows the post office sign and steps at the separate mapped building.",
+    "evidence_url": "https://www.flickr.com/photos/courthouselover/52740461467/"
+  },
+  "cfc347c8-3199-4f61-8728-41ab1476d900": {
+    "expected_name": "Belize Marine Terminal",
+    "expected_location": [
+      17.4955382,
+      -88.1866777
+    ],
+    "correct_osm_ref": "node/10225925740",
+    "reason": "Beside the Caribbean Sprinter terminal. The San Pedro Belize Express timetable places the Belize Marine Terminal at 111 North Front Street.",
+    "evidence_url": "https://belizewatertaxi.com/info/schedule"
   }
 }

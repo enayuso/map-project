@@ -122,6 +122,7 @@ def create_collection(collection: str):
             {"name": "info_source_url", "type": "string", "optional": True, "index": False},
             {"name": "info_verified_on", "type": "string", "optional": True, "index": False},
             {"name": "osm_ref", "type": "string", "optional": True},
+            {"name": "obsolete_osm_refs", "type": "string[]", "optional": True, "index": False},
             {"name": "aliases", "type": "string[]", "optional": True},
             {"name": "locality", "type": "string", "optional": True},
             {"name": "district", "type": "string", "optional": True},
