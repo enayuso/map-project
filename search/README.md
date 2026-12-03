@@ -164,6 +164,8 @@ Overture snapshot. For a standalone reindex, set `OVERTURE_PLACES_PATH`,
 `OVERTURE_SOURCE_VERSION`, and `BELIZE_BOUNDARY_PATH` before running the script.
 The merge applies the Belize boundary, keeps per-record source metadata and
 known licenses, and checks nearby OSM records using an in-memory spatial index.
+It reads the primary category from `taxonomy` in Overture schema v2 and
+from `categories` in older extracts, with `basic_category` as a fallback.
 The raw OSM and Overture sources have separate licensing. See
 [Overture attribution](https://docs.overturemaps.org/attribution/) and the
 [OSM license](https://www.openstreetmap.org/copyright).

@@ -7,6 +7,24 @@ from merge_overture_places import overture_documents
 
 
 class PlaceConflationTests(unittest.TestCase):
+    def test_keeps_specific_categories_in_current_and_legacy_overture_releases(self):
+        place = {
+            "id": "coffee-shop",
+            "geometry": {"coordinates": [-88.8069, 16.0962]},
+            "properties": {
+                "names": {"primary": "K'oxol's Coffee"},
+                "basic_category": "eat_and_drink",
+                "confidence": 0.93,
+            },
+        }
+        district = box(-89, 16, -88, 17)
+        for field in ("taxonomy", "categories"):
+            with self.subTest(field=field):
+                feature = {**place, "properties": {**place["properties"], field: {"primary": "coffee_shop"}}}
+                document, = overture_documents([feature], district, [], "test")
+                self.assertEqual(document["category"], "cafe")
+                self.assertEqual(document["osm_tag"], "overture_category=coffee_shop")
+
     def test_nearby_library_survives_a_similarly_named_park(self):
         library = {
             "id": "library",

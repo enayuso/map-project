@@ -17,6 +17,7 @@ export function estimateTileCount(bounds: LngLatBounds, minZoom: number, style: 
 
   let tiles = 0;
   for (const source of Object.values(styles[style].sources)) {
+    if (!('tiles' in source)) continue;
     for (let z = Math.max(minZoom, source.minzoom); z <= Math.min(MAX_OFFLINE_ZOOM, source.maxzoom); z++) {
       const size = 2 ** z;
       const x = (longitude: number) => (longitude + 180) * size / 360;

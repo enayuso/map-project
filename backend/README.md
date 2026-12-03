@@ -87,6 +87,13 @@ We tried the obvious dedicated tool (`osmcoastline`) directly on our own small B
 
 After running the script, add a `water_polygons` entry to `martin-config.yaml` (same shape as `planet_osm_polygon`, `geometry_type: MULTIPOLYGON`) and `docker compose restart martin`.
 
+The styles embed a simplified, public-domain [Natural Earth 1:10m land
+outline](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/)
+for the country overview. It fills out the regional coastline beyond the
+detail tiles. The street styles use the same ocean color on both sides of
+the water tile edge. Keep `styles/` and `mobile/src/styles/` in sync so the
+client and downloaded map styles share the overview.
+
 ## `satellite` — the satellite/hybrid basemap
 
 The only raster (not vector) tile source here, and the only one not backed by PostGIS at all — Martin serves it straight from a pre-baked MBTiles file (`data/satellite/belize_satellite.mbtiles`, gitignored like the rest of `data/`, built by [`scripts/build_satellite_mosaic.sh`](../scripts/build_satellite_mosaic.sh)). Martin's `mbtiles.sources` config just passes the stored WebP tile bytes straight through — no rendering happens on our side, same as how it passes through PostGIS-rendered vector tiles.
@@ -97,7 +104,10 @@ Belize spans ~20 Sentinel-2 MGRS tiles (100km × 100km each, 200-350MB as Cloud-
 
 **Known limitation**: tile seams are visible in open ocean between some scenes — each Sentinel-2 scene has its own independent exposure/atmospheric correction, so brightness doesn't always match exactly at tile boundaries over deep water. Land, coastal towns, and inhabited cayes (where this actually matters for a road map) look correct and seamless; only the deep-ocean background between scenes shows the mismatch. Professional cloudless-mosaic services (e.g. EOX's Sentinel-2 cloudless) solve this with color-harmonization across scenes — a fair amount more work than a per-tile "pick lowest cloud cover" pass, not done here for a v1.
 
-**Zoom range**: built for zoom 9-14 only, not 0-14 — `mobile/App.tsx`'s `MIN_ZOOM` is 9 (see its own zoomed-out-UX comment), so there's no reachable use for lower-zoom overview tiles. Native resolution (~10m/pixel) caps out at zoom 14; MapLibre upscales past that like any other capped tile source.
+**Zoom range**: imagery tiles are built for zooms 9–14. At the country
+overview the hybrid style uses the bundled regional land outline and a
+sparse set of roads and labels until imagery comes into view. Above the
+imagery cap, MapLibre enlarges the existing tiles.
 
 Re-running `scripts/build_satellite_mosaic.sh` (e.g. for fresher/less cloudy imagery later) overwrites `data/satellite/belize_satellite.mbtiles` in place — no `martin-config.yaml` change needed, just `docker compose restart martin`.
 

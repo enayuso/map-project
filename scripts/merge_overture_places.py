@@ -119,7 +119,8 @@ def overture_documents(places: list[dict], boundary, osm: list[dict], release: s
         lon, lat = feature["geometry"]["coordinates"]
         if not boundary.covers(Point(lon, lat)):
             continue
-        source_category = (props.get("categories") or {}).get("primary") or (props.get("basic_category") or "unknown")
+        taxonomy = props.get("taxonomy") or props.get("categories") or {}
+        source_category = taxonomy.get("primary") or props.get("basic_category") or "unknown"
         category = CATEGORY_MAP.get(source_category, "other")
         normalized_name = name.casefold()
         dlat = DEDUP_RADIUS_KM / 111.19

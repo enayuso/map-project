@@ -13,7 +13,7 @@
  * usable, not just the two areas we happened to test most during Phases 1-4.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, PermissionsAndroid, Platform, Share, Pressable, StatusBar, StyleSheet, Text, View, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -156,34 +156,9 @@ import { translate } from './src/i18n/translate';
 const BELIZE_CITY: [number, number] = [-88.19, 17.4995];
 const INITIAL_ZOOM = 13;
 
-// Zoom bounds — applied to both the +/- buttons AND pinch/double-tap zoom
-// (via <Camera minZoom/maxZoom> below). Unlike Kakao/Naver we don't have
-// global basemap coverage, just Belize's own OSM extract, so zooming out
-// indefinitely would eventually show a hard, ugly edge where our data (and
-// the "sea" polygon backing styles/basic.json's water fix) just stops.
-// MAX_BOUNDS below is a real MapLibre `maxBounds` — it constrains the
-// rendered viewport itself, not just the pan center, so it's what actually
-// stops zooming out from ever revealing the void past our data; MIN_ZOOM
-// just needs to not be tighter than what's actually useful.
-// 7, not 9: you asked for the zoomed-out view to show the whole country,
-// not just "however far out feels safe." Checked against MAX_BOUNDS' own
-// extent (2.6° wide x 2.85° tall) with this screen's real viewport-size-
-// per-zoom math (accounting for Mercator's cos(latitude) stretch at
-// Belize's ~17°N): the full width only fits from zoom 7 down — zoom 8
-// still crops the east/west edges. Confirmed visually in the simulator,
-// not just by the math: zoomed all the way out at 7, Corozal down to
-// Punta Gorda and the offshore reef are all on screen together with
-// margin to spare, no dead void beyond the coastline. 19 is building-level,
-// past which our vector tiles (maxzoom 16) just get upscaled with no new
-// detail — the same tradeoffs Kakao/Naver's own zoom limits make, just
-// calibrated to our smaller data footprint.
-
-// Matches the "sea" layer's real data extent (see scripts/import_water_
-// polygons.sh) — restricts panning so the map center can't wander into the
-// "outside our coverage" void beyond it. Deliberately NOT shrunk tighter
-// than that (e.g. to fully guarantee no edge at MIN_ZOOM): every real town
-// we've tested navigation to — including Corozal and Punta Gorda at the
-// country's northern/southern extremes — needs to stay reachable.
+// Zoom 7 gives the country and reef room on a phone. The styles add regional
+// coastline and labels there because the detailed tiles cover Belize.
+// Keep panning and location checks within the existing detailed coverage.
 // [west, south, east, north].
 const MAX_BOUNDS: [number, number, number, number] = [-89.35, 15.75, -86.75, 18.6];
 
@@ -1407,6 +1382,13 @@ function App(): React.JSX.Element {
   const logoBottom = attributionHeight + 5;
   const scaleBottom = Math.max(railBottom + 30, insets.bottom + logoBottom + 24);
   const mapHeaderTop = Math.max(48, insets.top + 6);
+  const baseStyle = showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic;
+  const mapStyle = useMemo(() => lang === 'en' ? baseStyle : {
+    ...baseStyle,
+    layers: baseStyle.layers.map(layer => layer.id.startsWith('regional-') && layer.type === 'symbol'
+      ? { ...layer, layout: { ...layer.layout, 'text-field': ['get', 'name_es'] } }
+      : layer),
+  }, [baseStyle, lang]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -1414,13 +1396,7 @@ function App(): React.JSX.Element {
       <Map
         ref={mapRef}
         style={[styles.map, { backgroundColor: colors.background }]}
-        mapStyle={
-          // Satellite/hybrid has no dark variant — real satellite
-          // photography doesn't change with system dark mode in any map
-          // app (Google/Apple/Naver's satellite views don't either), so
-          // only the vector "basic" style swaps for scheme.
-          (showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic) as any
-        }
+        mapStyle={mapStyle as any}
         onPress={handleMapPress}
         onLongPress={handleMapLongPress}
         onRegionDidChange={handleRegionDidChange}

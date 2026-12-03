@@ -498,8 +498,9 @@
   "ed5247fd-e238-4c33-9855-8a0ab9dce42d": {
     "expected_name": "Brew and Browse",
     "address": "San Lorenzo Road, Orange Walk Town",
+    "phone": "+5016161247",
     "website": "https://www.brewandbrowse.coffee/",
-    "info_source_url": "https://www.brewandbrowse.coffee/",
+    "info_source_url": "https://www.brewandbrowse.coffee/contactus",
     "info_verified_on": "2026-12-03"
   },
   "area-462416547": {
@@ -767,6 +768,45 @@
     "address": "Placencia Point, Placencia Village",
     "phone": "+5016081643",
     "info_source_url": "https://www.btia.org/tour-item/evolution-beach-gym/",
+    "info_verified_on": "2026-12-03"
+  },
+  "5629661469": {
+    "expected_name": "Mimi's Ice Cream Cafe",
+    "name": "Mimi's Ice Cream Café",
+    "category": "cafe",
+    "aliases": ["Mimi's Cafe", "Mimis Ice Cream"],
+    "info_source_url": "https://www.visitdangriga.com/places-to-eat",
+    "info_verified_on": "2026-12-03"
+  },
+  "4569291790": {
+    "expected_name": "Café Casita de Amor",
+    "aliases": ["Cafe Casita de Amor", "Casita de Amor"],
+    "address": "Mile 16, Hummingbird Highway, Stann Creek District",
+    "info_source_url": "https://belizing.com/Cafe-Casita-de-Amor/",
+    "info_verified_on": "2026-12-03"
+  },
+  "99ccfd45-fb2e-4c17-94a9-59178cd5ae9c": {
+    "expected_name": "Maria’s Bakeshop & Coffeehouse",
+    "category": "cafe",
+    "aliases": ["Maria's Bake Shop & Coffee House"],
+    "address": "Progress Street, Orange Walk Town",
+    "info_source_url": "https://www.e-kyash.com/e-kyash-merchants-and-retail-operators-location/",
+    "info_verified_on": "2026-12-03"
+  },
+  "9da09086-6390-4a4a-8c61-4e1a26c594c3": {
+    "expected_name": "Educogym",
+    "aliases": ["Educogym Belize", "Educo Gym"],
+    "address": "3401 Mountain View Boulevard, Belmopan",
+    "phone": "+5016157373",
+    "website": "https://educogym.com/locations/belize-gym/",
+    "hours": "Mo-Fr 05:00-20:00; Sa 07:00-10:00; Su 08:00-10:00",
+    "info_source_url": "https://educogym.com/locations/belize-gym/",
+    "info_verified_on": "2026-12-03"
+  },
+  "6786952470": {
+    "expected_name": "Lavish Habit Cafe",
+    "aliases": ["Lavish Habit Coffee", "Lavish Habit Café"],
+    "info_source_url": "https://ppp.gov.bz/wp-content/uploads/2025/09/Strategic-Plan_-Ambergris-Caye-Dev.pdf#page=440",
     "info_verified_on": "2026-12-03"
   },
   "6f1d7607-d0f7-4389-94db-adfd4369880d": {
