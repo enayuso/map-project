@@ -1,15 +1,48 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { fetchAirQuality, fetchCurrentWeather, type AirQuality, type CurrentWeather, type TempUnit } from './api';
 import { getTempUnitPreference, setTempUnitPreference } from './tempUnitPreference';
 import { reverseGeocode } from '../search/api';
+import { mapScale } from '../map/zoom';
+import { haversineKm } from '../categories/categories';
+import basicStyle from '../styles/basic.json';
 
 const CACHE_AGE = 12 * 60_000;
 const REFRESH_INTERVAL = 15 * 60_000;
+const NEARBY_FORECAST_DEGREES = 0.035;
+type Center = readonly [number, number];
+const towns = basicStyle.sources['regional-context'].data.features.flatMap(feature => {
+  if (feature.properties.kind !== 'town' || feature.geometry.type !== 'Point' || !feature.properties.name) return [];
+  const [lon, lat] = feature.geometry.coordinates as number[];
+  const name = feature.properties.name === 'Orange Walk' ? 'Orange Walk Town' : feature.properties.name;
+  return [{ name, lon, lat }];
+});
 
-function weatherCell([lon, lat]: readonly [number, number]): [number, number] {
+function weatherCell([lon, lat]: Center): Center {
   // Weather models cover several kilometres. Deduplicate small viewport moves.
   return [Math.round(lon * 50) / 50, Math.round(lat * 50) / 50];
+}
+
+function locationKey([lon, lat]: Center) {
+  // Resolve the label from the actual map center and cache nearby lookups.
+  return `${Math.round(lon * 200)},${Math.round(lat * 200)}`;
+}
+
+function inWeatherRange(zoom: number, latitude: number) {
+  return mapScale(zoom, latitude, 'km').unit === 'm';
+}
+
+function nearbyTown([lon, lat]: Center): string | undefined {
+  let nearest: string | undefined;
+  let limitKm = 3;
+  for (const town of towns) {
+    const distance = haversineKm({ lon, lat }, town);
+    if (distance < limitKm) {
+      nearest = town.name;
+      limitKm = distance;
+    }
+  }
+  return nearest;
 }
 
 type Snapshot = {
@@ -21,13 +54,18 @@ type Snapshot = {
 };
 
 export function useWeather(
-  initialCenter: readonly [number, number],
+  initialCenter: Center,
   closeUtilityPanels: () => void,
-  { enabled, allowAirQuality, browsing }: { enabled: boolean; allowAirQuality: boolean; browsing: boolean },
+  { enabled, allowAirQuality, browsing, initialZoom }: {
+    enabled: boolean; allowAirQuality: boolean; browsing: boolean; initialZoom: number;
+  },
 ) {
-  const [[lon, lat], setCenter] = useState(() => weatherCell(initialCenter));
+  const [target, setTarget] = useState(initialCenter);
   const latestCenter = useRef(initialCenter);
+  const [inRange, setInRange] = useState(() => inWeatherRange(initialZoom, initialCenter[1]));
   const cache = useRef(new Map<string, Snapshot>());
+  const places = useRef(new Map<string, string>());
+  const lastAvailable = useRef<{ center: Center; data: Snapshot } | null>(null);
   const [snapshot, setSnapshot] = useState<{ key: string; data: Snapshot }>({ key: '', data: {} });
   const [location, setLocation] = useState<{ key: string; name?: string }>({ key: '' });
   const [visible, setVisible] = useState(false);
@@ -35,11 +73,16 @@ export function useWeather(
   const [tempUnit, setTempUnit] = useState<TempUnit>('C');
   const [revision, setRevision] = useState(0);
   const lastManualRevision = useRef(0);
+  const [lon, lat] = weatherCell(target);
   const key = `${lon},${lat}`;
-  const polling = enabled && foreground && (browsing || visible);
+  const placeKey = locationKey(target);
+  const townName = useMemo(() => nearbyTown(target), [target]);
+  const polling = enabled && foreground && inRange && (browsing || visible);
   const syncCenter = useCallback(() => {
-    const next = weatherCell(latestCenter.current);
-    setCenter(previous => previous[0] === next[0] && previous[1] === next[1] ? previous : next);
+    const next = latestCenter.current;
+    const nextCell = weatherCell(next);
+    setTarget(previous => locationKey(previous) === locationKey(next) &&
+      weatherCell(previous).every((value, index) => value === nextCell[index]) ? previous : next);
   }, []);
 
   useEffect(() => {
@@ -63,12 +106,17 @@ export function useWeather(
     if (!polling) return;
     const controller = new AbortController();
     let data = { ...cache.current.get(key), failed: false };
+    const previous = lastAvailable.current;
+    if (!data.air && previous && Math.hypot(previous.center[0] - lon, previous.center[1] - lat) <= NEARBY_FORECAST_DEGREES) {
+      data.air = previous.data.air;
+    }
     const manual = revision !== lastManualRevision.current;
     lastManualRevision.current = revision;
 
     const publish = (changes: Partial<Snapshot>) => {
       if (controller.signal.aborted) return;
       data = { ...data, ...changes };
+      if (data.weather) lastAvailable.current = { center: [lon, lat], data };
       setSnapshot({ key, data });
     };
     publish({});
@@ -107,17 +155,37 @@ export function useWeather(
   }, [allowAirQuality, polling, key, lat, lon, revision]);
 
   useEffect(() => {
-    if (!visible || !polling) return;
+    if (!polling) return;
+    const cached = places.current.get(placeKey);
+    if (cached) {
+      setLocation({ key: placeKey, name: cached });
+      return;
+    }
     const controller = new AbortController();
-    void reverseGeocode(lat, lon, controller.signal).then(place => {
-      if (!controller.signal.aborted) setLocation({ key, name: place.locality });
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [polling, key, lat, lon, visible]);
+    const timeout = setTimeout(() => {
+      void reverseGeocode(target[1], target[0], controller.signal).then(place => {
+        if (controller.signal.aborted) return;
+        const name = place.locality || townName || place.name;
+        if (name) {
+          if (places.current.size >= 32) {
+            const oldest = places.current.keys().next();
+            if (!oldest.done) places.current.delete(oldest.value);
+          }
+          places.current.set(placeKey, name);
+          setLocation({ key: placeKey, name });
+        }
+      }).catch(() => {});
+    }, 350);
+    return () => { clearTimeout(timeout); controller.abort(); };
+  }, [polling, placeKey, target, townName]);
 
-  const data = enabled && snapshot.key === key ? snapshot.data : {};
+  const data = enabled && inRange && snapshot.key === key ? snapshot.data : {};
+  const previous = lastAvailable.current;
+  const nearby = enabled && inRange && previous &&
+    Math.hypot(previous.center[0] - lon, previous.center[1] - lat) <= NEARBY_FORECAST_DEGREES ? previous.data : undefined;
+  const weather = data.weather ?? nearby?.weather ?? null;
   const toggle = () => {
-    if (!enabled) return;
+    if (!enabled || !inRange) return;
     if (visible) {
       setVisible(false);
       return;
@@ -128,14 +196,16 @@ export function useWeather(
   };
 
   return {
-    visible: enabled && visible,
+    visible: enabled && inRange && visible,
+    available: enabled && inRange,
     toggle,
     close: () => setVisible(false),
-    loading: enabled && !data.weather && !data.failed,
-    weather: data.weather ?? null,
-    air: !allowAirQuality || data.airUnavailable ? undefined : data.air,
+    loading: enabled && inRange && !weather && !data.failed,
+    weather,
+    widgetWeather: enabled ? previous?.data.weather ?? null : null,
+    air: !allowAirQuality || data.airUnavailable ? undefined : data.air ?? nearby?.air,
     failed: Boolean(data.failed),
-    locationName: location.key === key ? location.name : undefined,
+    locationName: location.key === placeKey ? location.name ?? townName : townName,
     tempUnit,
     refresh: () => setRevision(value => value + 1),
     toggleTempUnit: () => {
@@ -143,9 +213,15 @@ export function useWeather(
       setTempUnit(unit);
       void setTempUnitPreference(unit);
     },
-    onMapSettled: (center: readonly [number, number]) => {
+    onMapZoom: (zoom: number, latitude: number) => {
+      if (inRange && !inWeatherRange(zoom, latitude)) setInRange(false);
+    },
+    onMapSettled: (center: Center, zoom: number) => {
       latestCenter.current = center;
-      if (polling && browsing && !visible) syncCenter();
+      const allowed = inWeatherRange(zoom, center[1]);
+      setInRange(allowed);
+      if (!allowed) setVisible(false);
+      if (allowed && browsing && !visible) syncCenter();
     },
   };
 }

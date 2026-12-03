@@ -54,6 +54,7 @@ type Props = {
   onRemoveRecent?: (id: string) => void;
   /** Keeps embedded results below sibling fields when the caller has a fixed card. */
   dropdownTop?: number;
+  dropdownInset?: number;
   /** Extra, always-first rows in the shortcuts section (shown alongside/
    * above favorites and recents whenever the query's under 2 characters) —
    * e.g. "Use current location" / "Select on map" for a directions
@@ -89,6 +90,7 @@ export default function SearchBox({
   inline = false,
   onRemoveRecent,
   dropdownTop = 0,
+  dropdownInset,
   extraShortcuts,
   onFocus,
   focusTick,
@@ -324,9 +326,14 @@ export default function SearchBox({
   // Present in the same native window so results can appear while typing.
   useEffect(() => {
     if (modal.visible && barRect) {
+      const left = dropdownInset ?? barRect.x;
       setOverlay(
         `search:${id}`,
-        dropdownTree(Math.max(dropdownTop, barRect.y + barRect.height + 6), barRect.x, inline ? windowWidth - 2 * barRect.x : barRect.width),
+        dropdownTree(
+          Math.max(dropdownTop, barRect.y + barRect.height + 6),
+          left,
+          inline || dropdownInset !== undefined ? windowWidth - 2 * left : barRect.width,
+        ),
         closeResults,
       );
     } else {

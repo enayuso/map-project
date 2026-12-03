@@ -35,6 +35,7 @@ export function useRoutePreview({
   useEffect(() => {
     if (!enabled || !origin || !destination) {
       cancel();
+      if (enabled) onRoutes([]);
       return;
     }
     const controller = new AbortController();

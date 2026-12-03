@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { clearParkedSpot, isParkedSpot, loadParkedSpot, parkedAge, saveParkedSpot } from './parking';
+import { clearParkedSpot, isOnBelizeLand, isParkedSpot, loadParkedSpot, parkedAge, saveParkedSpot } from './parking';
 
 describe('parked spot', () => {
   beforeEach(async () => {
@@ -19,6 +19,13 @@ describe('parked spot', () => {
     await AsyncStorage.setItem('belizemap:parked-car', '{"lat":"x"}');
     expect(await loadParkedSpot()).toBeNull();
     expect(isParkedSpot({ lat: 100, lon: 0, savedAt: 1 })).toBe(false);
+  });
+
+  it('allows parking on Belize land, including cayes, and excludes the neighboring map context', () => {
+    expect(isOnBelizeLand(-88.191, 17.503)).toBe(true);
+    expect(isOnBelizeLand(-87.9622, 17.9204)).toBe(true);
+    expect(isOnBelizeLand(-89.22, 17.05)).toBe(false);
+    expect(isOnBelizeLand(-88.0, 17.5)).toBe(false);
   });
 
   it('describes how long ago', () => {

@@ -67,12 +67,12 @@ export default function FerryPanel({ visible, loading, error, routes, onClose, o
           {!loading && !error && (
             <ScrollView style={styles.list}>
               {routes.map(route => (
-                <View key={route.id} style={styles.card}>
+                <View key={route.id} style={[styles.card, { backgroundColor: colors.background, borderColor: colors.dividerStrong }]}>
                   <View style={styles.cardHeader}>
                     <Text style={[styles.routeName, { color: colors.textPrimary }]}>{route.name}</Text>
                     {route.isInternational && (
-                      <View style={[styles.intlBadge, { backgroundColor: colors.accent }]}>
-                        <Text style={styles.intlBadgeText}>{t('International')}</Text>
+                      <View style={[styles.intlBadge, { backgroundColor: colors.selected }]}>
+                        <Text style={[styles.intlBadgeText, { color: colors.accent }]}>{t('International')}</Text>
                       </View>
                     )}
                   </View>
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     maxHeight: 460,
   },
   card: {
-    backgroundColor: '#f7f5ef',
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 10,
     padding: 12,
     marginBottom: 10,
@@ -202,13 +202,11 @@ const styles = StyleSheet.create({
     color: '#3a3226',
   },
   intlBadge: {
-    backgroundColor: '#2b6cb0',
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   intlBadgeText: {
-    color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
   },

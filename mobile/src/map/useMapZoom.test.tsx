@@ -3,6 +3,7 @@ import TestRenderer, { act } from 'react-test-renderer';
 import type { CameraRef, MapRef, ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { useMapZoom } from './useMapZoom';
 import { mapScale, zoomStep } from './zoom';
+import MapScale, { type MapScaleRef } from './MapScale';
 
 function region(zoom: number, userInteraction = false): ViewStateChangeEvent {
   return { zoom, userInteraction, center: [-88.19, 17.5], bearing: 0, pitch: 0, bounds: [-89, 16, -87, 18], animated: true };
@@ -34,7 +35,6 @@ it('accumulates button taps before the previous native animation settles and acc
     controls.step(-1);
   });
   expect(zoomTo).toHaveBeenLastCalledWith(11, { duration: 0 });
-  expect(controls.scale).toEqual({ zoom: 12, latitude: 17.5 });
   await act(async () => { root.unmount(); });
 });
 
@@ -45,4 +45,33 @@ it('applies fractional zoom limits and produces a smaller scale distance after z
   expect(mapScale(15, 17.5, 'km')).toMatchObject({ distance: 200, unit: 'm' });
   expect(mapScale(10, 17.5, 'mi').unit).toBe('mi');
   expect(mapScale(15, 17.5, 'mi').unit).toBe('ft');
+  expect(mapScale(13.2, 17.5, 'km').distance).toBe(500);
+  expect(mapScale(13.2, 17.5, 'km').width).toBeGreaterThan(mapScale(13, 17.5, 'km').width);
+});
+
+it('repaints the scale line during the zoom while the rounded distance stays the same', async () => {
+  jest.useFakeTimers();
+  const ref = React.createRef<MapScaleRef>();
+  let root: TestRenderer.ReactTestRenderer | undefined;
+  const currentWidth = () => root?.root.findAll(node => Array.isArray(node.props.style))
+    .flatMap(node => node.props.style)
+    .find(style => style && typeof style.width === 'number')?.width;
+  try {
+    await act(async () => { root = TestRenderer.create(<MapScale ref={ref} initialZoom={7} visible />); });
+    await act(async () => {
+      ref.current?.update(13, 17.5, 0);
+      jest.advanceTimersByTime(17);
+    });
+    expect(currentWidth()).toBeCloseTo(mapScale(13, 17.5, 'km').width);
+    await act(async () => {
+      ref.current?.update(13.2, 17.5, 0);
+      jest.advanceTimersByTime(17);
+    });
+    expect(currentWidth()).toBeCloseTo(mapScale(13.2, 17.5, 'km').width);
+    await act(async () => { jest.advanceTimersByTime(2600); });
+    expect(root?.toJSON()).toBeNull();
+  } finally {
+    await act(async () => root?.unmount());
+    jest.useRealTimers();
+  }
 });

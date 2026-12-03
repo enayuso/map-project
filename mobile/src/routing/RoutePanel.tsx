@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Animated,
   useWindowDimensions,
-  Modal,
   PanResponder,
   Pressable,
   ScrollView,
@@ -59,10 +58,6 @@ type Props = {
   alternatives?: { distanceKm: number; durationMin: number }[];
   selectedIndex?: number;
   onSelectAlternative?: (index: number) => void;
-  // Fires once this Modal's own dismiss animation has actually finished —
-  // see useAlongRoute.ts's header comment for why AlongRouteSheet's own
-  // Modal needs to wait for that, not just for `visible` to flip.
-  onDismiss?: () => void;
   onPeekLayout?: (height: number) => void;
 };
 
@@ -86,7 +81,6 @@ export default function RoutePanel({
   alternatives = [],
   selectedIndex = 0,
   onSelectAlternative,
-  onDismiss,
   onPeekLayout,
 }: Props) {
   const { t } = useI18n();
@@ -142,20 +136,9 @@ export default function RoutePanel({
     onPanResponderTerminate: () => snapTo(isExpandedRef.current ? expandedHeight : peek),
   }), [heightAnim, expandedHeight, peek, midpoint, snapTo]);
 
+  if (!visible) return null;
+  // Keep the preview in the directions window so the route inputs stay interactive.
   return (
-    // Rendered in a Modal, not a plain overlay View — a native MapView
-    // sibling can swallow touches meant for an absolutely-positioned RN
-    // overlay (facebook/react-native#35612); see src/search/SearchBox.tsx
-    // for the first time we hit this and mobile/README.md issue 6.
-    //
-    // onDismiss matters here specifically because of AlongRouteSheet: two
-    // <Modal>s can't both be presented at once from the same presenting
-    // view controller — iOS logs "Attempt to present ... which is already
-    // presenting ..." and silently drops the second one. useAlongRoute.ts
-    // hides this Modal first and waits for onDismiss (this callback) before
-    // presenting AlongRouteSheet's own Modal, rather than guessing at a
-    // delay long enough for the slide-out animation to finish.
-    <Modal transparent visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClear} onDismiss={onDismiss}>
       <View style={styles.backdrop} pointerEvents="box-none">
         <Animated.View
           style={[styles.panel, { backgroundColor: colors.card, height: heightAnim }]}
@@ -345,13 +328,13 @@ export default function RoutePanel({
           )}
         </Animated.View>
       </View>
-    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
+    zIndex: 9,
     justifyContent: 'flex-end',
   },
   panel: {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '../ui/Icon';
 import { surfaces } from '../ui/surfaces';
 import SearchBox from '../search/SearchBox';
@@ -16,17 +17,13 @@ import { translate } from '../i18n/translate';
 // Tapping the map to set a point (still supported — see App.tsx's
 // handleMapPress) fills whichever field is currently `activeField`.
 
-const DROPDOWN_TOP = 172; // just below this whole card, for both rows' dropdowns
-
-// This panel's own real height from its container's top (2 field rows +
-// divider + the close-button row below the card; the hint text is not
-// counted since it only shows before both fields are set, i.e. never at
-// the moment a route — and App.tsx's camera auto-fit — actually exists).
-// Exported so App.tsx's route auto-fit (Camera.fitBounds's top padding)
-// reserves exactly this much space rather than an independent guess that
-// can drift out of sync with this file's own layout.
-export const PANEL_HEIGHT = 153;
-export const PANEL_TOP = 60; // matches container's own `top` below
+const PANEL_INSET = 12;
+const FIELD_HEIGHT = 48;
+const CARD_PADDING = 6;
+const FOOTER_HEIGHT = 44;
+const FOOTER_GAP = 6;
+export const PANEL_HEIGHT = FIELD_HEIGHT * 2 + CARD_PADDING * 2 + FOOTER_HEIGHT + FOOTER_GAP + 2;
+export const PANEL_TOP = 60;
 
 type Props = {
   origin: SearchResult | null;
@@ -63,9 +60,13 @@ export default function DirectionsSearchPanel({
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
+  const { top } = useSafeAreaInsets();
+  const panelTop = Math.max(PANEL_TOP, top + 8);
+  const dropdownTop = panelTop + PANEL_HEIGHT + 6;
+  const canSwap = !!origin || !!destination;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { top: panelTop }]}>
       <View style={[surfaces.floating, styles.card, { backgroundColor: colors.card, borderColor: colors.dividerStrong }]}>
         <View style={styles.fieldsColumn}>
           <View style={[styles.fieldRow, activeField === 'origin' && { backgroundColor: colors.selected }]}>
@@ -75,7 +76,8 @@ export default function DirectionsSearchPanel({
               embedded
               clearOnSelect={false}
               placeholder={t('Choose starting point')}
-              dropdownTop={DROPDOWN_TOP}
+              dropdownTop={dropdownTop}
+              dropdownInset={PANEL_INSET}
               value={origin?.name ?? ''}
               onFocus={() => onFocusField('origin')}
               onSelect={onSelectOrigin}
@@ -86,7 +88,7 @@ export default function DirectionsSearchPanel({
                 { label: translate('Select on map'), icon: 'map', onPress: () => onPickOnMap('origin') },
               ]}
             />
-            {origin && (
+            {origin ? (
               <Pressable
                 style={styles.clearButton}
                 onPress={onClearOrigin}
@@ -95,7 +97,7 @@ export default function DirectionsSearchPanel({
                 accessibilityLabel={t('Clear starting point')}>
                 <Icon name="x" color={colors.textSecondary} size={16} />
               </Pressable>
-            )}
+            ) : <View style={styles.clearButton} pointerEvents="none" />}
           </View>
 
           <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />
@@ -107,7 +109,8 @@ export default function DirectionsSearchPanel({
               embedded
               clearOnSelect={false}
               placeholder={t('Choose destination')}
-              dropdownTop={DROPDOWN_TOP}
+              dropdownTop={dropdownTop}
+              dropdownInset={PANEL_INSET}
               value={destination?.name ?? ''}
               onFocus={() => onFocusField('destination')}
               onSelect={onSelectDestination}
@@ -115,7 +118,7 @@ export default function DirectionsSearchPanel({
               favorites={favorites}
               extraShortcuts={[{ label: translate('Select on map'), icon: 'map', onPress: () => onPickOnMap('destination') }]}
             />
-            {destination && (
+            {destination ? (
               <Pressable
                 style={styles.clearButton}
                 onPress={onClearDestination}
@@ -124,33 +127,36 @@ export default function DirectionsSearchPanel({
                 accessibilityLabel={t('Clear destination')}>
                 <Icon name="x" color={colors.textSecondary} size={16} />
               </Pressable>
-            )}
+            ) : <View style={styles.clearButton} pointerEvents="none" />}
           </View>
         </View>
 
-        <Pressable
-          style={[styles.swapButton, { backgroundColor: colors.divider }]}
-          onPress={onSwap}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={t('Swap origin and destination')}>
-          <Icon name="arrow-down-up" color={colors.accent} size={20} />
-        </Pressable>
+        <View style={[styles.swapColumn, { borderLeftColor: colors.dividerStrong }]}>
+          <Pressable
+            style={[styles.swapButton, { backgroundColor: canSwap ? colors.selected : colors.divider }]}
+            onPress={onSwap}
+            disabled={!canSwap}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSwap }}
+            accessibilityLabel={t('Swap origin and destination')}>
+            <Icon name="arrow-down-up" color={canSwap ? colors.accent : colors.textSecondary} size={20} />
+          </Pressable>
+        </View>
       </View>
 
-      <Pressable
-        hitSlop={10}
-        style={[styles.closeButton, { backgroundColor: colors.card + 'dd' }]}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel={t('Cancel')}>
-        <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('Cancel')}</Text>
-      </Pressable>
-
-      {/* Both fields' dropdowns share this hint about the other input method — shown only while genuinely useful, i.e. something's still unset. */}
-      {(!origin || !destination) && (
-        <Text style={[styles.hint, { color: colors.textPrimary, backgroundColor: colors.card + 'dd' }]}>{t('You can also tap a point directly on the map')}</Text>
-      )}
+      <View style={styles.footer} pointerEvents="box-none">
+        {(!origin || !destination) && (
+          <View style={[styles.hint, { backgroundColor: colors.card }]}>
+            <Text style={[styles.hintLabel, { color: colors.textSecondary }]}>
+              {t('You can also tap a point directly on the map')}
+            </Text>
+          </View>
+        )}
+        <Pressable style={[styles.closeButton, { backgroundColor: colors.card }]}
+          onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Cancel')}>
+          <Text style={[styles.closeLabel, { color: colors.textPrimary }]}>{t('Cancel')}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -158,75 +164,70 @@ export default function DirectionsSearchPanel({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    top: 60,
-    left: 12,
-    right: 12,
+    left: PANEL_INSET,
+    right: PANEL_INSET,
     zIndex: 10,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'stretch',
     borderRadius: 17,
-    padding: 4,
-    paddingRight: 50,
+    padding: CARD_PADDING,
+    gap: 6,
   },
   fieldsColumn: {
     flex: 1,
+    minWidth: 0,
   },
   fieldRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 46,
+    minHeight: FIELD_HEIGHT,
     borderRadius: 12,
     gap: 8,
-    paddingLeft: 10,
+    paddingLeft: 9,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#e5e1d6',
-    marginLeft: 34,
+    marginHorizontal: 9,
   },
   clearButton: {
-    minWidth: 36,
+    width: 38,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  swapColumn: {
+    justifyContent: 'center',
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 6,
+  },
   swapButton: {
-    position: 'absolute',
-    right: 6,
-    top: '50%',
-    marginTop: -22,
     width: 44,
     height: 44,
     borderRadius: 13,
-    backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  footer: { flexDirection: 'row', alignItems: 'stretch', gap: 8, marginTop: FOOTER_GAP },
   closeButton: {
-    alignSelf: 'flex-end',
-    marginTop: 8,
-    backgroundColor: '#ffffffdd',
-    paddingHorizontal: 10,
-    minHeight: 44,
+    marginLeft: 'auto',
+    paddingHorizontal: 13,
+    minHeight: FOOTER_HEIGHT,
     justifyContent: 'center',
     borderRadius: 12,
   },
   closeLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#3a3226',
   },
   hint: {
-    marginTop: 6,
-    fontSize: 12,
-    color: '#3a3226',
-    backgroundColor: '#ffffffdd',
-    paddingHorizontal: 8,
-    minHeight: 44,
+    flexShrink: 1,
+    minHeight: FOOTER_HEIGHT,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     justifyContent: 'center',
     borderRadius: 12,
-    alignSelf: 'flex-start',
   },
+  hintLabel: { fontSize: 12 },
 });

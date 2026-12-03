@@ -66,16 +66,16 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
               {sites.map(site => {
                 const depth = formatDepth(site);
                 return (
-                  <View key={site.id} style={styles.card}>
+                  <View key={site.id} style={[styles.card, { backgroundColor: colors.background, borderColor: colors.dividerStrong }]}>
                     <View style={styles.cardHeader}>
                       <Text style={[styles.siteName, { color: colors.textPrimary }]}>{site.name}</Text>
                       {site.difficulty && (
-                        <Text style={[styles.difficultyBadge, { color: colors.textPrimary }]}>
+                        <Text style={[styles.difficultyBadge, { color: colors.textSecondary }]}>
                           {t(DIFFICULTY_LABELS[site.difficulty])}
                         </Text>
                       )}
                     </View>
-                    <Text style={styles.reserve}>{site.reserve}</Text>
+                    <Text style={[styles.reserve, { color: colors.accent }]}>{site.reserve}</Text>
                     {depth && <Text style={[styles.depth, { color: colors.textPrimary }]}>{t('Depth: {depth}', { depth })}</Text>}
                     <Text style={[styles.description, { color: colors.textPrimary }]}>{localized(site, 'description', lang)}</Text>
                     <Text style={[styles.positionNote, { color: colors.textSecondary }]}>
@@ -83,13 +83,15 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
                     </Text>
                     <View style={styles.actionRow}>
                       <Pressable
-                        style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
+                        style={[styles.directionsButton, { backgroundColor: colors.action }]}
                         onPress={() => onDirections(site)}
                         accessibilityRole="button"
                         accessibilityLabel={t('Directions to {place}', { place: site.name })}>
-                        <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('Directions')}</Text>
+                        <Text style={[styles.directionsLabel, { color: colors.onAction }]}>{t('Directions')}</Text>
                       </Pressable>
-                      <Text style={styles.lastVerified}>{t('Verified {date}', { date: site.lastVerifiedAt })}</Text>
+                      <Text style={[styles.lastVerified, { color: colors.textSecondary }]}>
+                        {t('Verified {date}', { date: site.lastVerifiedAt })}
+                      </Text>
                     </View>
                   </View>
                 );
@@ -162,7 +164,7 @@ const styles = StyleSheet.create({
     maxHeight: 460,
   },
   card: {
-    backgroundColor: '#f7f5ef',
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 10,
     padding: 12,
     marginBottom: 10,
@@ -184,7 +186,6 @@ const styles = StyleSheet.create({
   },
   reserve: {
     fontSize: 12,
-    color: '#2f7d6c',
     fontWeight: '600',
     marginTop: 2,
   },

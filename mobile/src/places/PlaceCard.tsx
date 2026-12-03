@@ -121,7 +121,7 @@ export default function PlaceCard({
         min: Math.max(1, Math.round(travelPreview.durationMin)),
         dist: formatDistance(travelPreview.distanceKm),
       })
-    : travelPreview.status === 'loading' ? t('Finding travel time…') : undefined;
+    : undefined;
 
   const actions = (
     <View style={styles.actions}>
@@ -153,14 +153,18 @@ export default function PlaceCard({
         </View>
         <MapButton icon="x" label={t('Close place')} onPress={onClose} flush />
       </View>
-      {(nowStatus || travel) && (
-        <View style={styles.metadata}>
+      {(nowStatus || travel || (!expanded && travelPreview.status !== 'unavailable')) && (
+        <View style={[styles.metadata, !expanded && styles.peekMetadata]}>
           {!!nowStatus && (
             <Text style={[styles.metadataLabel, { color: nowStatus === 'open' ? colors.accent : colors.danger }]}>
               {t(nowStatus === 'open' ? 'Open now' : 'Closed now')}
             </Text>
           )}
-          {!!travel && <Text style={[styles.secondary, { color: colors.textSecondary }]}>{travel}</Text>}
+          {!!travel && (
+            <Text numberOfLines={expanded ? undefined : 1} style={[styles.travelTime, { color: colors.textSecondary }]}>
+              {travel}
+            </Text>
+          )}
         </View>
       )}
       {actions}
@@ -350,6 +354,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   secondary: { fontSize: 14 },
   metadata: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  peekMetadata: { minHeight: 20, flexWrap: 'nowrap' },
+  travelTime: { fontSize: 14, flexShrink: 1 },
   metadataLabel: { fontSize: 14, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   detailsLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth },

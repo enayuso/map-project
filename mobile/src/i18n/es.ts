@@ -340,7 +340,7 @@ export const ES: Record<string, string> = {
   'Optional note': 'Nota opcional',
   'Optional note (e.g. "blocking both lanes")': 'Nota opcional (p. ej. "bloquea ambos carriles")',
   "Search Belize": "Buscar en Belice",
-  "Weather at map center": "Clima en el centro del mapa",
+  'Weather in {place}': 'Clima en {place}',
   "Outside the Belize map area": "Fuera del área del mapa de Belice",
   "Your location is outside the area covered by this map. You can still browse Belize and plan a route there.": "Tu ubicación está fuera del área de cobertura del mapa. Puedes explorar Belice y planear una ruta allí.",
   "Your places": "Tus lugares",

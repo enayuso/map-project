@@ -54,9 +54,9 @@ export default function MapPointPicker({ field, preview, loading, onCancel, onCo
           accessibilityLabel={t('Cancel')}>
           <Text style={[styles.backLabel, { color: colors.textPrimary }]}>‹</Text>
         </Pressable>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{FIELD_LABEL[field]}</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{t(FIELD_LABEL[field])}</Text>
       </View>
-      <Text style={[styles.instruction, { color: colors.textPrimary }]} pointerEvents="none">
+      <Text style={[styles.instruction, { color: colors.textPrimary, backgroundColor: colors.card }]} pointerEvents="none">
         {t('Move the map to set the location')}
       </Text>
 

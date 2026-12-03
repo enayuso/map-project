@@ -24,26 +24,27 @@ function WeatherIcon({ code, size, isDay = true }: { code: number; size: number;
 
 const airLabels = [['pm10', 'PM10'], ['pm25', 'PM2.5']] as const;
 
-export function WeatherButton({ weather, air, unit, onPress }: {
-  weather: CurrentWeather | null; air?: AirQuality; unit: TempUnit; onPress: () => void;
+export function WeatherButton({ weather, air, locationName, unit, onPress }: {
+  weather: CurrentWeather; air?: AirQuality; locationName?: string; unit: TempUnit; onPress: () => void;
 }) {
   const { colors } = useTheme();
   const { t } = useI18n();
-  const display = weather ? formatTemp(weather.tempC, unit) : null;
-  const info = weather ? t(weatherCodeInfo(weather.weatherCode).label) : '';
+  const display = formatTemp(weather.tempC, unit);
+  const info = t(weatherCodeInfo(weather.weatherCode).label);
+  const label = locationName ? t('Weather in {place}', { place: locationName }) : t('Weather');
   const airValues = [air?.pm10, air?.pm25].filter(value => value != null);
   const particulateAqi = airValues.length ? Math.round(Math.max(...airValues)) : undefined;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={display ? `${t('Weather at map center')}, ${display}, ${info}` : t('Weather at map center')}
+      accessibilityLabel={`${label}, ${display}, ${info}`}
       onPress={onPress}
       style={({ pressed }) => [
         surfaces.floating, styles.mapButton, { backgroundColor: colors.card, borderColor: colors.dividerStrong },
         pressed && { opacity: 0.74 },
       ]}>
-      <WeatherIcon code={weather?.weatherCode ?? 2} size={25} isDay={weather?.isDay} />
-      <Text style={[styles.mapTemp, { color: colors.textPrimary }]}>{display ?? t('Weather')}</Text>
+      <WeatherIcon code={weather.weatherCode} size={25} isDay={weather.isDay} />
+      <Text style={[styles.mapTemp, { color: colors.textPrimary }]}>{display}</Text>
       {particulateAqi != null && (
         <Text style={[styles.mapAir, { backgroundColor: colors.selected, color: colors.accent }]}>
           {t('PM AQI {value}', { value: particulateAqi })}
@@ -92,7 +93,7 @@ export default function WeatherWidget({ visible, onClose, loading, weather, air,
       }]}>
         <View style={[styles.header, { borderBottomColor: colors.divider }]}>
           <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.textPrimary }]}>
-            {locationName || t('Weather at map center')}
+            {locationName || t('Weather')}
           </Text>
           <MapButton icon="x" label={t('Close weather')} onPress={onClose} flat />
         </View>

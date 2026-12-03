@@ -50,6 +50,7 @@ import DirectionsSearchPanel, {
   PANEL_TOP as DIRECTIONS_PANEL_TOP,
 } from './src/routing/DirectionsSearchPanel';
 import MapPointPicker from './src/routing/MapPointPicker';
+import { useMapPointPicker } from './src/routing/useMapPointPicker';
 import NavigationBar from './src/routing/NavigationBar';
 import { useLiveActivity } from './src/routing/useLiveActivity';
 import PlaceCard, { type TravelPreview } from './src/places/PlaceCard';
@@ -57,9 +58,9 @@ import SavedPlacesPanel from './src/places/SavedPlacesPanel';
 import Icon from './src/ui/Icon';
 import { surfaces } from './src/ui/surfaces';
 import MapButton from './src/map/MapButton';
-import MapScale from './src/map/MapScale';
+import MapScale, { type MapScaleRef } from './src/map/MapScale';
 import { useMapZoom } from './src/map/useMapZoom';
-import { ZOOM_EPSILON } from './src/map/zoom';
+import { locationFixLifetimeMs } from './src/map/locationFix';
 import AttributionFooter from './src/attribution/AttributionFooter';
 import CategoryLayer from './src/categories/CategoryLayer';
 import CategoryBar from './src/categories/CategoryBar';
@@ -115,7 +116,7 @@ import BorderCrossingInfoCard from './src/border-crossings/BorderCrossingInfoCar
 import type { BorderCrossing } from './src/border-crossings/api';
 import { useBorderCrossings } from './src/border-crossings/useBorderCrossings';
 import SeasonalHighlightsPanel from './src/seasonal/SeasonalHighlightsPanel';
-import { clearParkedSpot, loadParkedSpot, parkedAge, saveParkedSpot, type ParkedSpot } from './src/parking/parking';
+import { clearParkedSpot, isOnBelizeLand, loadParkedSpot, parkedAge, saveParkedSpot, type ParkedSpot } from './src/parking/parking';
 import { useUnits } from './src/units/UnitsContext';
 import OnboardingOverlay from './src/onboarding/OnboardingOverlay';
 import { hasSeenOnboarding, markOnboardingSeen } from './src/onboarding/onboardingState';
@@ -167,6 +168,13 @@ const MAX_BOUNDS: [number, number, number, number] = [-89.35, 15.75, -86.75, 18.
 function isInMapArea(lon: number, lat: number): boolean {
   const [west, south, east, north] = MAX_BOUNDS;
   return lon >= west && lon <= east && lat >= south && lat <= north;
+}
+
+function showOutsideMapAlert() {
+  Alert.alert(
+    translate('Outside the Belize map area'),
+    translate('Your location is outside the area covered by this map. You can still browse Belize and plan a route there.'),
+  );
 }
 
 // Screen-space padding for the auto-fit-route camera move below — keeps the
@@ -252,6 +260,7 @@ function App(): React.JSX.Element {
   const { colors, scheme } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
+  const scaleRef = useRef<MapScaleRef>(null);
   const recordMapLaunch = useMapLaunchMetric(mapRef);
   const reduceMotion = useReduceMotion();
   const zoomControls = useMapZoom(cameraRef, mapRef, INITIAL_ZOOM, MIN_ZOOM, MAX_ZOOM, reduceMotion);
@@ -402,10 +411,7 @@ function App(): React.JSX.Element {
     const { longitude, latitude } = currentPosition.coords;
     setFlyToLocationPending(false);
     if (!isInMapArea(longitude, latitude)) {
-      Alert.alert(
-        translate('Outside the Belize map area'),
-        translate('Your location is outside the area covered by this map. You can still browse Belize and plan a route there.'),
-      );
+      showOutsideMapAlert();
       return;
     }
     setSelectedPlace(null);
@@ -442,48 +448,14 @@ function App(): React.JSX.Element {
   // (native gesture, untouched) and whatever's at rest under the pin gets
   // reverse-geocoded — see src/routing/MapPointPicker.tsx's own header
   // comment for why this is a distinct interaction from a plain map tap.
-  const [pickingMapPointFor, setPickingMapPointFor] = useState<'origin' | 'destination' | null>(null);
-  const [mapPickPreview, setMapPickPreview] = useState<SearchResult | null>(null);
-  const [mapPickLoading, setMapPickLoading] = useState(false);
-  // Guards against a slow reverse-geocode response from an earlier pan
-  // overwriting the preview for a later one that already resolved —
-  // incremented on every lookup, applied only if still current on return.
-  const pickRequestIdRef = useRef(0);
-  const pickDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const lookUpMapPickCenter = (lat: number, lon: number) => {
-    const requestId = ++pickRequestIdRef.current;
-    setMapPickLoading(true);
-    reverseGeocode(lat, lon)
-      .then(result => {
-        if (pickRequestIdRef.current === requestId) setMapPickPreview(result);
-      })
-      .catch(() => {
-        if (pickRequestIdRef.current === requestId) setMapPickPreview(null);
-      })
-      .finally(() => {
-        if (pickRequestIdRef.current === requestId) setMapPickLoading(false);
-      });
-  };
-
-  const handlePickOnMap = async (field: 'origin' | 'destination') => {
-    setPickingMapPointFor(field);
-    setMapPickPreview(null);
-    const center = await mapRef.current?.getCenter();
-    if (center) lookUpMapPickCenter(center[1], center[0]);
-  };
-
-  const handleCancelMapPick = () => {
-    setPickingMapPointFor(null);
-    setMapPickPreview(null);
-  };
+  const mapPicker = useMapPointPicker(mapRef);
+  const pickingMapPointFor = mapPicker.field;
 
   const handleConfirmMapPick = () => {
-    if (!mapPickPreview || !pickingMapPointFor) return;
-    if (pickingMapPointFor === 'origin') handleSelectOrigin(mapPickPreview);
-    else handleSelectDestination(mapPickPreview);
-    setPickingMapPointFor(null);
-    setMapPickPreview(null);
+    const picked = mapPicker.confirm();
+    if (!picked) return;
+    if (picked.field === 'origin') handleSelectOrigin(picked.place);
+    else handleSelectDestination(picked.place);
   };
 
   // A short debounce here (same idea, same duration as SearchBox's own
@@ -491,17 +463,16 @@ function App(): React.JSX.Element {
   // rather than firing a reverse-geocode request after every single one.
   const handleRegionDidChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     zoomControls.onRegionChanged(e.nativeEvent);
-    weatherFeature.onMapSettled(e.nativeEvent.center);
+    const { center, zoom, pitch } = e.nativeEvent;
+    scaleRef.current?.update(zoom, center[1], pitch);
+    weatherFeature.onMapSettled(center, zoom);
     if (e.nativeEvent.userInteraction) setLocationCentered(false);
     hazards.notifyRegionChanged();
     offlineMaps.updateEstimate();
     offlineMaps.updateCoverage(e.nativeEvent.center, e.nativeEvent.zoom);
     setSearchReference({ lat: e.nativeEvent.center[1], lon: e.nativeEvent.center[0] });
 
-    if (!pickingMapPointFor) return;
-    if (pickDebounceRef.current) clearTimeout(pickDebounceRef.current);
-    const [lon, lat] = e.nativeEvent.center;
-    pickDebounceRef.current = setTimeout(() => lookUpMapPickCenter(lat, lon), 300);
+    mapPicker.onSettle(center);
   };
 
   const [costing, setCosting] = useState<Costing>('auto');
@@ -640,32 +611,44 @@ function App(): React.JSX.Element {
   // only do that once the user has enabled location at least once — no
   // silent fallback to a fixed point, since that would misrepresent an
   // actual live estimate.
-  const [travelPreview, setTravelPreview] = useState<TravelPreview>({ status: 'unavailable' });
-  const previewPosition = useRef(currentPosition);
-  previewPosition.current = currentPosition;
-  const hasPreviewPosition = currentPosition != null;
+  const [estimate, setEstimate] = useState<{ place: SearchResult; preview: TravelPreview } | null>(null);
+  const [travelOrigin, setTravelOrigin] = useState<{ lat: number; lon: number } | null>(null);
+  const previewLat = currentPosition?.coords.latitude;
+  const previewLon = currentPosition?.coords.longitude;
+  const canEstimateTravel = features.directions && !routingActive && previewLat != null && previewLon != null &&
+    isInMapArea(previewLon, previewLat);
+  const travelPreview: TravelPreview = !canEstimateTravel || !selectedPlace
+    ? { status: 'unavailable' }
+    : estimate?.place === selectedPlace ? estimate.preview : { status: 'loading' };
   useEffect(() => {
-    const position = previewPosition.current;
-    if (!selectedPlace || !position || routingActive) {
-      setTravelPreview({ status: 'unavailable' });
+    if (!selectedPlace || !canEstimateTravel || previewLat == null || previewLon == null) {
+      setTravelOrigin(null);
       return;
     }
+    const position = { lat: previewLat, lon: previewLon };
+    // GPS jitter and small moves need no new route preview.
+    setTravelOrigin(previous => previous && haversineKm(previous, position) < 0.5 ? previous : position);
+  }, [selectedPlace, canEstimateTravel, previewLat, previewLon]);
+
+  useEffect(() => {
+    if (!selectedPlace || !travelOrigin || !canEstimateTravel) return;
     const controller = new AbortController();
-    setTravelPreview({ status: 'loading' });
     fetchRoute(
-      { lat: position.coords.latitude, lon: position.coords.longitude },
+      travelOrigin,
       selectedPlace,
       'auto',
       { signal: controller.signal },
     )
       .then(r => {
-        if (!controller.signal.aborted) setTravelPreview({ status: 'ready', distanceKm: r.distanceKm, durationMin: r.durationMin });
+        if (!controller.signal.aborted) {
+          setEstimate({ place: selectedPlace, preview: { status: 'ready', distanceKm: r.distanceKm, durationMin: r.durationMin } });
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setTravelPreview({ status: 'error' });
+        if (!controller.signal.aborted) setEstimate({ place: selectedPlace, preview: { status: 'error' } });
       });
     return () => controller.abort();
-  }, [selectedPlace, hasPreviewPosition, routingActive]);
+  }, [selectedPlace, travelOrigin, canEstimateTravel]);
 
   // --- Category browsing (Kakao/Naver-style quick-filter chips) ---
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
@@ -811,6 +794,7 @@ function App(): React.JSX.Element {
   // docs/research/09-kakao-naver-feature-audit.md) ---
   const weatherEnabled = features.weather && (FREE_WEATHER_AVAILABLE || remoteConfig.capabilities.weatherForecast);
   const weatherFeature = useWeather(BELIZE_CITY, closeUtilityPanels, {
+    initialZoom: INITIAL_ZOOM,
     enabled: weatherEnabled,
     allowAirQuality: FREE_WEATHER_AVAILABLE || remoteConfig.capabilities.weatherAirQuality,
     browsing: !routingActive && !navigationActive && !meetup.active && !measure.active,
@@ -821,17 +805,18 @@ function App(): React.JSX.Element {
   // header comment. Pushes a fresh copy whenever weather/tempUnit/
   // favorites change, same "just keep it in sync" approach as the
   // Spotlight indexing effect above.
+  const widgetWeather = weatherFeature.widgetWeather;
   useEffect(() => {
-    const info = weatherFeature.weather ? weatherCodeInfo(weatherFeature.weather.weatherCode) : null;
+    const info = widgetWeather ? weatherCodeInfo(widgetWeather.weatherCode) : null;
     updateWidgetData({
       weatherSymbol: info ? weatherSystemSymbol(info.icon) : undefined,
       weatherLabel: info?.label,
-      tempDisplay: weatherFeature.weather
-        ? formatTemp(weatherFeature.weather.tempC, weatherFeature.tempUnit)
+      tempDisplay: widgetWeather
+        ? formatTemp(widgetWeather.tempC, weatherFeature.tempUnit)
         : undefined,
       favorites: favorites.slice(0, 3).map(f => ({ name: f.name, subtitle: f.subtitle })),
     });
-  }, [weatherFeature.weather, weatherFeature.tempUnit, favorites]);
+  }, [widgetWeather, weatherFeature.tempUnit, favorites]);
 
   // --- Crowdsourced road hazard reporting (Waze's core idea) ---
   const hazards = useHazards(mapRef, currentPosition, closeUtilityPanels);
@@ -894,6 +879,7 @@ function App(): React.JSX.Element {
   const hasNavigationFix = guidanceStatus !== 'waiting';
   const followNavigationFix = navigationActive && hasNavigationFix && navFollowing;
   const handleRegionWillChange = ({ nativeEvent }: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+    mapPicker.onMove();
     // Android also marks app-triggered camera animations as interactions.
     if (navigationActive && nativeEvent.userInteraction && (Platform.OS !== 'android' || !nativeEvent.animated)) {
       setNavFollowing(false);
@@ -928,11 +914,16 @@ function App(): React.JSX.Element {
   }, []);
   const saveParking = () => {
     moreMenu.close();
-    if (!currentPosition) {
+    if (!currentPosition || locationFixLifetimeMs(currentPosition.timestamp, currentPosition.coords.accuracy) <= 0) {
       Alert.alert(translate('Where are you?'), translate('Use the location button and try again.'));
       return;
     }
-    const spot = { lat: currentPosition.coords.latitude, lon: currentPosition.coords.longitude, savedAt: Date.now() };
+    const { longitude: lon, latitude: lat } = currentPosition.coords;
+    if (!isInMapArea(lon, lat) || !isOnBelizeLand(lon, lat)) {
+      showOutsideMapAlert();
+      return;
+    }
+    const spot = { lat, lon, savedAt: Date.now() };
     setParkedSpot(spot);
     saveParkedSpot(spot);
     cameraRef.current?.flyTo({ center: [spot.lon, spot.lat], zoom: 17, duration: reduceMotion ? 0 : 450 });
@@ -1032,6 +1023,8 @@ function App(): React.JSX.Element {
     }
 
     if (routingActive) {
+      // A tap on a completed route should leave the selected endpoints in place.
+      if (origin && destination) return;
       const [lon, lat] = event.nativeEvent.lngLat;
       // Fills whichever field is currently focused (see DirectionsSearchPanel's
       // onFocusField) — not always "origin first" — a tapped point has no
@@ -1186,7 +1179,8 @@ function App(): React.JSX.Element {
     if (route && !navigationActive) fitRoutePreview(route, routeOptions.length, height);
   };
   const showRoutePanel =
-    routingActive && !navigationActive && !pickingMapPointFor && (routeLoading || !!route || !!routeError);
+    routingActive && !navigationActive && !pickingMapPointFor &&
+    !!origin && !!destination && (routeLoading || !!route || !!routeError);
 
   // --- Modal coordinator ---
   // Every full-screen <Modal>-based panel App.tsx renders directly as a
@@ -1208,7 +1202,6 @@ function App(): React.JSX.Element {
     placeCard: useCoordinatedModal('placeCard', !routingActive && !!selectedPlace),
     categoryResults: useCoordinatedModal('categoryResults', !!activeCategory && categorySheetOpen && !routingActive),
     reportCorrection: useCoordinatedModal('reportCorrection', !!correction.target),
-    routePanel: useCoordinatedModal('routePanel', showRoutePanel),
     alongRoute: useCoordinatedModal('alongRoute', alongRoute.wantsOpen),
     meetupResults: useCoordinatedModal('meetupResults', meetup.resultsVisible),
     listView: useCoordinatedModal('listView', lists.viewSheetVisible),
@@ -1276,7 +1269,7 @@ function App(): React.JSX.Element {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (dismissTopOverlay()) return true; // an open search dropdown closes first
-      if (pickingMapPointFor) setPickingMapPointFor(null);
+      if (pickingMapPointFor) mapPicker.close();
       else if (navigationActive) handleEndNavigation();
       else if (anyUtilityPanelOpen) closeUtilityPanels();
       else if (routingActive) toggleRouting();
@@ -1357,7 +1350,9 @@ function App(): React.JSX.Element {
       onPress: cycleLanguage,
     },
     { key: 'units', icon: 'ruler', label: translate('Units: {units}', { units: translate(units === 'km' ? 'Kilometers' : 'Miles') }), onPress: toggleUnits },
-    { key: 'weather', icon: 'cloud-sun', label: translate('Weather'), onPress: weatherFeature.toggle },
+    ...(weatherFeature.available
+      ? [{ key: 'weather', icon: 'cloud-sun' as const, label: translate('Weather'), onPress: weatherFeature.toggle }]
+      : []),
     { key: 'lists', icon: 'list', label: translate('Saved lists'), onPress: lists.toggleManager },
     { key: 'sharing', icon: 'share-2', label: translate('Share my location'), onPress: sharing.toggle },
     {
@@ -1409,11 +1404,7 @@ function App(): React.JSX.Element {
   const logoBottom = attributionHeight + 5;
   const creditClearance = insets.bottom + logoBottom + 24;
   const scaleBottom = Math.max(railBottom + 30, creditClearance);
-  const offlineStatusBottom = zoomControls.canZoomOut
-    ? Math.max(135 + bottomInset, scaleBottom + 36)
-    : creditClearance;
-  const browseScale = showBrowse ? zoomControls.scale : null;
-  const showScaleAboveControls = browseScale !== null && browseScale.zoom <= MIN_ZOOM + ZOOM_EPSILON;
+  const offlineStatusBottom = Math.max(135 + bottomInset, scaleBottom + 36);
   const mapHeaderTop = Math.max(48, insets.top + 6);
   const baseStyle = showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic;
   const mapStyle = useMemo(() => lang === 'en' ? baseStyle : {
@@ -1436,6 +1427,11 @@ function App(): React.JSX.Element {
         onPress={handleMapPress}
         onLongPress={handleMapLongPress}
         onRegionWillChange={handleRegionWillChange}
+        onRegionIsChanging={({ nativeEvent: { center, zoom, pitch } }) => {
+          mapPicker.onMove();
+          scaleRef.current?.update(zoom, center[1], pitch);
+          weatherFeature.onMapZoom(zoom, center[1]);
+        }}
         onRegionDidChange={handleRegionDidChange}
         onDidFailLoadingMap={mapAvailability.check}
         onDidFinishRenderingFrame={recordMapLaunch}
@@ -1657,9 +1653,9 @@ function App(): React.JSX.Element {
             </View>
           )}
           <View pointerEvents="box-none" style={styles.browseTools}>
-            {weatherEnabled && (
+            {weatherFeature.available && weatherFeature.weather && (
               <WeatherButton weather={weatherFeature.weather} air={weatherFeature.air}
-                unit={weatherFeature.tempUnit} onPress={weatherFeature.toggle} />
+                locationName={weatherFeature.locationName} unit={weatherFeature.tempUnit} onPress={weatherFeature.toggle} />
             )}
             <View pointerEvents="box-none" style={styles.browseControlStack}>
               <MapButton icon="layers" label={t('Map style')} onPress={mapStyleMenu.toggle} selected={showSatellite} />
@@ -1728,7 +1724,7 @@ function App(): React.JSX.Element {
           onClearDestination={handleClearDestination}
           onSwap={handleSwapRoutePoints}
           onUseCurrentLocation={handleUseCurrentLocationAsOrigin}
-          onPickOnMap={handlePickOnMap}
+          onPickOnMap={mapPicker.open}
           onClose={toggleRouting}
           recentSearches={recentSearches}
           favorites={favorites}
@@ -1738,9 +1734,9 @@ function App(): React.JSX.Element {
       {pickingMapPointFor && (
         <MapPointPicker
           field={pickingMapPointFor}
-          preview={mapPickPreview}
-          loading={mapPickLoading}
-          onCancel={handleCancelMapPick}
+          preview={mapPicker.preview}
+          loading={mapPicker.loading}
+          onCancel={mapPicker.close}
           onConfirm={handleConfirmMapPick}
         />
       )}
@@ -1809,11 +1805,6 @@ function App(): React.JSX.Element {
 
       {!anyUtilityPanelOpen && !fullPlaceVisible && !pickingMapPointFor && !modals.categoryResults.visible && (
         <View pointerEvents="box-none" style={[styles.mapRail, { bottom: selectedPlace ? placePeekHeight + 10 : railBottom }]}>
-          {showScaleAboveControls && (
-            <View pointerEvents="none">
-              <MapScale {...browseScale} />
-            </View>
-          )}
           {showBrowse && (
             <MapButton
               icon="ellipsis"
@@ -1837,11 +1828,9 @@ function App(): React.JSX.Element {
         </View>
       )}
 
-      {browseScale && !showScaleAboveControls && (
-        <View pointerEvents="box-none" style={[styles.browseSecondary, { bottom: scaleBottom }]}>
-          <MapScale {...browseScale} />
-        </View>
-      )}
+      <View pointerEvents="none" style={[styles.browseSecondary, { bottom: scaleBottom }]}>
+        <MapScale ref={scaleRef} initialZoom={INITIAL_ZOOM} visible={showBrowse} />
+      </View>
 
       {hazards.layerVisible &&
         !hazards.reportVisible &&
@@ -2022,7 +2011,7 @@ function App(): React.JSX.Element {
       />
 
       <RoutePanel
-        visible={modals.routePanel.visible}
+        visible={showRoutePanel && !alongRoute.wantsOpen && !modals.alongRoute.visible}
         onPeekLayout={fitAfterPeekLayout}
         loading={routeLoading}
         error={routeError}
@@ -2048,7 +2037,6 @@ function App(): React.JSX.Element {
         onSelectAlternative={selectAlternative}
         gpxEnabled={features.gpx}
         onShareGpx={() => route && shareGpx(`${origin?.name ?? ''} → ${destination?.name ?? ''}`.trim(), route.geometry.coordinates as [number, number][])}
-        onDismiss={modals.routePanel.onDismiss}
       />
 
       <AlongRouteSheet

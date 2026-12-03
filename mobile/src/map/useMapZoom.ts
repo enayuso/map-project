@@ -11,31 +11,21 @@ export function useMapZoom(
   reduceMotion: boolean,
 ) {
   const [zoom, setZoom] = useState(initialZoom);
-  const [scale, setScale] = useState<{ zoom: number; latitude: number } | null>(null);
   const actualZoom = useRef(initialZoom);
   const pending = useRef<{ zoom: number } | null>(null);
   const reconcileTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const scaleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => {
     clearTimeout(reconcileTimer.current);
-    clearTimeout(scaleTimer.current);
     pending.current = null;
   }, []);
 
   function onRegionChanged(event: ViewStateChangeEvent) {
-    const changed = Math.abs(event.zoom - actualZoom.current) > ZOOM_EPSILON;
     actualZoom.current = event.zoom;
     if (!pending.current || event.userInteraction || Math.abs(event.zoom - pending.current.zoom) < ZOOM_EPSILON) {
       pending.current = null;
       clearTimeout(reconcileTimer.current);
       setZoom(event.zoom);
-    }
-    if (changed || event.pitch > 1) {
-      clearTimeout(scaleTimer.current);
-      // At an oblique angle a single viewport-wide scale is misleading.
-      setScale(event.pitch > 1 ? null : { zoom: event.zoom, latitude: event.center[1] });
-      scaleTimer.current = setTimeout(() => setScale(null), 2600);
     }
   }
 
@@ -69,5 +59,5 @@ export function useMapZoom(
     }, duration + 120);
   }
 
-  return { step, onRegionChanged, scale, canZoomIn: zoom < max - ZOOM_EPSILON, canZoomOut: zoom > min + ZOOM_EPSILON };
+  return { step, onRegionChanged, canZoomIn: zoom < max - ZOOM_EPSILON, canZoomOut: zoom > min + ZOOM_EPSILON };
 }

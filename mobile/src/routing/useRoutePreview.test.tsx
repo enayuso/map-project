@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Modal } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { fetchRoutes, type LatLon, type RouteOptions, type RouteResult } from './api';
 import RoutePanel from './RoutePanel';
@@ -51,6 +52,25 @@ it('uses only the latest route for results, camera callbacks and loading state',
   }
 });
 
+it('clears the previous route when a directions field is emptied', async () => {
+  const onRoutes = jest.fn();
+  routes.mockResolvedValueOnce([route(belmopan)]);
+  function Directions({ destination }: { destination: LatLon | null }) {
+    useRoutePreview({ origin, destination, onRoutes, enabled: true, costing: 'auto',
+      language: 'en-US', preferPaved: false, alternatives: false });
+    return null;
+  }
+  let view: ReactTestRenderer | undefined;
+  try {
+    await act(async () => { view = create(<Directions destination={belmopan} />); });
+    expect(onRoutes).toHaveBeenLastCalledWith([route(belmopan)]);
+    await act(async () => view?.update(<Directions destination={null} />));
+    expect(onRoutes).toHaveBeenLastCalledWith([]);
+  } finally {
+    await act(async () => view?.unmount());
+  }
+});
+
 it('retries the same Belize City directions from the panel after losing the connection', async () => {
   const cityOrigin = { lat: 17.496142, lon: -88.197593 };
   const cityDestination = { lat: 17.510000, lon: -88.190020 };
@@ -94,6 +114,7 @@ it('retries the same Belize City directions from the panel after losing the conn
     await act(async () => { restore([route(cityDestination)]); });
     expect(button('Retry route')).toBeUndefined();
     expect(button('Start navigation')).toBeDefined();
+    expect(view.root.findAllByType(Modal)).toHaveLength(0);
   } finally {
     await act(async () => view?.unmount());
   }

@@ -27,10 +27,14 @@ const FESTIVAL_STATUS_LABEL: Record<SeasonStatus, string> = {
   'off-season': 'Not happening now',
 };
 
-function statusColor(status: SeasonStatus, colors: ReturnType<typeof useTheme>['colors']): string {
-  if (status === 'active') return '#2f9e44';
-  if (status === 'upcoming') return '#d9a441';
-  return colors.textSecondary;
+function statusColors(status: SeasonStatus, { colors, scheme }: ReturnType<typeof useTheme>) {
+  if (status === 'active') return { backgroundColor: colors.selected, color: colors.accent };
+  if (status === 'upcoming') {
+    return scheme === 'dark'
+      ? { backgroundColor: '#45351F', color: '#FFDB90' }
+      : { backgroundColor: '#FFF1D4', color: '#704606' };
+  }
+  return { backgroundColor: colors.divider, color: colors.textSecondary };
 }
 
 // Active first, then upcoming, then everything else — the entries worth
@@ -52,7 +56,8 @@ type Props = {
 
 export default function SeasonalHighlightsPanel({ visible, loading, error, highlights, onClose, onDismiss }: Props) {
   const { t, lang } = useI18n();
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const { colors } = theme;
   const sorted = [...highlights].sort(
     (a, b) => STATUS_ORDER[seasonStatus(a.activeWindow)] - STATUS_ORDER[seasonStatus(b.activeWindow)],
   );
@@ -95,14 +100,17 @@ export default function SeasonalHighlightsPanel({ visible, loading, error, highl
             <ScrollView style={styles.list}>
               {sorted.map(h => {
                 const status = seasonStatus(h.activeWindow);
+                const badge = statusColors(status, theme);
                 return (
-                  <View key={h.id} style={styles.card}>
+                  <View key={h.id} style={[styles.card, { backgroundColor: colors.background, borderColor: colors.dividerStrong }]}>
                     <View style={styles.cardHeader}>
                       <Text style={[styles.highlightName, { color: colors.textPrimary }]}>
                         {localized(h, 'name', lang)}
                       </Text>
-                      <View style={[styles.statusBadge, { backgroundColor: statusColor(status, colors) }]}>
-                        <Text style={styles.statusBadgeText}>{t(h.kind === 'festival' ? FESTIVAL_STATUS_LABEL[status] : STATUS_LABEL[status])}</Text>
+                      <View style={[styles.statusBadge, { backgroundColor: badge.backgroundColor }]}>
+                        <Text style={[styles.statusBadgeText, { color: badge.color }]}>
+                          {t(h.kind === 'festival' ? FESTIVAL_STATUS_LABEL[status] : STATUS_LABEL[status])}
+                        </Text>
                       </View>
                     </View>
 
@@ -181,7 +189,7 @@ const styles = StyleSheet.create({
     maxHeight: 460,
   },
   card: {
-    backgroundColor: '#f7f5ef',
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 10,
     padding: 12,
     marginBottom: 10,
@@ -203,7 +211,6 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   statusBadgeText: {
-    color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
   },

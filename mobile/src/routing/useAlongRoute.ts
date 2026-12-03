@@ -9,15 +9,7 @@
  * records a recent search, both core cross-feature state, so that
  * bridge (handleSelectAlongRouteResult) stays in App.tsx.
  *
- * `wantsOpen` (not a plain `visible`) is what App.tsx feeds into
- * src/modals/useModalCoordinator.ts as this feature's "desired" signal —
- * AlongRouteSheet and RoutePanel are each their own <Modal>, and two
- * <Modal>s can't both be presented at once from the same presenting view
- * controller (confirmed directly against a real "Attempt to present
- * <RCTFabricModalHostViewController> ... which is already presenting
- * <RCTFabricModalHostViewController>" failure — see mobile/README.md's
- * "Known issues" #10). The coordinator is what actually sequences that
- * handoff now; this hook doesn't need to know RoutePanel exists at all.
+ * App passes `wantsOpen` to the modal coordinator to present AlongRouteSheet.
  */
 import { useState } from 'react';
 import type { RouteResult } from './api';
