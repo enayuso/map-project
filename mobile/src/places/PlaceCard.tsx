@@ -171,9 +171,14 @@ export default function PlaceCard({
   if (!expanded) {
     return (
       <Animated.View
+        key="compact"
         {...sheet.panHandlers}
         onLayout={event => onPeekHeightChange(event.nativeEvent.layout.height)}
-        style={[styles.peek, { backgroundColor: colors.card, borderColor: colors.dividerStrong, maxHeight: height * 0.62, paddingBottom: Math.max(bottom, 12) }]}>
+        style={[styles.peek, {
+          backgroundColor: colors.card, borderColor: colors.dividerStrong, maxHeight: height * 0.62,
+          paddingBottom: Math.max(bottom, 12), transform: [{ translateY: sheet.translateY }],
+        }]}>
+        <View pointerEvents="none" style={[styles.peekFill, { backgroundColor: colors.card, height }]} />
         {grabHandle}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.peekContent} bounces={false}>
           {summary}
@@ -192,6 +197,7 @@ export default function PlaceCard({
 
   return (
     <Animated.View
+      key="expanded"
       {...sheet.panHandlers}
       accessibilityViewIsModal
       style={[styles.page, { backgroundColor: colors.card, paddingTop: top, paddingBottom: bottom, transform: [{ translateY: sheet.translateY }] }]}>
@@ -333,6 +339,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.19, shadowRadius: 12, shadowOffset: { width: 0, height: -2 },
     elevation: 10,
   },
+  peekFill: { position: 'absolute', top: '100%', left: 0, right: 0 },
   grabArea: { height: 32, alignItems: 'center', justifyContent: 'center' },
   grabber: { width: 35, height: 4, borderRadius: 2, opacity: 0.52 },
   peekContent: { paddingHorizontal: 18, paddingTop: 3, gap: 10 },

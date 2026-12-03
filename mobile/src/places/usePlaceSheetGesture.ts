@@ -1,5 +1,7 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, PanResponder } from 'react-native';
+
+const settleEasing = Easing.bezier(0.3, 0.45, 0.3, 1);
 
 export function isPlaceSheetDrag(dx: number, dy: number, expanded: boolean, scrollOffset: number) {
   return Math.abs(dy) > Math.abs(dx) * 1.4 &&
@@ -20,80 +22,119 @@ export function usePlaceSheetGesture(
   onExpand: () => void,
   onCollapse: () => void,
 ) {
-  const translateY = useRef(new Animated.Value(0)).current;
+  const peekTranslateY = useRef(new Animated.Value(0)).current;
+  const pageTranslateY = useRef(new Animated.Value(0)).current;
+  const translateY = expanded ? pageTranslateY : peekTranslateY;
   const scrollOffset = useRef(0);
+  const dragOffset = useRef(0);
   const transitioning = useRef(false);
+  const wasExpanded = useRef(false);
   const collapseOffset = Math.max(0, height - peekHeight);
-  const latest = useRef({ expanded, visible, reducedMotion, collapseOffset, onExpand, onCollapse });
-  latest.current = { expanded, visible, reducedMotion, collapseOffset, onExpand, onCollapse };
+  const latest = useRef({ expanded, visible, reducedMotion, collapseOffset, onExpand, onCollapse, translateY });
+  latest.current = { expanded, visible, reducedMotion, collapseOffset, onExpand, onCollapse, translateY };
 
-  useLayoutEffect(() => {
-    scrollOffset.current = 0;
-    transitioning.current = false;
-    if (!visible || !expanded || reducedMotion) {
-      translateY.setValue(0);
+  const setOffset = useCallback((value: number) => {
+    dragOffset.current = value;
+    latest.current.translateY.setValue(value);
+  }, []);
+
+  const settleTo = useCallback((value: number, onFinish?: () => void) => {
+    const distance = Math.abs(value - dragOffset.current);
+    if (!distance || latest.current.reducedMotion) {
+      setOffset(value);
+      onFinish?.();
       return;
     }
-    translateY.setValue(Math.min(100, height * 0.2));
-    const entry = Animated.timing(translateY, {
-      toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    const fraction = Math.min(1, distance / Math.max(1, latest.current.collapseOffset));
+    transitioning.current = true;
+    Animated.timing(latest.current.translateY, {
+      toValue: value, duration: Math.round(150 + 235 * fraction), easing: settleEasing, useNativeDriver: true,
+    }).start(({ finished }) => {
+      transitioning.current = false;
+      if (!finished) return;
+      dragOffset.current = value;
+      onFinish?.();
     });
-    entry.start();
-    return () => entry.stop();
-  }, [expanded, height, reducedMotion, translateY, visible]);
+  }, [setOffset]);
 
-  return useMemo(() => {
-    const reset = () => {
-      Animated.timing(translateY, {
-        toValue: 0, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }).start();
+  useLayoutEffect(() => {
+    const entering = visible && expanded && !wasExpanded.current;
+    wasExpanded.current = visible && expanded;
+    scrollOffset.current = 0;
+    // Switch the full page in at the top edge of the dragged compact card.
+    setOffset(entering && !reducedMotion ? Math.max(0, latest.current.collapseOffset + dragOffset.current) : 0);
+    if (entering) peekTranslateY.setValue(0);
+    settleTo(0);
+    return () => {
+      translateY.stopAnimation();
+      transitioning.current = false;
     };
+  }, [expanded, peekTranslateY, reducedMotion, setOffset, settleTo, translateY, visible]);
+
+  const handlers = useMemo(() => {
     const collapse = () => {
       if (transitioning.current) return;
       if (latest.current.reducedMotion) {
         latest.current.onCollapse();
         return;
       }
-      transitioning.current = true;
-      Animated.timing(translateY, {
-        toValue: latest.current.collapseOffset, duration: 225, easing: Easing.in(Easing.quad), useNativeDriver: true,
-      }).start(({ finished }) => {
-        transitioning.current = false;
-        if (finished && latest.current.visible && latest.current.expanded) latest.current.onCollapse();
+      settleTo(latest.current.collapseOffset, () => {
+        if (latest.current.visible && latest.current.expanded) latest.current.onCollapse();
       });
     };
-    const responder = (header: boolean, grip = false) => PanResponder.create({
-      // The visible grip owns the touch immediately. On Android this keeps
-      // the map and scroll view from taking a swipe that starts on the card.
-      onStartShouldSetPanResponder: () => grip && !transitioning.current,
-      onPanResponderTerminationRequest: () => !grip,
-      onMoveShouldSetPanResponderCapture: (_, { dx, dy }) =>
-        !transitioning.current && isPlaceSheetDrag(dx, dy, latest.current.expanded, header ? 0 : scrollOffset.current),
-      onPanResponderGrant: () => { translateY.stopAnimation(); },
-      onPanResponderMove: (_, { dy }) => {
-        if (latest.current.expanded && !latest.current.reducedMotion) {
-          translateY.setValue(Math.min(latest.current.collapseOffset, Math.max(0, dy)));
-        }
-      },
-      onPanResponderRelease: (_, { dx, dy, vy }) => {
-        const { expanded: isExpanded } = latest.current;
-        if (!isPlaceSheetDrag(dx, dy, isExpanded, 0) || !shouldSnapPlaceSheet(dy, vy, isExpanded)) {
-          reset();
-        } else if (isExpanded) {
-          collapse();
-        } else {
-          latest.current.onExpand();
-        }
-      },
-      onPanResponderTerminate: reset,
-    });
+    const followDrag = (dy: number) => {
+      const { expanded: isExpanded, reducedMotion: reduced, collapseOffset: travel } = latest.current;
+      if (reduced) return;
+      setOffset(isExpanded ? Math.min(travel, Math.max(0, dy)) : Math.max(-travel, Math.min(0, dy)));
+    };
+    const responder = (header: boolean, grip = false) => {
+      let startDx = 0;
+      let startDy = 0;
+      return PanResponder.create({
+        // The grip takes the touch immediately, independently of the scroll body.
+        onStartShouldSetPanResponder: () => {
+          startDx = 0;
+          startDy = 0;
+          return grip && !transitioning.current;
+        },
+        onPanResponderTerminationRequest: () => !grip,
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy }) => {
+          if (transitioning.current || !isPlaceSheetDrag(dx, dy, latest.current.expanded, header ? 0 : scrollOffset.current)) return false;
+          // PanResponder zeroes the displacement when it grants the gesture.
+          startDx = dx;
+          startDy = dy;
+          return true;
+        },
+        onPanResponderGrant: () => followDrag(startDy),
+        onPanResponderMove: (_, { dy }) => followDrag(startDy + dy),
+        onPanResponderRelease: (_, { dx, dy, vy }) => {
+          const { expanded: isExpanded } = latest.current;
+          const totalDx = startDx + dx;
+          const totalDy = startDy + dy;
+          startDx = 0;
+          startDy = 0;
+          if (!isPlaceSheetDrag(totalDx, totalDy, isExpanded, 0) || !shouldSnapPlaceSheet(totalDy, vy, isExpanded)) {
+            settleTo(0);
+            return;
+          }
+          followDrag(totalDy);
+          if (isExpanded) collapse();
+          else latest.current.onExpand();
+        },
+        onPanResponderTerminate: () => {
+          startDx = 0;
+          startDy = 0;
+          settleTo(0);
+        },
+      });
+    };
     return {
       panHandlers: responder(false).panHandlers,
       headerPanHandlers: responder(true).panHandlers,
       gripPanHandlers: responder(true, true).panHandlers,
-      translateY,
       scrollOffset,
       collapse,
     };
-  }, [translateY]);
+  }, [setOffset, settleTo]);
+  return { ...handlers, translateY };
 }

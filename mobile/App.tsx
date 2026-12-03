@@ -1396,7 +1396,10 @@ function App(): React.JSX.Element {
   const showBrowseHeader = !routingActive && !navigationActive && !meetup.active && !measure.active && !otherUtilityPanelOpen && !fullPlaceVisible;
   const showBrowse = showBrowseHeader && !selectedPlace && !weatherFeature.visible;
   const [browseHeaderHeight, setBrowseHeaderHeight] = useState(0);
+  const [attributionHeight, setAttributionHeight] = useState(24);
   const railBottom = Math.max(28 + bottomInset, insets.bottom + 8);
+  const logoBottom = attributionHeight + 5;
+  const scaleBottom = Math.max(railBottom + 30, insets.bottom + logoBottom + 24);
   const mapHeaderTop = Math.max(48, insets.top + 6);
 
   return (
@@ -1427,7 +1430,7 @@ function App(): React.JSX.Element {
         compass
         compassHiddenFacingNorth
         compassPosition={{ top: mapHeaderTop + (showBrowseHeader ? Math.max(70, browseHeaderHeight) + 8 : 132), left: 12 }}
-        logoPosition={Platform.OS === 'android' ? { bottom: 8 + bottomInset, left: 8 } : undefined}
+        logoPosition={{ bottom: logoBottom, left: 12 }}
         // Using our own AttributionFooter (below) instead of MapLibre
         // Native's built-in attribution button — see that component's own
         // comment for why (a documented history of native-side crashes
@@ -1608,7 +1611,7 @@ function App(): React.JSX.Element {
       {!showBrowseHeader && <RemoteBanner />}
       <OverlayHost />
 
-      <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={bottomInset} />
+      <AttributionFooter showSatelliteCredit={showSatellite} bottomInset={insets.bottom} onHeightChange={setAttributionHeight} />
 
       {showBrowseHeader && (
         <View
@@ -1642,8 +1645,10 @@ function App(): React.JSX.Element {
               <WeatherButton weather={weatherFeature.weather} air={weatherFeature.air}
                 unit={weatherFeature.tempUnit} onPress={weatherFeature.toggle} />
             )}
-            <MapButton icon="layers" label={t('Map style')} caption={t('Map style')}
-              onPress={mapStyleMenu.toggle} selected={showSatellite} style={styles.mapStyleButton} />
+            <View pointerEvents="box-none" style={styles.browseControlStack}>
+              <MapButton icon="layers" label={t('Map style')} onPress={mapStyleMenu.toggle} selected={showSatellite} />
+              {showBrowse && <MapButton icon="bookmark" label={t('Your places')} onPress={savedPlacesMenu.toggle} />}
+            </View>
           </View>
         </View>
       )}
@@ -1726,7 +1731,7 @@ function App(): React.JSX.Element {
 
       {mapAvailability.unavailable && !routingActive && !navigationActive && !meetup.active && !measure.active &&
         !anyUtilityPanelOpen && !selectedPlace && !activeCategory && (
-          <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: 135 + bottomInset }]}>
+          <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: Math.max(135 + bottomInset, scaleBottom + 36) }]}>
             <Text accessibilityLiveRegion="polite" style={[styles.offlineStatusText, { color: colors.textPrimary }]}>
               {t(offlineMaps.coverage === 'covered' ? 'Offline map saved here'
                 : offlineMaps.coverage === 'uncovered' && features.offlineMaps
@@ -1810,10 +1815,9 @@ function App(): React.JSX.Element {
         </View>
       )}
 
-      {showBrowse && (
-        <View pointerEvents="box-none" style={[styles.browseSecondary, { bottom: railBottom + 30 }]}>
-          {zoomControls.scale && <MapScale {...zoomControls.scale} />}
-          <MapButton icon="bookmark" label={t('Your places')} caption={t('Saved')} onPress={savedPlacesMenu.toggle} />
+      {showBrowse && zoomControls.scale && (
+        <View pointerEvents="box-none" style={[styles.browseSecondary, { bottom: scaleBottom }]}>
+          <MapScale {...zoomControls.scale} />
         </View>
       )}
 
@@ -2244,7 +2248,7 @@ const styles = StyleSheet.create({
   zoomDivider: { height: StyleSheet.hairlineWidth },
   categoryMapActions: { flexDirection: 'row', justifyContent: 'center', marginHorizontal: 14, gap: 8 },
   browseTools: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 14 },
-  mapStyleButton: { marginLeft: 'auto' },
+  browseControlStack: { marginLeft: 'auto', alignItems: 'flex-end', gap: 8 },
   reportHazardPillWrap: {
     position: 'absolute',
     bottom: 24,
