@@ -74,6 +74,22 @@ it('puts a local civic destination ahead of a distant exact label and keeps both
   expect(mergeSearchResults('Town Hall', [farTownHall], [council], farTownHall)).toEqual([farTownHall, council]);
 });
 
+it('ranks municipal markets by the search area when more than one town matches', () => {
+  const orangeWalk = {
+    ...result('Fort Cairns Market', 18.08084, 'poi', 'Orange Walk Town'),
+    lon: -88.56191,
+    aliases: ['Orange Walk Municipal Market'],
+  };
+  const sanIgnacio = {
+    ...result('San Ignacio Market', 17.16024, 'poi', 'San Ignacio'),
+    lon: -89.06906,
+    aliases: ['San Ignacio Municipal Market'],
+  };
+  const markets = [sanIgnacio, orangeWalk];
+  expect(mergeSearchResults('municipal market', [], markets, orangeWalk)).toEqual([orangeWalk, sanIgnacio]);
+  expect(mergeSearchResults('municipal market', [], markets, sanIgnacio)).toEqual([sanIgnacio, orangeWalk]);
+});
+
 it('uses the replacement for an obsolete post office reference and keeps its routing coordinates', () => {
   const branch = {
     ...result('Orange Walk Post Office', 18.080108, 'poi', 'Orange Walk Town'),

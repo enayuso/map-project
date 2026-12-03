@@ -73,7 +73,7 @@ const NEARBY_RADIUS_KM = 8;
 const localSearchTerms = new Set([
   'town hall', 'town council', 'city hall', 'city council',
   'post office', 'police station', 'fire station', 'library', 'public library',
-  'bus terminal', 'bus station',
+  'bus terminal', 'bus station', 'municipal market',
 ]);
 
 function normalizeName(value: string): string {
