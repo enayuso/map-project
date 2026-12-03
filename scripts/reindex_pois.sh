@@ -15,9 +15,13 @@ echo "==> Exporting named POI points from PostGIS..."
 COPY (
   WITH named_areas AS (
     SELECT DISTINCT ON (area.osm_id) 'area-' || area.osm_id AS id, area.name, area.amenity, area.shop, area.tourism,
+           area.leisure, area.aeroway,
            area.tags, ST_PointOnSurface(area.way) AS way
     FROM planet_osm_polygon AS area
-    WHERE (area.amenity IS NOT NULL OR area.shop IS NOT NULL OR area.tourism IS NOT NULL)
+    WHERE (area.amenity IS NOT NULL OR area.shop IS NOT NULL OR area.tourism IS NOT NULL
+           OR area.leisure IN ('fitness_centre', 'park')
+           OR (area.aeroway IN ('aerodrome', 'terminal')
+               AND COALESCE(area.tags->'access', '') NOT IN ('no', 'private', 'military')))
       AND area.name IS NOT NULL AND area.name <> ''
       AND NOT EXISTS (
         SELECT 1 FROM planet_osm_point AS point
@@ -25,14 +29,17 @@ COPY (
       )
     ORDER BY area.osm_id, ST_Area(area.way) DESC, ST_XMin(area.way), ST_YMin(area.way)
   ), candidates AS (
-    SELECT osm_id::text AS id, name, amenity, shop, tourism, tags, way
+    SELECT osm_id::text AS id, name, amenity, shop, tourism, leisure, aeroway, tags, way
     FROM planet_osm_point
-    WHERE name IS NOT NULL AND (amenity IS NOT NULL OR shop IS NOT NULL OR tourism IS NOT NULL)
+    WHERE name IS NOT NULL AND (amenity IS NOT NULL OR shop IS NOT NULL OR tourism IS NOT NULL
+          OR leisure IN ('fitness_centre', 'park')
+          OR (aeroway IN ('aerodrome', 'terminal') AND COALESCE(tags->'access', '') NOT IN ('no', 'private', 'military')))
     UNION ALL
-    SELECT id, name, amenity, shop, tourism, tags, way FROM named_areas
+    SELECT id, name, amenity, shop, tourism, leisure, aeroway, tags, way FROM named_areas
   )
   SELECT poi.id, poi.name,
          COALESCE(poi.amenity,'') AS amenity, COALESCE(poi.shop,'') AS shop, COALESCE(poi.tourism,'') AS tourism,
+         COALESCE(poi.leisure,'') AS leisure, COALESCE(poi.aeroway,'') AS aeroway,
          ST_Y(ST_Transform(poi.way,4326)) AS lat, ST_X(ST_Transform(poi.way,4326)) AS lon,
          COALESCE(poi.tags->'opening_hours', '') AS hours,
          concat_ws(';', poi.tags->'alt_name', poi.tags->'short_name', poi.tags->'official_name', poi.tags->'name:en', poi.tags->'name:es') AS aliases,

@@ -271,6 +271,11 @@ export async function searchAll(
   return mergeSearchResults(query, places, pois);
 }
 
+const legacyNearbyTags: Record<string, string[]> = {
+  library: ['amenity=library', 'overture_category=library'],
+  fitness: ['leisure=fitness_centre', 'overture_category=gym', 'overture_category=fitness_center'],
+};
+
 /**
  * Category-filtered nearby search — powers the category quick-filter bar
  * (see src/categories/). `category` is one of the taxonomy keys from
@@ -285,10 +290,14 @@ export async function searchNearby(
   radiusKm = 8,
   signal?: AbortSignal,
 ): Promise<SearchResult[]> {
+  const tags = legacyNearbyTags[category];
+  const byCategory = tags
+    ? `(category:=${category} || osm_tag:=[${tags.map(tag => '`' + tag + '`').join(',')}])`
+    : `category:=${category}`;
   return fetchPois(new URLSearchParams({
     q: '*',
     query_by: 'name',
-    filter_by: `category:=${category} && location:(${center.lat}, ${center.lon}, ${radiusKm} km)`,
+    filter_by: `${byCategory} && location:(${center.lat}, ${center.lon}, ${radiusKm} km)`,
     sort_by: `location(${center.lat},${center.lon}):asc`,
     per_page: '50',
   }), signal);

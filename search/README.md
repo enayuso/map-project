@@ -79,13 +79,40 @@ All 92 exact map-feature lookups in the run returned the reviewed record.
   graph. They do not establish that the gates or ferry are operating today.
 - The Great Blue Hole result points to Lighthouse Reef Atoll. The driving
   query from Belize City returned no usable route.
-- The Orange Walk Post Office and bus terminals, the Belize City ferry
-  boarding point and the Rio Blanco visitor entrance need further
-  location or operational confirmation.
+### Nationwide directory and category review
+
+The next pass added 48 profiles and brought the reviewed total to 113.
+The full staged rebuild contains 12,262 search records. It includes 158
+park listings, compared with 65 in the previous development index, and
+adds dedicated categories for 35 gyms and 32 libraries. The counts reflect
+search records from open datasets. Individual review is recorded on each
+enriched profile.
+
+The review matched police stations and library branches to their public
+directories. It also added operator-backed information for restaurants,
+cafés, gyms and visitor sites. The search no longer merges a known library
+with a nearby known park just because their names are similar. In Punta
+Gorda, both the public library and Central Park remain searchable. [Belize
+Police Department](https://www.belizepolice.bz/contact-us/) · [Belize National
+Library Service](https://www.bnlsis.org/libraries)
+
+- The city council's published stop for the inter-town Orange Walk service
+  matches the vicinity of the Dunn Street terminal. The Sugar City terminal
+  remains searchable for village connections. [Council timetable](https://publictransport.belizecitycouncil.org/20260711-20271231/ow-to-bmp.html)
+- Orange Walk Post Office now has the published branch number and hours.
+  The routing test reached the mapped building vicinity. The branch's
+  visitor entrance still needs direct confirmation. [Belize Postal Service](https://www.belizepostalservice.gov.bz/careers)
+- Rio Blanco National Park now appears as a distinct destination. The visitor
+  entrance, Belize City's ferry boarding point, and a current gym pin in
+  Punta Gorda remain open checks.
 
 ## Category taxonomy (docs/PLAN.md Phase 2 item 6)
 
-An 18-category fixed enum (`scripts/build_poi_index.py`'s `AMENITY_MAP`/`SHOP_MAP`/`TOURISM_MAP`), sized like Kakao Local API's `category_group_code` model rather than Naver's freeform hierarchical string (see [research/03-geocoding-search.md](../docs/research/03-geocoding-search.md) for why that's the better template to copy). Every document keeps its source OSM tag (`osm_tag` field) for traceability, and anything amenity/shop/tourism-tagged but not explicitly mapped falls into `other` rather than being silently dropped or excluded.
+The index maps source tags to a fixed set of categories. The OSM mapping in
+`scripts/build_poi_index.py` includes named parks, fitness centres, bus
+stations, aerodromes and terminals. Each indexed record keeps its source
+tag in `osm_tag`. Unrecognized amenity, shop and tourism tags fall into
+`other`. Libraries and gyms are available through the mobile nearby shortcuts.
 
 Historical OSM-only category counts from September 2026:
 

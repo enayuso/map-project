@@ -21,6 +21,7 @@ MIN_CONFIDENCE = 0.5
 # How close (and how similar the name) counts as "this is already in our
 # OSM-sourced data, don't add it again". Belize-scale POI density means a
 # 100m radius rarely nets more than a handful of nearby candidates to check.
+# Keep distinct known categories when the names only partially match.
 DEDUP_RADIUS_KM = 0.1
 NAME_SIMILARITY_THRESHOLD = 0.6
 
@@ -43,7 +44,7 @@ CATEGORY_MAP = {
     "bar": "bar", "lounge": "bar", "dance_club": "bar",
     "bank_credit_union": "bank_atm",
     "pharmacy": "pharmacy",
-    "hospital": "healthcare", "dentist": "healthcare",
+    "hospital": "healthcare", "dentist": "healthcare", "health_clinic": "healthcare",
     "school": "school", "high_school": "school", "elementary_school": "school",
     "college_university": "school", "education": "school",
     "gas_station": "fuel",
@@ -51,8 +52,9 @@ CATEGORY_MAP = {
     "transportation": "transport",
     "church_cathedral": "worship", "religious_organization": "worship",
     "catholic_church": "worship",
-    "central_government_office": "government",
+    "central_government_office": "government", "police_station": "government",
     "public_service_and_government": "government",
+    "library": "library", "gym": "fitness", "fitness_center": "fitness",
     "grocery_store": "grocery", "convenience_store": "grocery",
     "bakery": "grocery", "butcher_shop": "grocery",
     "scuba_diving_center": "dive_watersports",
@@ -73,7 +75,7 @@ CATEGORY_MAP = {
     "tours": "attraction", "landmark_and_historical_building": "attraction",
     "park": "attraction", "beach": "attraction", "mountain": "attraction",
     "arts_and_entertainment": "attraction", "wildlife_sanctuary": "attraction",
-    "art_gallery": "attraction", "national_park": "attraction",
+    "art_gallery": "attraction", "national_park": "attraction", "museum": "attraction",
 }
 
 
@@ -85,7 +87,7 @@ REVIEWED_EXCLUSIONS = {"bfd8be70-34d8-4b7c-b4c7-1e92aaa25a82"}
 
 def osm_documents(collection: str) -> list[dict]:
     status, body = typesense_request(
-        "GET", f"/collections/{collection}/documents/export?filter_by=source%3A%3Dosm&include_fields=name,location",
+        "GET", f"/collections/{collection}/documents/export?filter_by=source%3A%3Dosm&include_fields=name,location,category",
     )
     if status != 200:
         raise RuntimeError(f"OSM export from {collection} failed (HTTP {status}).")
@@ -117,24 +119,29 @@ def overture_documents(places: list[dict], boundary, osm: list[dict], release: s
         lon, lat = feature["geometry"]["coordinates"]
         if not boundary.covers(Point(lon, lat)):
             continue
+        source_category = (props.get("categories") or {}).get("primary") or (props.get("basic_category") or "unknown")
+        category = CATEGORY_MAP.get(source_category, "other")
+        normalized_name = name.casefold()
         dlat = DEDUP_RADIUS_KM / 111.19
         dlon = dlat / math.cos(math.radians(lat))
         matches = (osm[index] for index in tree.query(box(lon-dlon, lat-dlat, lon+dlon, lat+dlat)))
         if any(haversine_km(lat, lon, *doc["location"]) <= DEDUP_RADIUS_KM and
-               SequenceMatcher(None, name.casefold(), doc["name"].casefold()).ratio() >= NAME_SIMILARITY_THRESHOLD
+               (normalized_name == doc["name"].casefold() or (
+                   (category == doc["category"] or "other" in (category, doc["category"])) and
+                   SequenceMatcher(None, normalized_name, doc["name"].casefold()).ratio() >= NAME_SIMILARITY_THRESHOLD
+               ))
                for doc in matches):
             continue
 
         addresses = props.get("addresses") or []
         address = next((item for item in addresses if item.get("country") == "BZ"), {})
-        category = (props.get("categories") or {}).get("primary") or (props.get("basic_category") or "unknown")
         sources = props.get("sources") or []
         license_names = sorted({entry["license"] for entry in sources if entry.get("license")})
         aliases = sorted({value for value in (names.get("common") or {}).values()
                           if isinstance(value, str) and value != name})
         doc = {
             "id": place_id, "name": name,
-            "category": CATEGORY_MAP.get(category, "other"), "osm_tag": f"overture_category={category}",
+            "category": category, "osm_tag": f"overture_category={source_category}",
             "source": "overture", "source_version": release, "source_details": json.dumps(sources),
             "location": [lat, lon],
         }

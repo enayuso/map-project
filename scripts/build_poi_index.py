@@ -46,7 +46,9 @@ AMENITY_MAP = {
     "school": "school", "college": "school", "university": "school", "kindergarten": "school",
     "fuel": "fuel",
     "parking": "parking",
-    "bus_stop": "transport", "ferry_terminal": "transport", "bicycle_rental": "transport", "car_rental": "transport",
+    "bus_stop": "transport", "bus_station": "transport", "ferry_terminal": "transport",
+    "bicycle_rental": "transport", "car_rental": "transport",
+    "library": "library",
     "place_of_worship": "worship",
     "townhall": "government", "public_building": "government", "post_office": "government",
     "police": "government", "fire_station": "government",
@@ -67,7 +69,11 @@ TOURISM_MAP = {
 }
 
 
-def categorize(amenity: str, shop: str, tourism: str) -> tuple[str, str]:
+LEISURE_MAP = {"fitness_centre": "fitness", "park": "attraction"}
+AEROWAY_MAP = {"terminal": "transport", "aerodrome": "transport"}
+
+
+def categorize(amenity: str, shop: str, tourism: str, leisure: str = "", aeroway: str = "") -> tuple[str, str]:
     """Returns (category, source_osm_tag)."""
     if amenity and amenity in AMENITY_MAP:
         return AMENITY_MAP[amenity], f"amenity={amenity}"
@@ -75,6 +81,10 @@ def categorize(amenity: str, shop: str, tourism: str) -> tuple[str, str]:
         return SHOP_MAP[shop], f"shop={shop}"
     if tourism and tourism in TOURISM_MAP:
         return TOURISM_MAP[tourism], f"tourism={tourism}"
+    if leisure in LEISURE_MAP:
+        return LEISURE_MAP[leisure], f"leisure={leisure}"
+    if aeroway in AEROWAY_MAP:
+        return AEROWAY_MAP[aeroway], f"aeroway={aeroway}"
     if amenity:
         return "other", f"amenity={amenity}"
     if shop:
@@ -146,7 +156,9 @@ def load_documents(csv_path: str, source_version: str) -> list[dict]:
     docs = []
     with open(csv_path, newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
-            category, osm_tag = categorize(row["amenity"], row["shop"], row["tourism"])
+            category, osm_tag = categorize(
+                row["amenity"], row["shop"], row["tourism"], row.get("leisure", ""), row.get("aeroway", ""),
+            )
             doc = {
                 "id": row["id"], "name": row["name"], "category": category, "osm_tag": osm_tag,
                 "source": "osm", "source_license": "ODbL-1.0", "source_version": source_version,

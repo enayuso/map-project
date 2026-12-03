@@ -307,6 +307,8 @@ export const ES: Record<string, string> = {
   Bars: 'Bares',
   Bike: 'Bici',
   Cafes: 'Cafés',
+  Gyms: 'Gimnasios',
+  Libraries: 'Bibliotecas',
   Cancel: 'Cancelar',
   'Checking conditions…': 'Consultando condiciones…',
   Checkpoint: 'Puesto de control',

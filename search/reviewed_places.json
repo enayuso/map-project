@@ -25,8 +25,9 @@
   "area-376474857": {
     "expected_name": "Orange Walk Police",
     "name": "Orange Walk Police Station",
-    "info_source_url": "https://belizetourismboard.org/wp-content/uploads/2019/10/OW-TDDP-10-1-19.pdf#page=100",
-    "info_verified_on": "2026-12-03"
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03",
+    "phone": "+5013222022"
   },
   "area--12933933": {
     "expected_name": "Northern Regional Hospital",
@@ -45,14 +46,6 @@
     "info_source_url": "https://www.moecst.gov.bz/wp-content/uploads/2024/07/FINAL-Version-3-Belize%4043-National-Calendar-of-Events-1.pdf#page=10",
     "info_verified_on": "2026-12-03"
   },
-  "fb551c12-9386-450e-a260-fc89524cc628": {
-    "expected_name": "Queen Elizabeth Park, Orange Walk Town",
-    "name": "Orange Walk Central Park",
-    "aliases": ["Central Park", "Queen Elizabeth Park", "Queen Elizabeth II Park"],
-    "osm_ref": "way/206292135",
-    "info_source_url": "https://belizetourismboard.org/wp-content/uploads/2019/10/OW-TDDP-10-1-19.pdf#page=100",
-    "info_verified_on": "2026-12-03"
-  },
   "area-404313977": {
     "expected_name": "Banquitas House of Culture",
     "name": "Las Banquitas House of Culture",
@@ -65,8 +58,12 @@
   "area-376677809": {
     "expected_name": "Sandy Hunter Library",
     "aliases": ["Orange Walk Library", "Sandy Hunter Public Library"],
-    "info_source_url": "https://www.travelbelize.org/blog/orange-walk-town-opens-new-trailorange-walk-new-trail/",
-    "info_verified_on": "2026-12-03"
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03",
+    "name": "Sandy Hunter Public Library",
+    "phone": "+5013022167",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "Hospital Crescent, Orange Walk Town"
   },
   "3798820774": {
     "expected_name": "Orange Walk Clock",
@@ -161,16 +158,6 @@
     "expected_name": "St. John's Anglican Cathedral",
     "aliases": ["St John's Cathedral", "Saint John Anglican Cathedral Belize City"],
     "info_source_url": "https://www.travelbelize.org/attraction/st-johns-cathedral/",
-    "info_verified_on": "2026-12-03"
-  },
-  "e4ea2ee0-6086-4ff2-8335-c0daced08532": {
-    "expected_name": "Philip S.W. Goldson International Airport",
-    "name": "Philip S. W. Goldson International Airport",
-    "aliases": ["PGIA", "BZE", "Belize International Airport", "Philip Goldson Airport"],
-    "address": "Ladyville, Belize District",
-    "phone": "+5012252045",
-    "website": "https://www.pgiabelize.com/",
-    "info_source_url": "https://www.pgiabelize.com/passenger-info/quick-facts/",
     "info_verified_on": "2026-12-03"
   },
   "4a780394-0735-4a4b-b8e0-e8b65bf6cada": {
@@ -340,12 +327,6 @@
     "info_source_url": "https://amandala.com.bz/news/wp-content/uploads/2024/10/3781-Friday-October-11-2024-Friday-Issue.pdf#page=17",
     "info_verified_on": "2026-12-03"
   },
-  "eccf12f3-ace7-48d1-9b57-ab568ff24dc6": {
-    "expected_name": "Punta Gorda Airport",
-    "aliases": ["Punta Gorda Airstrip", "Punta Gorda Municipal Airstrip"],
-    "info_source_url": "https://www.belizeairportsauthority.com/aero",
-    "info_verified_on": "2026-12-03"
-  },
   "area-372424610": {
     "expected_name": "Nim Li Punit Visitor Center",
     "aliases": ["Nim Li Punit Archaeological Reserve Visitor Center", "Nim Li Punit Ruins Visitor Center"],
@@ -461,6 +442,380 @@
     "aliases": ["Shark Ray Alley Belize", "Hol Chan Zone D"],
     "address": "Zone D, Hol Chan Marine Reserve",
     "info_source_url": "https://www.travelbelize.org/attraction/shark-ray-alley/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-206292135": {
+    "expected_name": "Queen Elizabeth II Park",
+    "name": "Orange Walk Central Park",
+    "aliases": ["Central Park", "Queen Elizabeth Park", "Queen Elizabeth II Park"],
+    "locality": "Orange Walk Town",
+    "info_source_url": "https://belizetourismboard.org/wp-content/uploads/2019/10/OW-TDDP-10-1-19.pdf#page=100",
+    "info_verified_on": "2026-12-03"
+  },
+  "area--17268586": {
+    "expected_name": "Philip S. W. Goldson International Airport",
+    "name": "Philip S. W. Goldson International Airport",
+    "aliases": ["PGIA", "BZE", "Belize International Airport", "Philip Goldson Airport"],
+    "address": "Ladyville, Belize District",
+    "phone": "+5012252045",
+    "website": "https://www.pgiabelize.com/",
+    "info_source_url": "https://www.pgiabelize.com/passenger-info/quick-facts/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-182951328": {
+    "expected_name": "Punta Gorda Airport",
+    "aliases": ["Punta Gorda Airstrip", "Punta Gorda Municipal Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-452309011": {
+    "expected_name": "Orange Walk Temporary Bus Terminal",
+    "name": "Orange Walk Bus Terminal",
+    "aliases": ["Orange Walk Terminal", "Dunn Street Bus Terminal"],
+    "address": "Dunn Street, Orange Walk Town",
+    "info_source_url": "https://publictransport.belizecitycouncil.org/20260711-20271231/ow-to-bmp.html",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376471353": {
+    "expected_name": "Orange Walk Post Office",
+    "aliases": ["Belize Postal Service Orange Walk"],
+    "phone": "+5013022345",
+    "hours": "Mo-Fr 08:00-17:00",
+    "info_source_url": "https://www.belizepostalservice.gov.bz/careers",
+    "info_verified_on": "2026-12-03"
+  },
+  "4351786493": {
+    "expected_name": "Maracas Bar & Grill",
+    "aliases": ["Maracas Bar and Grill"],
+    "address": "El Gran Mestizo, Naranjal Street, Orange Walk Town",
+    "website": "https://elgranmestizo.bz/maracas-bar-grill/",
+    "hours": "Tu-Th,Su 11:30-22:00; Fr-Sa 11:30-23:00",
+    "info_source_url": "https://elgranmestizo.bz/maracas-bar-grill/",
+    "info_verified_on": "2026-12-03"
+  },
+  "ed5247fd-e238-4c33-9855-8a0ab9dce42d": {
+    "expected_name": "Brew and Browse",
+    "address": "San Lorenzo Road, Orange Walk Town",
+    "website": "https://www.brewandbrowse.coffee/",
+    "info_source_url": "https://www.brewandbrowse.coffee/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-462416547": {
+    "expected_name": "Alfredo Martinez Chan Pine Ridge Airstrip",
+    "name": "H. E. Alfredo Martinez Airstrip",
+    "aliases": ["Tower Hill Airstrip", "Chan Pine Ridge Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377059130": {
+    "expected_name": "Corozal Town Police Station",
+    "name": "Corozal Police Station",
+    "phone": "+5014020022",
+    "address": "1st Street North, Corozal Town",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-375240856": {
+    "expected_name": "Raccoon Street Police Precinct",
+    "name": "Raccoon Street Police Precinct",
+    "phone": "+5012072222",
+    "address": "9 Raccoon Street, Belize City",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377213000": {
+    "expected_name": "San Pedro Police Station",
+    "name": "San Pedro Police Station",
+    "phone": "+5012062022",
+    "address": "Pescador Drive, San Pedro Town",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-293941853": {
+    "expected_name": "Belmopan Police Department and National Headquarters",
+    "name": "Belmopan Police Station",
+    "phone": "+5018222022",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "6506650880": {
+    "expected_name": "San Ignacio Police Station",
+    "name": "San Ignacio Police Station",
+    "phone": "+5018042022",
+    "address": "1 King Street, San Ignacio",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377503582": {
+    "expected_name": "Benque Police Station",
+    "name": "Benque Viejo Police Station",
+    "phone": "+5018233729",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377235548": {
+    "expected_name": "Dangriga Police Station",
+    "name": "Dangriga Police Station",
+    "phone": "+5015222022",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-372366001": {
+    "expected_name": "Independence Police Station",
+    "name": "Independence Police Station",
+    "phone": "+5015232022",
+    "address": "Police Street, Independence",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-188977417": {
+    "expected_name": "Punta Gorda Police Station",
+    "name": "Punta Gorda Police Station",
+    "phone": "+5017222022",
+    "address": "Front Street, Punta Gorda Town",
+    "info_source_url": "https://www.belizepolice.bz/contact-us/",
+    "info_verified_on": "2026-12-03"
+  },
+  "8cfee1c1-7434-4da4-8dc3-1704a416b22e": {
+    "expected_name": "Corozal Public Library",
+    "name": "Corozal Town Public Library",
+    "phone": "+5014223751",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "1st Street, Corozal Town",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-295700590": {
+    "expected_name": "Leo Bradley Library",
+    "name": "Leo Bradley Library",
+    "phone": "+5012234248",
+    "hours": "Mo-Fr 08:00-19:00; Sa 09:00-13:00",
+    "address": "Princess Margaret Drive, Belize City",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-375487115": {
+    "expected_name": "Port Loyola Public Library",
+    "name": "Port Loyola Public Library",
+    "phone": "+5012074773",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "Central American Boulevard, Belize City",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-375552386": {
+    "expected_name": "Turton Library Center National Library Service",
+    "name": "Turton Library Center",
+    "phone": "+5012273401",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "North Front Street, Belize City",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-653263601": {
+    "expected_name": "Belmopan Library",
+    "name": "Belmopan Public Library",
+    "phone": "+5018020492",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "Motmot Lane, Belmopan",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-611280570": {
+    "expected_name": "National Heritage Library",
+    "name": "National Heritage Library",
+    "phone": "+5018220397",
+    "hours": "Mo-Fr 08:00-19:00; Sa 09:00-13:00",
+    "address": "Mountain View Boulevard, Belmopan",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377503593": {
+    "expected_name": "Benque Viejo Public Library",
+    "name": "Benque Viejo Public Library",
+    "phone": "+5018032294",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-257085632": {
+    "expected_name": "San Ignacio Public LIbrary",
+    "name": "San Ignacio Public Library",
+    "phone": "+5018040459",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "f07373a8-acc4-410f-8b37-d3c2d60e82e2": {
+    "expected_name": "Ignacia Cacho Library",
+    "name": "Ignacia Cacho Public Library",
+    "phone": "+5015023268",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "21 Sisters of the Holy Family Avenue, Dangriga",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "963cef3c-a168-4230-8a82-dcfac85022f1": {
+    "expected_name": "Punta Gorda Public Library",
+    "name": "Punta Gorda Public Library",
+    "phone": "+5017022271",
+    "hours": "Mo-Fr 09:00-19:00; Sa 09:00-13:00",
+    "address": "Front Street, Punta Gorda Town",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "9884052517": {
+    "expected_name": "Maskall Community Library Service",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "13699856810": {
+    "expected_name": "Indian Church Community Library",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "4640844134": {
+    "expected_name": "San Jose San Pablo Community Library",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-870197619": {
+    "expected_name": "Sarteneja Community Library",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-866727033": {
+    "expected_name": "Silver Creek Community Library",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "018b9798-674b-4685-b8da-f6af27cadb4e": {
+    "expected_name": "Carmelita Community Library",
+    "info_source_url": "https://www.bnlsis.org/libraries",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-239015695": {
+    "expected_name": "Corozal Airport",
+    "aliases": ["Ranchito Airstrip", "Ranchito Municipal Airport"],
+    "address": "Ranchito, Corozal District",
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-207599391": {
+    "expected_name": "Hector Silva Airstrip",
+    "aliases": ["Hector Silva Aerodrome", "Belmopan Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-203040265": {
+    "expected_name": "Matthew Spain Airport",
+    "aliases": ["Matthew Spain Airstrip"],
+    "info_source_url": "https://www.belizeairportsauthority.com/aero",
+    "info_verified_on": "2026-12-03"
+  },
+  "area--14585950": {
+    "expected_name": "Rio Blanco National Park",
+    "aliases": ["Rio Blanco Falls Park"],
+    "address": "Toledo District",
+    "info_source_url": "https://www.travelbelize.org/attraction/rio-blanco-national-park/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-814604246": {
+    "expected_name": "Banquitas Park",
+    "address": "Main Street, Orange Walk Town",
+    "info_source_url": "https://nichbelize.org/hoc-map/banquitas-house-of-culture/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376299910": {
+    "expected_name": "Guava Limb Restaurant & Cafe",
+    "aliases": ["Guava Limb Café", "The Guava Limb"],
+    "address": "79 Burns Avenue, San Ignacio",
+    "phone": "+5016067771",
+    "website": "https://guavalimb.com/",
+    "info_source_url": "https://guavalimb.com/",
+    "info_verified_on": "2026-12-03"
+  },
+  "5582045624": {
+    "expected_name": "Ajaw Chocolate",
+    "name": "AJAW Chocolate & Crafts",
+    "aliases": ["Ajaw Chocolate"],
+    "website": "https://www.ajawchocolate.com/",
+    "info_source_url": "https://www.ajawchocolate.com/contact/",
+    "info_verified_on": "2026-12-03"
+  },
+  "6139347685": {
+    "expected_name": "Martha's Cafe at Om Shanti",
+    "name": "Martha's Café",
+    "aliases": ["Marthas Cafe Belize City"],
+    "category": "cafe",
+    "website": "https://www.harbourviewbelize.com/marthas-cafe/",
+    "info_source_url": "https://www.harbourviewbelize.com/marthas-cafe/",
+    "info_verified_on": "2026-12-03"
+  },
+  "6269884112": {
+    "expected_name": "Rhum Shack",
+    "address": "Hopkins Bay Resort, Hopkins Village",
+    "website": "https://www.hopkinsbaybelize.com/dining",
+    "info_source_url": "https://www.hopkinsbaybelize.com/dining",
+    "info_verified_on": "2026-12-03"
+  },
+  "0d3e7a3b-312f-4f8a-a450-d902e2dba8ee": {
+    "expected_name": "Evolution BEACH GYM",
+    "name": "Evolution Beach Gym",
+    "address": "Placencia Point, Placencia Village",
+    "phone": "+5016081643",
+    "info_source_url": "https://www.btia.org/tour-item/evolution-beach-gym/",
+    "info_verified_on": "2026-12-03"
+  },
+  "6f1d7607-d0f7-4389-94db-adfd4369880d": {
+    "expected_name": "Battlefield Park",
+    "aliases": ["Belize City Battlefield Park"],
+    "info_source_url": "https://belizecitycouncil.org/news.php?news_id=560",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-256664101": {
+    "expected_name": "Centennial Memorial Park",
+    "aliases": ["Centennial Park Benque"],
+    "info_source_url": "https://www.travelbelize.org/attraction/cultural-heritage-trail-tour/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-256664103": {
+    "expected_name": "Coronation Park",
+    "aliases": ["Coronation Park Benque"],
+    "info_source_url": "https://www.travelbelize.org/attraction/cultural-heritage-trail-tour/",
+    "info_verified_on": "2026-12-03"
+  },
+  "84f7a2cd-6e30-4817-a191-0f799b8c97a4": {
+    "expected_name": "Luba Garifuna Museum",
+    "info_source_url": "https://www.travelbelize.org/blog/visit-community-museums-across-belize/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-376978631": {
+    "expected_name": "Corozo Blue's",
+    "aliases": ["Corozo Blues Restaurant"],
+    "info_source_url": "https://bitesbyblues.com/",
+    "info_verified_on": "2026-12-03"
+  },
+  "area-377015348": {
+    "expected_name": "Blue's Bites",
+    "aliases": ["Blues Bites Corozal"],
+    "website": "https://bitesbyblues.com/",
+    "info_source_url": "https://bitesbyblues.com/",
+    "info_verified_on": "2026-12-03"
+  },
+  "73b0ce7f-f618-448b-822d-b94c458fe48a": {
+    "expected_name": "Tzzmania Fitness",
+    "category": "fitness",
+    "address": "Chula Vista, Corozal Town",
+    "info_source_url": "https://belize.worldplaces.me/review/87366257-tzzmania-fitness.html",
+    "info_verified_on": "2026-12-03"
+  },
+  "7b0de51c-eebb-404e-aaf4-875bc0f8b271": {
+    "expected_name": "FitLife501 Nutrition & Fitness Club",
+    "aliases": ["FitLife501"],
+    "category": "fitness",
+    "address": "San Martin Street, Orange Walk Town",
+    "info_source_url": "https://belize.worldplaces.me/directory/gym-physical-fitness-centers.html",
     "info_verified_on": "2026-12-03"
   }
 }

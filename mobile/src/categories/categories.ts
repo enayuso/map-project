@@ -3,12 +3,7 @@ import { formatDistance } from '../units/units';
  * Category quick-filter data for the Kakao/Naver-style browsing bar
  * (CategoryBar.tsx / CategoryResultsSheet.tsx).
  *
- * This is a curated subset of the full 18-category taxonomy defined in
- * scripts/build_poi_index.py's AMENITY_MAP/SHOP_MAP/TOURISM_MAP — Kakao and
- * Naver's own category bars similarly surface only a handful of common
- * categories rather than their whole internal taxonomy, so this mirrors
- * that rather than listing all 18 (the full set stays queryable from
- * search, this is just the "browse nearby" shortcut row).
+ * The nearby shortcuts cover a subset of the categories in the search index.
  */
 
 import type { IconName } from '../ui/Icon';
@@ -31,6 +26,8 @@ export const CATEGORIES: Category[] = [
   { key: 'attraction', label: 'Attractions', icon: 'ticket' },
   { key: 'bar', label: 'Bars', icon: 'wine' },
   { key: 'healthcare', label: 'Health', icon: 'stethoscope' },
+  { key: 'fitness', label: 'Gyms', icon: 'person-walking' },
+  { key: 'library', label: 'Libraries', icon: 'file-text' },
 ];
 
 export function categoryLabel(key: string): string {

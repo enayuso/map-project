@@ -106,5 +106,41 @@
     ],
     "correct_osm_ref": "node/11780841569",
     "reason": "On Ambergris Caye, north of the mapped snorkeling site in Zone D of Hol Chan Marine Reserve."
+  },
+  "7872ccf3-dd05-4830-bd6e-cf26545fc8aa": {
+    "expected_name": "Phillip Goldson International Airport",
+    "expected_location": [
+      17.5123577576,
+      -88.2112770022
+    ],
+    "correct_osm_ref": "relation/17268586",
+    "reason": "In Belize City, several kilometres from the airport terminal in Ladyville."
+  },
+  "685bd314-0abb-4779-9fd9-e71103c66eaf": {
+    "expected_name": "Queen Street Police Station",
+    "expected_location": [
+      17.515683448719,
+      -88.208599038647
+    ],
+    "correct_osm_ref": "way/259179318",
+    "reason": "On Sea Shore Drive, separate from the mapped station on Queen Street."
+  },
+  "6a68a678-5894-4d49-be73-9847ad248499": {
+    "expected_name": "Sarteneja community Library",
+    "expected_location": [
+      17.4934131,
+      -88.1879141
+    ],
+    "correct_osm_ref": "way/870197619",
+    "reason": "In Belize City, far from the mapped library in Sarteneja Village."
+  },
+  "3b684d3b-fcf2-4818-a506-19422424ef84": {
+    "expected_name": "Leo Bradley Library",
+    "expected_location": [
+      17.5123588,
+      -88.1911264
+    ],
+    "correct_osm_ref": "way/295700590",
+    "reason": "Down Princess Margaret Drive from the mapped library building and the national library service headquarters."
   }
 }
