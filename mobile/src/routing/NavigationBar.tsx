@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Icon from '../ui/Icon';
+import type { GuidanceStatus } from './useNavigationSession';
 import type { Costing } from './api';
 import { useTheme } from '../theme/ThemeContext';
 import { COSTING_ICONS, maneuverIcon } from './navigation';
@@ -11,9 +12,10 @@ import { useI18n } from '../i18n/I18nContext';
 type Props = {
   visible: boolean;
   arrived: boolean;
+  guidanceStatus: GuidanceStatus;
   icon: number;
   instruction: string;
-  distanceToManeuverKm: number;
+  distanceToManeuverKm: number | null;
   remainingDistanceKm: number;
   remainingDurationMin: number;
   /** Travel mode, for the icon next to the remaining time. */
@@ -55,6 +57,7 @@ type Props = {
 export default function NavigationBar({
   visible,
   arrived,
+  guidanceStatus,
   icon,
   instruction,
   distanceToManeuverKm,
@@ -77,7 +80,8 @@ export default function NavigationBar({
 }: Props) {
   const { t, lang } = useI18n();
   const { colors } = useTheme();
-  const spoken = arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction;
+  const routeStatus = guidanceStatus === 'offRoute' ? t('Connecting to your route…') : t('Waiting for GPS…');
+  const spoken = arrived ? t("You've arrived") : rerouting ? t('Rerouting…') : instruction || routeStatus;
 
   // Android announces changes of this text through accessibilityLiveRegion below; iOS has no live
   // regions, so announce the new instruction explicitly (only when a screen reader is on, and only
@@ -106,7 +110,7 @@ export default function NavigationBar({
           <Text style={[styles.instruction, { color: colors.onAction }]} numberOfLines={2} accessibilityLiveRegion="polite">
             {spoken}
           </Text>
-          {!arrived && !rerouting && (
+          {!arrived && !rerouting && distanceToManeuverKm !== null && (
             <Text style={[styles.distance, { color: colors.onAction }]}>
               {formatDistance(distanceToManeuverKm)}
             </Text>
@@ -152,6 +156,7 @@ export default function NavigationBar({
               <Text style={[styles.summary, { color: colors.textPrimary }]}>
               {arrived
                 ? summaryText ?? t('Trip complete')
+                : guidanceStatus !== 'ready' ? t('Navigation active')
                 : t('{min} min · {dist} remaining', { min: Math.round(remainingDurationMin), dist: formatDistance(remainingDistanceKm) })}
               </Text>
             </View>
@@ -330,7 +335,10 @@ const styles = StyleSheet.create({
   endButton: {
     backgroundColor: '#c0392b',
     borderRadius: 16,
-    paddingVertical: 6,
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 12,
     marginLeft: 8,
   },

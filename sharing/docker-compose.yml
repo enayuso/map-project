@@ -37,6 +37,11 @@ services:
       TTS_VOICE: ${TTS_VOICE:-alloy}
       OPEN_METEO_CUSTOMER_KEY: ${OPEN_METEO_CUSTOMER_KEY:-}
       OPEN_METEO_AIR_QUALITY: ${OPEN_METEO_AIR_QUALITY:-false}
+      BELIZEMAP_ENVIRONMENT: ${BELIZEMAP_ENVIRONMENT:-development}
+      BELIZEMAP_SUPPORT_EMAIL: ${BELIZEMAP_SUPPORT_EMAIL:-}
+      BELIZEMAP_GOVERNING_JURISDICTION: ${BELIZEMAP_GOVERNING_JURISDICTION:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
     ports:
       # Bound to loopback only — see backend/docker-compose.yml's own
       # comment on this; same reasoning applies to every service's ports.

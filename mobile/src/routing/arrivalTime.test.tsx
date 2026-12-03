@@ -31,7 +31,7 @@ it('shows the same Belize arrival in guidance and both native notification paylo
   function Guidance({ arrived }: { arrived: boolean }) {
     useLiveActivity(true, arrived, turn, remaining, 'auto', arrival);
     return (
-      <NavigationBar visible arrived={arrived} icon={turn.maneuver.type}
+      <NavigationBar visible guidanceStatus="ready" arrived={arrived} icon={turn.maneuver.type}
         instruction={turn.maneuver.instruction} distanceToManeuverKm={turn.distanceToManeuverKm}
         remainingDistanceKm={remaining.distanceKm} remainingDurationMin={remaining.durationMin}
         arrivalTime={arrival} speedMph={null} onEnd={() => {}} />

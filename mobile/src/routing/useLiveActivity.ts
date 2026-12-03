@@ -28,6 +28,7 @@ export function useLiveActivity(
   remainingTrip: RemainingTrip | null,
   costing: Costing,
   arrivalTime: Date | null = null,
+  waitingLabel = '',
 ): void {
   const { t, lang } = useI18n();
   const arrivalLabel = arrivalTime
@@ -49,6 +50,8 @@ export function useLiveActivity(
       const details = `${distLabel} · ${summary}`;
       const text = arrivalLabel ? `${arrivalLabel} · ${details}` : details;
       syncNavNotification(upcomingManeuver.maneuver.instruction, text);
+    } else {
+      syncNavNotification(t('Navigation active'), waitingLabel || t('Waiting for GPS…'));
     }
     if (navigationArrived) {
       syncLiveActivity(t(COSTING_LABELS[costing]), {
@@ -59,7 +62,10 @@ export function useLiveActivity(
       });
       return;
     }
-    if (!upcomingManeuver || !remainingTrip) return;
+    if (!upcomingManeuver || !remainingTrip) {
+      endLiveActivity();
+      return;
+    }
     syncLiveActivity(t(COSTING_LABELS[costing]), {
       nextInstruction: upcomingManeuver.maneuver.instruction,
       distanceToManeuverKm: upcomingManeuver.distanceToManeuverKm,
@@ -67,7 +73,7 @@ export function useLiveActivity(
       maneuverSymbol: maneuverSystemSymbol(upcomingManeuver.maneuver.type),
       arrivalLabel,
     });
-  }, [navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalLabel, t]);
+  }, [navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalLabel, waitingLabel, t]);
 
   useEffect(() => {
     if (!navigationActive) {

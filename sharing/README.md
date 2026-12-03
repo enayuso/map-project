@@ -2,11 +2,19 @@
 
 Six things, one small service: live "share my location with someone" (Naver/Kakao both have this — Kakao's own "친구위치" just had its time limit removed entirely, per [docs/research/09-kakao-naver-feature-audit.md](../docs/research/09-kakao-naver-feature-audit.md)), shareable saved-place lists (Naver's own Dec 2022 favorites-folder upgrade), crowdsourced road hazard reports (Waze's core idea, added 2026-09-10 per [docs/research/10-remaining-feature-gaps.md](../docs/research/10-remaining-feature-gaps.md) — a genuinely undocumented-anywhere-digital gap for Belize's flooding/washouts/checkpoints), a crowd-sourced POI correction queue (added 2026-09-10 per [docs/research/11-kakao-naver-poi-data-sourcing.md](../docs/research/11-kakao-naver-poi-data-sourcing.md) — Tier 2 of how Kakao/Naver actually source their own place data: anyone can suggest a correction, but a human reviews it before anything publishes), and curated ferry-schedule/dive-site/border-crossing reference data (added 2026-09-11 per [docs/research/12-ferry-dive-site-data-sourcing.md](../docs/research/12-ferry-dive-site-data-sourcing.md) — extensive research found no API/feed/database exists anywhere for any of the three, government or otherwise, so this project maintains its own). None is blocked by any Belize-specific data problem the way most of this project's remaining feature gaps are — all of it is pure product engineering on top of infrastructure that already exists.
 
-## Model: a short code, not a user account
+## Live location access
 
-No login, no friend graph — a share is just a random 6-character code (`create_share` → `{code, expiresAt}`). Give the code to whoever should see your position; they enter it to watch. This is the same trust model as a shared document link, **not** real authentication — good enough for a hobby-scale v1, called out explicitly here (and in `app/main.py`'s own header comment) so it's never mistaken for more secure than it is.
+A random six-character code gives the recipient access to view the latest
+shared location. The app receives a separate owner token when it creates
+the share and uses it to update the position or stop sharing. Older view
+codes remain readable until they expire.
 
-**Sliding expiry, not fixed**: every position update (`PUT /shares/{code}`) pushes `expires_at` forward by 6 hours again. An actively-shared location effectively never expires while genuinely in use — but a share nobody's updating anymore (app closed, forgot to tap "stop") ages out on its own rather than a leaked code staying valid forever. `GET`/`PUT` both treat an expired row as "not found"; something still has to actually `DELETE` old rows eventually — see `scripts/cleanup_expired_shares.sh`.
+A successful position update extends the share by six hours. Stopping
+sharing ends local uploads immediately. If the device is offline, BelizeMap
+retries the server request and tells the owner that the last position may
+still be visible. After a cold launch, the owner can explicitly resume an
+active share. Expired rows can be removed with
+`scripts/cleanup_expired_shares.sh`.
 
 **Shared lists have no expiry at all**, deliberately — unlike a live location, a saved list of places isn't inherently ephemeral, and Naver's own version doesn't expire shared lists either. They persist until their owner explicitly deletes them (`DELETE /lists/{code}`).
 
@@ -112,10 +120,10 @@ Mobile: `ProfilePanel`'s signup form gained a real checkbox ("I agree to the **T
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /shares` — body `{lat, lon, label?}` | Start sharing a location. Returns `{code, expiresAt}`. |
-| `PUT /shares/{code}` — body `{lat, lon}` | Push a new position. Also refreshes `expires_at`. 404 if the code doesn't exist or already expired. |
+| `POST /shares/owned` — body `{lat, lon, label?, access: "owner-token"}` | Start sharing a location. Returns `{code, expiresAt, ownerToken}`. The earlier owner-aware `POST /shares` route shares the same limit. |
+| `PUT /shares/{code}` — body `{lat, lon}` | Push a new position with `X-Share-Owner-Token` and refresh `expires_at`. 404 if the code doesn't exist or already expired. |
 | `GET /shares/{code}` | Read the current position. Returns `{lat, lon, label, updatedAt, expiresAt}`. 404 if not found/expired — the viewer side polls this. |
-| `DELETE /shares/{code}` | Stop sharing immediately (the explicit "I'm done" action, not just waiting for expiry). |
+| `DELETE /shares/{code}` | Stop sharing with `X-Share-Owner-Token`. |
 | `POST /lists` — body `{label, places, access: "owner-token"}` | Create a shared list. Returns the view code and a separate `ownerToken`. The client stores the owner token locally. |
 | `PUT /lists/{code}` — body `{label, places}` | Update a shared list. Requires the `X-List-Owner-Token` header. |
 | `GET /lists/{code}` | Read a shared list. Returns `{label, places, updatedAt}`. 404 if not found — the viewer side calls this. |

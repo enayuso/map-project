@@ -229,14 +229,19 @@ function searchPOIs(query: string, { lat, lon }: LatLon, signal?: AbortSignal): 
   // same response, after the local matches, without an extra request.
   const exactTerm = '`' + term + '`';
   const localSort = `_eval(location:(${lat}, ${lon}, ${NEARBY_RADIUS_KM} km) && (name:${exactTerm} || aliases:${exactTerm})):desc`;
+  // Include the reviewed archaeological reserve among the short-name matches
+  // before the result limit. Other places named Lamanai remain in the results.
+  const isLamanai = term === 'lamanai';
+  const exactSort = `_eval(name:=${exactTerm} || aliases:=${exactTerm}):desc`;
+  const sort = localLookup ? localSort : isLamanai ? exactSort : '';
   return fetchPois(new URLSearchParams({
     q: query,
     query_by: 'name,aliases,locality,district',
     query_by_weights: '8,5,2,1',
     text_match_type: 'max_weight',
-    sort_by: localLookup ? `${localSort},${defaultSort}` : defaultSort,
+    sort_by: sort ? `${sort},${defaultSort}` : defaultSort,
     per_page: '7',
-  }), signal, localLookup ? defaultSort : undefined);
+  }), signal, sort ? defaultSort : undefined);
 }
 
 export function mergeSearchResults(
@@ -363,9 +368,12 @@ export async function searchAll(
     searchPOIs(query, reference, signal).then(results => { pois = results; publish(); }),
     searchOfflinePlaces(query, reference).then(results => { downloaded = results; publish(); }),
   ]);
-  const offline = geocoder.status === 'rejected' && index.status === 'rejected';
-  if (offline && downloaded === null) throw geocoder.reason;
-  return publish(offline);
+  const failedProvider = geocoder.status === 'rejected' ? geocoder : index.status === 'rejected' ? index : null;
+  if (failedProvider && places.length === 0 && pois.length === 0) {
+    if (downloaded === null) throw failedProvider.reason;
+    return publish(true);
+  }
+  return publish();
 }
 
 const legacyNearbyTags: Record<string, string[]> = {

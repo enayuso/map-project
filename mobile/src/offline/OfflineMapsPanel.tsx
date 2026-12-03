@@ -1,7 +1,9 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '../ui/Icon';
 import React from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -36,6 +38,7 @@ type Props = {
   suggestedLabel: string;
   onChangeLabel: (label: string) => void;
   onDownloadCurrentArea: () => void;
+  onPauseDownload: () => void;
   downloading: boolean;
   mapUnavailable: boolean;
   downloadStatus: OfflinePackStatus | null;
@@ -43,6 +46,7 @@ type Props = {
   packs: PackListItem[];
   estimatedTiles: number | null;
   estimatedBytes: number | null;
+  onResumePack: (id: string) => void;
   onDownloadPackPlaces: (id: string) => void;
   onDeletePack: (id: string) => void;
 };
@@ -59,6 +63,7 @@ export default function OfflineMapsPanel({
   suggestedLabel,
   onChangeLabel,
   onDownloadCurrentArea,
+  onPauseDownload,
   downloading,
   mapUnavailable,
   downloadStatus,
@@ -66,19 +71,37 @@ export default function OfflineMapsPanel({
   packs,
   estimatedTiles,
   estimatedBytes,
+  onResumePack,
   onDownloadPackPlaces,
   onDeletePack,
 }: Props) {
   const { t, lang } = useI18n();
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   if (!visible) return null;
-  const downloadDisabled = downloading || mapUnavailable || !estimatedTiles;
+  const panelTop = Math.max(60, insets.top + 18);
+  const explicitEdges = Platform.OS === 'android';
+  const canPause = downloading && downloadStatus !== null;
+  const downloadDisabled = !canPause && (downloading || mapUnavailable || !estimatedTiles);
 
   return (
     <View pointerEvents="box-none" style={styles.selection}>
-      <View pointerEvents="none" style={[styles.coverageFrame, { borderColor: colors.accent }]} />
-      <View style={styles.container}>
+      <View pointerEvents="none" style={[
+        styles.coverageFrame,
+        { top: explicitEdges ? panelTop - 15 : insets.top, bottom: insets.bottom },
+        !explicitEdges && [styles.roundedFrame, { borderColor: colors.accent }],
+      ]}>
+        {explicitEdges && (
+          <>
+            <View style={[styles.horizontalEdge, { top: 0, backgroundColor: colors.accent }]} />
+            <View style={[styles.horizontalEdge, { bottom: 0, backgroundColor: colors.accent }]} />
+            <View style={[styles.verticalEdge, { left: 0, backgroundColor: colors.accent }]} />
+            <View style={[styles.verticalEdge, { right: 0, backgroundColor: colors.accent }]} />
+          </>
+        )}
+      </View>
+      <View style={[styles.container, { top: panelTop }]}>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Offline maps')}</Text>
@@ -117,25 +140,29 @@ export default function OfflineMapsPanel({
             />
             <Pressable
               style={[styles.downloadButton, { backgroundColor: colors.textPrimary }, downloadDisabled && !downloading && styles.disabled]}
-              onPress={onDownloadCurrentArea}
+              onPress={canPause ? onPauseDownload : onDownloadCurrentArea}
               disabled={downloadDisabled}
               accessibilityState={{ disabled: downloadDisabled }}
               accessibilityRole="button"
-              accessibilityLabel={t('Download')}>
-              {downloading ? (
+              accessibilityLabel={t(canPause ? 'Pause download' : 'Download')}>
+              {downloading && !canPause ? (
                 <ActivityIndicator size="small" color={colors.onTextPrimary} />
               ) : (
-                <Text style={[styles.downloadLabel, { color: colors.onTextPrimary }]}>{t('Download')}</Text>
+                <Text style={[styles.downloadLabel, { color: colors.onTextPrimary }]}>{t(canPause ? 'Pause' : 'Download')}</Text>
               )}
             </Pressable>
           </View>
 
-          {downloading && downloadStatus && (
+          {downloading && downloadStatus && Number.isFinite(downloadStatus.percentage) && (
             <Text style={[styles.progressText, { color: colors.accent }]}>
               {t('{pct}% — {size} so far', { pct: downloadStatus.percentage.toFixed(0), size: formatBytes(downloadStatus.completedResourceSize) })}
             </Text>
           )}
-          {downloadError && <Text style={[styles.errorText, { color: colors.danger }]}>{downloadError}</Text>}
+          {downloadError && (
+            <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: downloading ? colors.textSecondary : colors.danger }]}>
+              {downloadError}
+            </Text>
+          )}
 
           {packs.length > 0 && (
             <>
@@ -144,6 +171,9 @@ export default function OfflineMapsPanel({
               <ScrollView style={{ maxHeight: Math.min(300, height * 0.38) }} keyboardShouldPersistTaps="handled">
                 {packs.map(pack => {
                   const area = pack.metadata?.label || t('Unnamed area');
+                  const mapReady = pack.resourceCount > 0;
+                  const resuming = downloading && downloadStatus?.id === pack.id;
+                  const resumeDisabled = mapUnavailable || downloading;
                   const placesDate = pack.placesDownloadedAt && new Date(pack.placesDownloadedAt).toLocaleDateString(
                     lang === 'es' ? 'es-BZ' : 'en-BZ', { dateStyle: 'medium', timeZone: 'America/Belize' },
                   );
@@ -156,9 +186,12 @@ export default function OfflineMapsPanel({
                           {area}
                         </Text>
                         <Text style={[styles.packSize, { color: colors.textSecondary }]}>
-                          {pack.resourceCount > 0 ? t('Map ready · {size}', { size: formatBytes(pack.sizeBytes) }) : t('Download incomplete')}
+                          {mapReady ? t('Map ready · {size}', { size: formatBytes(pack.sizeBytes) })
+                            : resuming ? t('Resuming map download…')
+                              : pack.sizeBytes > 0 ? t('Download incomplete · {size}', { size: formatBytes(pack.sizeBytes) })
+                                : t('Download incomplete')}
                         </Text>
-                        {pack.resourceCount > 0 && (
+                        {mapReady ? (
                           <>
                             {(pack.hasPlaces || pack.placesStatus === 'ready') && (
                               <Text style={[styles.packSize, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
@@ -179,11 +212,22 @@ export default function OfflineMapsPanel({
                               </Pressable>
                             )}
                           </>
+                        ) : !resuming && (
+                          <Pressable
+                            style={[styles.placesButton, resumeDisabled && styles.disabled]}
+                            onPress={() => onResumePack(pack.id)}
+                            disabled={resumeDisabled}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('Resume download for {area}', { area })}
+                            accessibilityState={{ disabled: resumeDisabled }}>
+                            <Text style={[styles.placesLabel, { color: colors.accent }]}>{t('Resume download')}</Text>
+                          </Pressable>
                         )}
                       </View>
                       <Pressable
-                        style={[styles.deleteButton, { backgroundColor: colors.divider }]}
+                        style={[styles.deleteButton, { backgroundColor: colors.divider }, resuming && styles.disabled]}
                         onPress={() => onDeletePack(pack.id)}
+                        disabled={resuming}
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel={t('Delete {area}', { area })}>
@@ -212,12 +256,25 @@ const styles = StyleSheet.create({
   coverageFrame: {
     ...StyleSheet.absoluteFill,
     margin: 5,
+  },
+  roundedFrame: {
     borderWidth: 2,
     borderRadius: 18,
   },
+  horizontalEdge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 2,
+  },
+  verticalEdge: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+  },
   container: {
     position: 'absolute',
-    top: 60,
     left: 12,
     right: 12,
     zIndex: 10,

@@ -48,6 +48,8 @@ type Props = {
   onClose: () => void;
   profile: Profile | null;
   loading: boolean;
+  sessionPending: boolean;
+  onRetrySession: () => void;
   signingIn: boolean;
   error: string | null;
   onSignUpWithEmail: (email: string, password: string, termsAccepted: boolean) => void;
@@ -67,6 +69,8 @@ export default function ProfilePanel({
   onClose,
   profile,
   loading,
+  sessionPending,
+  onRetrySession,
   signingIn,
   error,
   onSignUpWithEmail,
@@ -83,7 +87,7 @@ export default function ProfilePanel({
   const { t } = useI18n();
   const { colors, scheme } = useTheme();
   const [nicknameDraft, setNicknameDraft] = useState('');
-  const [authMode, setAuthMode] = useState<AuthMode>('signup');
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [emailDraft, setEmailDraft] = useState('');
   const [passwordDraft, setPasswordDraft] = useState('');
   const [verifyCodeDraft, setVerifyCodeDraft] = useState('');
@@ -104,15 +108,16 @@ export default function ProfilePanel({
 
   // Clears the sign-in form once there's no profile to show it alongside
   // — fires once on mount (harmless, both start blank anyway) and once
-  // right after a real sign-out/account-deletion, so a just-typed password
-  // doesn't linger on screen once the account it belonged to is gone.
+  // when the signed-out panel opens or after account sign-out. Each Sign
+  // in action starts at login and leaves previously entered passwords clear.
   useEffect(() => {
-    if (!profile) {
+    if (!profile && visible) {
+      setAuthMode('login');
       setEmailDraft('');
       setPasswordDraft('');
       setTermsAccepted(false);
     }
-  }, [profile]);
+  }, [profile, visible]);
 
   // Clears the code field once verification actually succeeds — nothing
   // left to enter after that.
@@ -167,6 +172,16 @@ export default function ProfilePanel({
 
         {loading ? (
           <ActivityIndicator size="small" color={colors.textSecondary} style={styles.loadingSpinner} />
+        ) : sessionPending ? (
+          <>
+            <Text style={[styles.signedOutHint, { color: colors.textSecondary }]}>
+              {t('Your session is saved. Connect to load your profile.')}
+            </Text>
+            <Pressable onPress={onRetrySession} accessibilityRole="button"
+              style={[styles.toggleModeButton, { minHeight: 48, justifyContent: 'center' }]}>
+              <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Retry')}</Text>
+            </Pressable>
+          </>
         ) : profile ? (
           <ScrollView showsVerticalScrollIndicator={false}>
             {!profile.emailVerified && (
@@ -280,8 +295,8 @@ export default function ProfilePanel({
           <ScrollView showsVerticalScrollIndicator={false}>
             <Text style={[styles.signedOutHint, { color: colors.textSecondary }]}>
               {authMode === 'signup'
-                ? 'Create an account to pick a nickname and an avatar.'
-                : 'Sign in to your account.'}
+                ? t('Create an account to pick a nickname and an avatar.')
+                : t('Sign in to your account.')}
             </Text>
 
             <TextInput
@@ -368,7 +383,7 @@ export default function ProfilePanel({
               hitSlop={4}
               style={styles.toggleModeButton}>
               <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>
-                {authMode === 'signup' ? 'Already have an account? Sign in' : "Don't have an account? Create one"}
+                {authMode === 'signup' ? t('Already have an account? Sign in') : t("Don't have an account? Create one")}
               </Text>
             </Pressable>
 

@@ -20,10 +20,39 @@ if [ "$TARGET" = "$LIVE_DB" ] && [ "$FORCE" != "--force" ]; then
   exit 2
 fi
 
+if [[ ! $TARGET =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+  echo "Invalid target database name." >&2
+  exit 2
+fi
+umask 077
+sql=$(mktemp)
+trap 'rm -f "$sql"' EXIT
+gzip -cd "$FILE" > "$sql"
+if ! tail -n 12 "$sql" | grep -Fx -- '-- PostgreSQL database dump complete' >/dev/null; then
+  echo "Refusing to restore an incomplete dump." >&2
+  exit 2
+fi
+
+# Bring archives made before owner tokens up to the current sharing schema
+# in the same transaction as the restore.
+restores_share_rows=false
+if grep -Eq '^COPY public\.location_shares \(.*\) FROM stdin;$' "$sql"; then
+  restores_share_rows=true
+fi
+cat >> "$sql" <<'SQL'
+
+ALTER TABLE IF EXISTS public.location_shares ADD COLUMN IF NOT EXISTS owner_token_hash TEXT;
+SQL
+# Older backups included share rows. An active code in the archive could have
+# been revoked since the backup was taken. Clear only the imported rows.
+if [[ "$restores_share_rows" == true ]]; then
+  printf '%s\n' 'DELETE FROM public.location_shares;' >> "$sql"
+fi
+
 if [ "$TARGET" != "$LIVE_DB" ]; then
   docker exec "$CONTAINER" psql -U "$DB_USER" -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = '$TARGET'" | grep -q 1 \
     || docker exec "$CONTAINER" createdb -U "$DB_USER" "$TARGET"
 fi
 
-gunzip -c "$FILE" | docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$TARGET" -v ON_ERROR_STOP=1 -q
+docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$TARGET" --single-transaction -v ON_ERROR_STOP=1 -q -f - < "$sql"
 echo "Restored $FILE into database '$TARGET'."

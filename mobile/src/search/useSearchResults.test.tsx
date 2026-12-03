@@ -31,13 +31,54 @@ it('shows partial results and ignores a response from a superseded query', async
     const expected = [place('San Ignacio')];
 
     await act(async () => { calls[1].options?.onResults?.(expected); });
-    expect(current).toEqual({ results: expected, status: 'loading' });
+    expect(current).toMatchObject({ results: expected, status: 'loading' });
     await act(async () => { calls[1].resolve(expected); });
     await act(async () => {
       calls[0].options?.onResults?.([place('San Pedro')]);
       calls[0].resolve([place('San Pedro')]);
     });
-    expect(current).toEqual({ results: expected, status: 'ready' });
+    expect(current).toMatchObject({ results: expected, status: 'ready' });
+  } finally {
+    await act(async () => view?.unmount());
+    jest.useRealTimers();
+  }
+});
+
+it('retries the same query after a connection failure', async () => {
+  jest.useFakeTimers();
+  search.mockReset();
+  const expected = [place('Lamanai')];
+  let finishDownloaded!: (results: SearchResult[]) => void;
+  search
+    .mockRejectedValueOnce(new Error('No connection'))
+    .mockImplementationOnce((_query, options) => new Promise(resolve => {
+      finishDownloaded = resolve;
+      options?.onResults?.(expected, 'downloaded');
+    }))
+    .mockResolvedValueOnce(expected);
+  let current!: ReturnType<typeof useSearchResults>;
+  let view!: ReactTestRenderer;
+
+  function Search() {
+    current = useSearchResults('Lamanai', 'en', true);
+    return null;
+  }
+
+  try {
+    await act(async () => { view = create(<Search />); });
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(current).toMatchObject({ status: 'error', canRetry: true });
+    await act(async () => { current.retry(); });
+    expect(current.status).toBe('loading');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(current).toMatchObject({ status: 'downloaded', canRetry: false, results: expected });
+    await act(async () => { finishDownloaded(expected); });
+    expect(current).toMatchObject({ status: 'downloaded', canRetry: true, results: expected });
+    await act(async () => { current.retry(); });
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(search.mock.calls.map(([query]) => query)).toEqual(['Lamanai', 'Lamanai', 'Lamanai']);
+    expect(search.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(current).toMatchObject({ status: 'ready', canRetry: false, results: expected });
   } finally {
     await act(async () => view?.unmount());
     jest.useRealTimers();

@@ -2,7 +2,37 @@ import json
 import unittest
 from unittest.mock import patch
 
-from apply_poi_profiles import apply_profiles
+from apply_poi_profiles import add_reviewed_places, apply_profiles
+
+
+class ReviewedAdditionTests(unittest.TestCase):
+    collection = "pois_test_candidate"
+    place_id = "reviewed-testid"
+    place = {
+        "name": "Café del Río",
+        "aliases": ["River Café"],
+        "category": "cafe",
+        "location": [16.0987, -88.8050],
+    }
+
+    @patch("apply_poi_profiles.import_documents")
+    @patch("apply_poi_profiles.typesense_request")
+    def test_keeps_a_new_place_at_the_same_id_on_rebuild(self, request, import_documents):
+        request.return_value = (200, json.dumps({"id": "upstream-other", "name": "Hotel del Río"}).encode())
+        self.assertEqual(add_reviewed_places(self.collection, {self.place_id: self.place}), 1)
+        import_documents.assert_called_once_with(self.collection, [{
+            **self.place, "id": self.place_id, "source": "reviewed", "osm_tag": "reviewed_place=cafe",
+        }], "upsert")
+        with self.assertRaises(ValueError):
+            add_reviewed_places("pois_live", {self.place_id: self.place})
+
+    @patch("apply_poi_profiles.import_documents")
+    @patch("apply_poi_profiles.typesense_request")
+    def test_retires_the_reviewed_id_when_a_nearby_upstream_alias_matches(self, request, import_documents):
+        request.side_effect = [(200, b'{"id":"upstream","name":"River Cafe"}'), (200, b"{}")]
+        self.assertEqual(add_reviewed_places(self.collection, {self.place_id: self.place}), 0)
+        request.assert_called_with("DELETE", f"/collections/{self.collection}/documents/{self.place_id}")
+        import_documents.assert_called_once_with(self.collection, [], "upsert")
 
 
 class MisplacedPlaceTests(unittest.TestCase):

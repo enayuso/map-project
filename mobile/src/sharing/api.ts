@@ -8,12 +8,15 @@
  * same caveat as src/search/api.ts and src/routing/api.ts.
  */
 
+import { withRequestTimeout } from '../network/request';
 import { SHARING_URL } from '../config';
 
+const SHARE_REQUEST_TIMEOUT_MS = 8_000;
 
 export type ShareInfo = {
   code: string;
   expiresAt: string;
+  ownerToken: string;
 };
 
 export type SharedPosition = {
@@ -63,28 +66,46 @@ export async function createShare(
   lon: number,
   label?: string,
 ): Promise<ShareInfo> {
-  const res = await fetch(`${SHARING_URL}/shares`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ lat, lon, label }),
-  });
-  return parseOrThrow(res, 'Could not start sharing.');
+  return withRequestTimeout(async signal => {
+    // The explicit route keeps an older server from accepting the coordinates
+    // and replying with a share the app cannot update or revoke.
+    const res = await fetch(`${SHARING_URL}/shares/owned`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lon, label, access: 'owner-token' }),
+      signal,
+    });
+    const share = await parseOrThrow<ShareInfo>(res, 'Could not start sharing.');
+    if (!share.ownerToken) throw new Error('Sharing server did not issue an owner token.');
+    return share;
+  }, SHARE_REQUEST_TIMEOUT_MS);
 }
 
-export async function updateShare(code: string, lat: number, lon: number): Promise<void> {
-  const res = await fetch(`${SHARING_URL}/shares/${code}`, {
+export async function updateShare(code: string, ownerToken: string, lat: number, lon: number): Promise<void> {
+  const res = await withRequestTimeout(signal => fetch(`${SHARING_URL}/shares/${code}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Share-Owner-Token': ownerToken },
     body: JSON.stringify({ lat, lon }),
-  });
-  await parseOrThrow(res, 'This share has ended or expired.');
+    signal,
+  }), SHARE_REQUEST_TIMEOUT_MS);
+  if (!res.ok) throw new SharingHttpError(res.status, 'Could not update the share.');
 }
 
-export async function getSharedPosition(code: string): Promise<SharedPosition> {
-  const res = await fetch(`${SHARING_URL}/shares/${code.trim().toUpperCase()}`);
-  return parseOrThrow(res, 'No active share with that code — check it and try again.');
+export async function getSharedPosition(code: string, cancel?: AbortSignal): Promise<SharedPosition> {
+  return withRequestTimeout(async signal => {
+    const res = await fetch(`${SHARING_URL}/shares/${code.trim().toUpperCase()}`, { signal });
+    if (res.status === 404) throw new SharingHttpError(404, 'No active share with that code — check it and try again.');
+    return parseOrThrow(res, 'No active share with that code — check it and try again.');
+  }, SHARE_REQUEST_TIMEOUT_MS, cancel);
 }
 
-export async function stopShare(code: string): Promise<void> {
-  await fetch(`${SHARING_URL}/shares/${code}`, { method: 'DELETE' });
+export async function stopShare(code: string, ownerToken: string): Promise<void> {
+  const res = await withRequestTimeout(signal => fetch(`${SHARING_URL}/shares/${code}`, {
+    method: 'DELETE',
+    headers: { 'X-Share-Owner-Token': ownerToken },
+    signal,
+  }), SHARE_REQUEST_TIMEOUT_MS);
+  if (!res.ok && res.status !== 404) {
+    throw new SharingHttpError(res.status, 'Could not stop sharing.');
+  }
 }

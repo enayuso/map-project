@@ -11,10 +11,12 @@ CREATE TABLE IF NOT EXISTS location_shares (
   lat DOUBLE PRECISION NOT NULL,
   lon DOUBLE PRECISION NOT NULL,
   label TEXT,
+  owner_token_hash TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE location_shares ADD COLUMN IF NOT EXISTS owner_token_hash TEXT;
 CREATE INDEX IF NOT EXISTS location_shares_expires_at_idx ON location_shares (expires_at);
 "
 

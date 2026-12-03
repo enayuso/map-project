@@ -20,6 +20,7 @@ junk behind for a person to find later.
 """
 
 import uuid
+from ipaddress import ip_network
 
 import psycopg2
 import pytest
@@ -28,7 +29,7 @@ from fastapi.testclient import TestClient
 import main
 from main import app, get_conn
 
-client = TestClient(app)
+client = TestClient(app, client=("10.2.3.4", 50000))
 
 BELIZE_CITY = {"lat": 17.4995, "lon": -88.19}
 
@@ -46,30 +47,40 @@ def reset_rate_limits():
 
 class TestShares:
     def test_create_get_update_delete_cycle(self):
-        resp = client.post("/shares", json={**BELIZE_CITY, "label": "pytest"})
+        resp = client.post("/shares/owned", json={**BELIZE_CITY, "label": "pytest", "access": "owner-token"})
         assert resp.status_code == 200
         body = resp.json()
         code = body["code"]
         assert len(code) == 6
         assert "expiresAt" in body
+        owner = {"X-Share-Owner-Token": body["ownerToken"]}
+        assert resp.headers["cache-control"] == "no-store"
 
         got = client.get(f"/shares/{code}")
         assert got.status_code == 200
         assert got.json()["lat"] == BELIZE_CITY["lat"]
         assert got.json()["label"] == "pytest"
+        assert "ownerToken" not in got.json()
+        assert got.headers["cache-control"] == "no-store"
 
         moved = {"lat": 17.5, "lon": -88.2}
-        assert client.put(f"/shares/{code}", json=moved).status_code == 200
+        assert client.put(f"/shares/{code}", json=moved).status_code == 403
+        assert client.delete(f"/shares/{code}", headers={"X-Share-Owner-Token": "x" * 43}).status_code == 403
+        assert client.put(f"/shares/{code}", json=moved, headers=owner).status_code == 200
         assert client.get(f"/shares/{code}").json()["lat"] == moved["lat"]
 
-        assert client.delete(f"/shares/{code}").status_code == 200
+        assert client.delete(f"/shares/{code}", headers=owner).status_code == 200
         assert client.get(f"/shares/{code}").status_code == 404
+
+    def test_requires_the_owner_token_contract(self):
+        assert client.post("/shares", json=BELIZE_CITY).status_code == 422
+        assert client.post("/shares/owned", json=BELIZE_CITY).status_code == 422
 
     def test_get_unknown_code_404(self):
         assert client.get("/shares/ZZZZZZ").status_code == 404
 
     def test_update_unknown_code_404(self):
-        resp = client.put("/shares/ZZZZZZ", json=BELIZE_CITY)
+        resp = client.put("/shares/ZZZZZZ", json=BELIZE_CITY, headers={"X-Share-Owner-Token": "x" * 43})
         assert resp.status_code == 404
 
     @pytest.mark.parametrize(
@@ -81,7 +92,7 @@ class TestShares:
         ],
     )
     def test_rejects_invalid_coordinates(self, bad_body):
-        assert client.post("/shares", json=bad_body).status_code == 422
+        assert client.post("/shares", json={**bad_body, "access": "owner-token"}).status_code == 422
 
 
 class TestLists:
@@ -723,17 +734,24 @@ class TestRateLimiting:
     def test_mutate_limit_engages(self):
         # MUTATE_LIMIT is 10/minute — confirms the limiter is actually
         # wired up end to end, not just present in the source.
-        codes = []
-        for _ in range(10):
-            resp = client.post("/shares", json={"lat": 16.0, "lon": -89.0})
-            assert resp.status_code == 200
-            codes.append(resp.json()["code"])
+        shares = []
+        payload = {"lat": 16.0, "lon": -89.0, "access": "owner-token"}
+        try:
+            for i in range(10):
+                path = "/shares/owned" if i % 2 else "/shares"
+                resp = client.post(path, json=payload)
+                assert resp.status_code == 200
+                shares.append(resp.json())
 
-        blocked = client.post("/shares", json={"lat": 16.0, "lon": -89.0})
-        assert blocked.status_code == 429
-
-        for code in codes:
-            client.delete(f"/shares/{code}")
+            assert client.post("/shares", json=payload).status_code == 429
+            assert client.post("/shares/owned", json=payload).status_code == 429
+        finally:
+            for share in shares:
+                resp = client.delete(
+                    f"/shares/{share['code']}",
+                    headers={"X-Share-Owner-Token": share["ownerToken"]},
+                )
+                assert resp.status_code == 200
 
 
 class TestRemoteConfig:
@@ -928,7 +946,8 @@ class TestProxyAndCors:
         assert codes[-1] == 429
 
     def test_trusted_proxy_gives_each_real_client_its_own_bucket(self, monkeypatch):
-        monkeypatch.setattr(main, "TRUSTED_PROXIES", ["*"])
+        monkeypatch.setattr(main, "TRUSTED_PROXIES", ["10.2.3.0/24"])
+        monkeypatch.setattr(main, "TRUSTED_PROXY_NETWORKS", [ip_network("10.2.3.0/24")])
         app.state.limiter.reset()
         assert 429 in self._hits("203.0.113.7", 21)  # one noisy client is limited...
         assert client.get("/config", headers={"X-Forwarded-For": "198.51.100.9"}).status_code == 200  # ...others are not

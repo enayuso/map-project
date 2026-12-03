@@ -1,3 +1,4 @@
+import { placeSubtitle } from '../search/placeLabels';
 import Icon from '../ui/Icon';
 import React, { useEffect } from 'react';
 import {
@@ -48,7 +49,7 @@ export default function CategoryResultsSheet({
   onClose,
   onDismiss,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
   // The sheet itself, shared by the iOS Modal and the Android root overlay below.
   const sheet = (
@@ -107,7 +108,7 @@ export default function CategoryResultsSheet({
               <View style={styles.rowText}>
                 <Text style={[styles.name, { color: colors.textPrimary }]}>{r.name}</Text>
                 <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {r.subtitle}
+                  {placeSubtitle(r, lang)}
                 </Text>
               </View>
               <Text style={[styles.distance, { color: colors.accent }]}>{formatDistanceKm(r.distanceKm)}</Text>

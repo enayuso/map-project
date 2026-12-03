@@ -58,16 +58,16 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
             </View>
 
             <ScrollView style={styles.body}>
-              <Text style={styles.sectionLabel}>{t('Hours')}</Text>
+              <Text style={[styles.sectionLabel, { color: colors.accent }]}>{t('Hours')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'hours', lang)}</Text>
 
-              <Text style={styles.sectionLabel}>{t('Documents needed')}</Text>
+              <Text style={[styles.sectionLabel, { color: colors.accent }]}>{t('Documents needed')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'documentsNeeded', lang)}</Text>
 
-              <Text style={styles.sectionLabel}>{t('Fees')}</Text>
+              <Text style={[styles.sectionLabel, { color: colors.accent }]}>{t('Fees')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'fees', lang)}</Text>
 
-              <Text style={styles.sectionLabel}>{t('Common scams')}</Text>
+              <Text style={[styles.sectionLabel, { color: colors.accent }]}>{t('Common scams')}</Text>
               <Text style={[styles.sectionText, { color: colors.textPrimary }]}>{localized(crossing, 'scamWarnings', lang)}</Text>
 
               <Text style={[styles.positionNote, { color: colors.textSecondary }]}>
@@ -80,7 +80,7 @@ export default function BorderCrossingInfoCard({ visible, crossing, onClose, onD
               style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
               onPress={() => onDirections(crossing)}
               accessibilityRole="button"
-              accessibilityLabel={`Directions to ${crossing.name}`}>
+              accessibilityLabel={t('Directions to {place}', { place: crossing.name })}>
               <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('Directions')}</Text>
             </Pressable>
           </View>
@@ -132,7 +132,6 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#2f7d6c',
     marginTop: 10,
   },
   sectionText: {

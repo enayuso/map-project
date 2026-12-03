@@ -86,7 +86,7 @@ export default function DiveSitesPanel({ visible, loading, error, sites, onClose
                         style={[styles.directionsButton, { backgroundColor: colors.textPrimary }]}
                         onPress={() => onDirections(site)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Directions to ${site.name}`}>
+                        accessibilityLabel={t('Directions to {place}', { place: site.name })}>
                         <Text style={[styles.directionsLabel, { color: colors.onTextPrimary }]}>{t('Directions')}</Text>
                       </Pressable>
                       <Text style={styles.lastVerified}>{t('Verified {date}', { date: site.lastVerifiedAt })}</Text>

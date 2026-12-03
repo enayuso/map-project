@@ -38,6 +38,14 @@ expected name. They can add aliases, addresses, phone numbers, websites, and
 opening hours. An absent record is reported and skipped. An unexpected name
 change stops the update for review.
 
+Use [reviewed additions](reviewed_additions.json) when a place is absent
+from both datasets and a source confirms its map position. The build imports
+these as reviewed records after applying profiles and exclusions. It uses an
+upstream record if that source adds the same name or a known alias within
+75 metres. Each addition identifies its coordinate source. A property-level
+pin takes visitors to the shared site when an indoor venue has no separate
+mapped entrance.
+
 Clinic hours have their own label in the app. They do not determine the
 open or closed status of the whole facility. Review route entrances before
 changing coordinates. [Orange Walk pilot](../docs/research/19-naver-kakao-follow-up.md#orange-walk-pilot-candidate)

@@ -1,3 +1,4 @@
+import { placeSubtitle } from '../search/placeLabels';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Icon from '../ui/Icon';
@@ -26,7 +27,7 @@ export default function SavedPlacesPanel({
   visible, favorites, recentPlaces, savedDirections, onSelectDirections, onRemoveDirections,
   onClose, onSelect, onRemoveRecent, onClearRecent, onOpenLists,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors } = useTheme();
   const [preference, setTab] = useState<'Saved' | 'Recent' | 'Routes'>('Saved');
   const tab = preference === 'Routes' && !onSelectDirections ? 'Saved' : preference;
@@ -81,7 +82,7 @@ export default function SavedPlacesPanel({
         <View key={place.id} style={[styles.row, { borderBottomColor: colors.divider }]}>
           <Pressable accessibilityRole="button" onPress={() => onSelect(place)} style={styles.place}>
             <Text style={[styles.name, { color: colors.textPrimary }]}>{place.name}</Text>
-            {!!place.subtitle && <Text style={{ color: colors.textSecondary }}>{place.subtitle}</Text>}
+            {!!place.subtitle && <Text style={{ color: colors.textSecondary }}>{placeSubtitle(place, lang)}</Text>}
           </Pressable>
           {recent && (
             <Pressable

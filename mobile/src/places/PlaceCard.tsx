@@ -1,3 +1,4 @@
+import { placeCategoryLabel, placeSubtitle } from '../search/placeLabels';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Linking, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -94,15 +95,13 @@ export default function PlaceCard({
     ? openStatus(businessHours, new Date(Date.now() + travelPreview.durationMin * 60_000))
     : null;
   const rawCategory = place.category?.replaceAll('_', ' ');
-  const category = rawCategory && !['other', 'place', 'yes'].includes(rawCategory)
-    ? rawCategory[0].toUpperCase() + rawCategory.slice(1)
-    : undefined;
+  const category = placeCategoryLabel(place.category, lang);
   const context = place.address || place.locality || (place.subtitle === rawCategory ? undefined : place.subtitle);
   const previewLine = [category, context].filter(Boolean).join(' · ');
   const photos = expanded ? photosForPlace(place.osmRef) : undefined;
   const isCorrectable = place.id.startsWith('poi-');
 
-  const shareText = [place.name, place.subtitle, plusCode ? t('Plus Code: {code}', { code: plusCode }) : '', coordinates]
+  const shareText = [place.name, placeSubtitle(place, lang), plusCode ? t('Plus Code: {code}', { code: plusCode }) : '', coordinates]
     .filter(Boolean)
     .join('\n');
   const share = () => void Share.share({ message: shareText }).catch(() => {});

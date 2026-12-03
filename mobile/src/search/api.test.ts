@@ -22,6 +22,22 @@ it('can look up Belize City coordinates and a full Plus Code while both search p
   }
 });
 
+it('reports an incomplete search when one provider fails and the other finds nothing', async () => {
+  const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+    if (String(url).includes('/documents/search')) throw new Error('Place index unavailable');
+    return { ok: true, json: async () => [] } as Response;
+  });
+  try {
+    await expect(searchAll('Lamanai')).rejects.toThrow('Place index unavailable');
+    fetch.mockImplementation(async url => String(url).includes('/documents/search')
+      ? { ok: true, json: async () => ({ hits: [] }) } as Response
+      : { ok: true, json: async () => [] } as Response);
+    await expect(searchAll('Lamanai')).resolves.toEqual([]);
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
 it('merges a nearby provider duplicate and preserves terminals with the same name in different towns', () => {
   const name = 'Caye Caulker Water Taxi';
   const indexedTerminal = result(name, 17.74356, 'poi', 'transport');

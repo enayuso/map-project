@@ -1,5 +1,5 @@
 import Icon from '../ui/Icon';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -18,14 +18,18 @@ type Props = {
   // Sharing (me -> someone else)
   myCode: string | null;
   sharingBusy: boolean;
+  stopPending: boolean;
+  resumeRequired: boolean;
+  onResumeSharing: () => void;
   sharingError: string | null;
   onStartSharing: () => void;
   onStopSharing: () => void;
   // Viewing (someone else -> me)
   viewedLabel: string | null;
+  viewingActive: boolean;
   viewingBusy: boolean;
   viewingError: string | null;
-  onStartViewing: (code: string) => void;
+  onStartViewing: (code: string, onOpened: () => void) => void;
   onStopViewing: () => void;
 };
 
@@ -34,10 +38,14 @@ export default function SharingPanel({
   onClose,
   myCode,
   sharingBusy,
+  stopPending,
+  resumeRequired,
+  onResumeSharing,
   sharingError,
   onStartSharing,
   onStopSharing,
   viewedLabel,
+  viewingActive,
   viewingBusy,
   viewingError,
   onStartViewing,
@@ -46,6 +54,7 @@ export default function SharingPanel({
   const { t } = useI18n();
   const { colors } = useTheme();
   const [codeInput, setCodeInput] = useState('');
+  const codeInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   if (!visible) return null;
 
@@ -68,30 +77,55 @@ export default function SharingPanel({
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('Share my location')}</Text>
           {myCode ? (
             <>
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Give this code to whoever should see you:')}</Text>
-              <Text style={[styles.code, { color: colors.textPrimary }]} selectable>
-                {myCode}
-              </Text>
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                {t('Your location keeps updating while the app is in the background, until you stop sharing.')}
-              </Text>
-              <Pressable
-                style={[styles.stopButton, { backgroundColor: colors.textPrimary, marginBottom: 8 }]}
-                onPress={() =>
-                  Share.share({
-                    message: t('Follow my live location in BelizeMap: open More › Share my location and enter the code {code}', { code: myCode }),
-                  }).catch(() => {})
-                }
-                accessibilityRole="button"
-                accessibilityLabel={t('Send the code')}>
-                <Text style={[styles.stopLabel, { color: colors.onTextPrimary }]}>{t('Send the code')}</Text>
-              </Pressable>
+              {resumeRequired ? (
+                <>
+                  <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                    {t('Sharing is paused after reopening BelizeMap. Resume to send your current location.')}
+                  </Text>
+                  <Pressable style={[styles.stopButton, { backgroundColor: colors.textPrimary, marginBottom: 8 }]}
+                    onPress={onResumeSharing} disabled={sharingBusy} accessibilityRole="button">
+                    <Text style={[styles.stopLabel, { color: colors.onTextPrimary }]}>{t('Resume sharing')}</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Give this code to whoever should see you:')}</Text>
+                  <Text style={[styles.code, { color: colors.textPrimary }]} selectable>
+                    {myCode}
+                  </Text>
+                  <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                    {t('Your location keeps updating while the app is in the background, until you stop sharing.')}
+                  </Text>
+                  <Pressable
+                    style={[styles.stopButton, { backgroundColor: colors.textPrimary, marginBottom: 8 }]}
+                    onPress={() =>
+                      Share.share({
+                        message: t('Follow my live location in BelizeMap: open More › Share my location and enter the code {code}', { code: myCode }),
+                      }).catch(() => {})
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={t('Send the code')}>
+                    <Text style={[styles.stopLabel, { color: colors.onTextPrimary }]}>{t('Send the code')}</Text>
+                  </Pressable>
+                </>
+              )}
+              {sharingError && <Text style={[styles.errorText, { color: colors.danger }]}>{sharingError}</Text>}
               <Pressable
                 style={[styles.stopButton, { backgroundColor: colors.divider }]}
                 onPress={onStopSharing}
                 accessibilityRole="button"
                 accessibilityLabel={t('Stop sharing')}>
                 <Text style={[styles.stopLabel, { color: colors.danger }]}>{t('Stop sharing')}</Text>
+              </Pressable>
+            </>
+          ) : stopPending ? (
+            <>
+              <Text style={[styles.hint, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
+                {t('Location updates stopped. The last location may remain visible until BelizeMap reconnects.')}
+              </Text>
+              <Pressable style={[styles.stopButton, { backgroundColor: colors.divider }]}
+                onPress={onStopSharing} disabled={sharingBusy} accessibilityRole="button">
+                <Text style={[styles.stopLabel, { color: colors.textPrimary }]}>{t('Retry')}</Text>
               </Pressable>
             </>
           ) : (
@@ -117,9 +151,11 @@ export default function SharingPanel({
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('View someone\'s location')}</Text>
-          {viewedLabel ? (
+          {viewingActive ? (
             <>
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Now watching: {label}', { label: viewedLabel })}</Text>
+              {viewedLabel && (
+                <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('Now watching: {label}', { label: viewedLabel })}</Text>
+              )}
               <Pressable
                 style={[styles.stopButton, { backgroundColor: colors.divider }]}
                 onPress={onStopViewing}
@@ -132,6 +168,7 @@ export default function SharingPanel({
             <>
               <View style={styles.codeInputRow}>
                 <TextInput
+                  ref={codeInputRef}
                   style={[styles.codeInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
                   placeholder={t('Enter code')}
                   placeholderTextColor={colors.textSecondary}
@@ -147,7 +184,12 @@ export default function SharingPanel({
                     styles.viewButton,
                     !codeInput.trim() && styles.actionButtonDisabled,
                   ]}
-                  onPress={() => onStartViewing(codeInput)}
+                  onPress={() => {
+                    const input = codeInputRef.current;
+                    onStartViewing(codeInput, () => {
+                      if (codeInputRef.current === input) input?.blur();
+                    });
+                  }}
                   disabled={!codeInput.trim() || viewingBusy}
                   accessibilityRole="button"
                   accessibilityLabel={t('Start viewing location')}>
@@ -158,8 +200,12 @@ export default function SharingPanel({
                   )}
                 </Pressable>
               </View>
-              {viewingError && <Text style={[styles.errorText, { color: colors.danger }]}>{viewingError}</Text>}
             </>
+          )}
+          {viewingError && (
+            <Text style={[styles.errorText, { color: colors.danger }]} accessibilityLiveRegion="polite">
+              {t(viewingError)}
+            </Text>
           )}
         </View>
       </View>

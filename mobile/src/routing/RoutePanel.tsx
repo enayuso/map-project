@@ -63,6 +63,7 @@ type Props = {
   // see useAlongRoute.ts's header comment for why AlongRouteSheet's own
   // Modal needs to wait for that, not just for `visible` to flip.
   onDismiss?: () => void;
+  onPeekLayout?: (height: number) => void;
 };
 
 export default function RoutePanel({
@@ -86,6 +87,7 @@ export default function RoutePanel({
   selectedIndex = 0,
   onSelectAlternative,
   onDismiss,
+  onPeekLayout,
 }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -155,7 +157,11 @@ export default function RoutePanel({
     // delay long enough for the slide-out animation to finish.
     <Modal transparent visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClear} onDismiss={onDismiss}>
       <View style={styles.backdrop} pointerEvents="box-none">
-        <Animated.View style={[styles.panel, { backgroundColor: colors.card, height: heightAnim }]}>
+        <Animated.View
+          style={[styles.panel, { backgroundColor: colors.card, height: heightAnim }]}
+          onLayout={({ nativeEvent: { layout } }) => {
+            if (Math.abs(layout.height - peek) < 1) onPeekLayout?.(layout.height);
+          }}>
           {/* Drag handle + header are the only pan-responder surface — the
            * scrollable maneuver list below keeps its own native scroll
            * gesture once expanded, rather than fighting this one. */}

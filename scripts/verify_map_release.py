@@ -17,6 +17,31 @@ SAN_PEDRO = (17.9146, -87.9614)
 REQUIRED_INPUTS = {"belize-latest.osm.pbf", "routing/belize-latest.osm.pbf", "places.geojson", "belize-boundary.geojson"}
 
 
+REQUIRED_TILE_INPUTS = {
+    "martin-config.yaml", "satellite/belize_satellite.mbtiles",
+    "fonts/NotoSans-Regular.ttf", "fonts/NotoSans-Bold.ttf",
+    "styles/basic.json", "styles/basic-dark.json", "styles/hybrid.json",
+    "water.geojson", "build_display_lines.sql", "overview-boundary.json",
+}
+
+
+def tile_inputs(directory: Path, write: bool = False) -> None:
+    manifest_path = directory / "checksums.json"
+    paths = {str(path.relative_to(directory)) for path in directory.rglob("*")
+             if path.is_file() and path != manifest_path}
+    if not REQUIRED_TILE_INPUTS.issubset(paths):
+        raise RuntimeError("Candidate is missing pinned tile assets. Build a fresh candidate.")
+    actual = {}
+    for name in sorted(paths):
+        with (directory / name).open("rb") as stream:
+            actual[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    if write:
+        manifest_path.write_text(json.dumps(actual, indent=2) + "\n")
+    elif not manifest_path.is_file() or json.loads(manifest_path.read_text()) != actual:
+        raise RuntimeError("Candidate tile assets differ from the pinned checksums.")
+    print(f"Verified {len(actual)} pinned tile input files.")
+
+
 def inputs(directory: Path):
     manifest = json.loads((directory / "manifest.json").read_text())
     if not REQUIRED_INPUTS.issubset(manifest["sha256"]):
@@ -119,6 +144,7 @@ def main():
     manifest = inputs(args.manifest)
     if args.inputs_only:
         return
+    tile_inputs(args.manifest / "tiles")
     collection = args.collection or (args.manifest / "indexed.env").read_text().strip()
     check_services(args.tiles, args.routing, args.geocoder, args.search, collection,
                    os.environ.get("BELIZEMAP_SEARCH_KEY") or os.environ.get("TYPESENSE_ADMIN_KEY"),

@@ -13,6 +13,7 @@
  * api.ts files.
  */
 
+import { withRequestTimeout } from '../network/request';
 import { SHARING_URL } from '../config';
 
 
@@ -112,8 +113,10 @@ export async function signInWithAppleIdentityToken(identityToken: string, termsA
 }
 
 export async function fetchProfile(sessionToken: string): Promise<Profile> {
-  const res = await fetch(`${SHARING_URL}/profile`, { headers: authHeaders(sessionToken) });
-  return parseOrThrow(res);
+  return withRequestTimeout(async signal => {
+    const res = await fetch(`${SHARING_URL}/profile`, { headers: authHeaders(sessionToken), signal });
+    return parseOrThrow(res);
+  }, 8000);
 }
 
 export async function updateProfile(

@@ -7,14 +7,22 @@
  * features are being pulled into their own hooks.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { LngLat, LngLatBounds, MapRef, OfflinePackStatus } from '@maplibre/maplibre-react-native';
-import { deleteOfflinePack, downloadArea, listOfflinePacks, type OfflineStyle, type PackMetadata } from './api';
+import type { LngLat, LngLatBounds, MapRef, OfflinePack, OfflinePackStatus, OfflinePackProgressListener, OfflinePackErrorListener } from '@maplibre/maplibre-react-native';
+import { deleteOfflinePack, downloadArea, listOfflinePacks, pauseArea, resumeArea, stopWatchingArea, type OfflineStyle, type PackMetadata } from './api';
 import { estimateTileCount, MAX_OFFLINE_ZOOM } from './estimate';
 import type { PackListItem, PlaceDownloadStatus } from './OfflineMapsPanel';
 import { logError } from '../errors/logger';
 import { translate } from '../i18n/translate';
 import { fetchOfflinePlacePages, OfflinePlaceAreaTooLargeError } from '../search/api';
 import { getOfflinePlaceDownload, removeOfflinePlaces, saveOfflinePlaces } from './places';
+
+const TILE_STATUS_INTERVAL_MS = 2500;
+
+type TileDownload = {
+  packId?: string;
+  cancel: () => void;
+  pause: () => Promise<void>;
+};
 
 export type UseOfflineMaps = {
   visible: boolean;
@@ -33,6 +41,8 @@ export type UseOfflineMaps = {
   updateCoverage: (center: LngLat, zoom: number) => void;
   updateEstimate: () => void;
   downloadCurrentArea: () => Promise<void>;
+  pauseDownload: () => Promise<void>;
+  resumePack: (id: string) => Promise<void>;
   downloadPackPlaces: (id: string) => Promise<void>;
   deletePack: (id: string) => Promise<void>;
 };
@@ -71,11 +81,15 @@ export function useOfflineMaps(
   const [estimatedTiles, setEstimatedTiles] = useState<number | null>(null);
   const estimateRequest = useRef({ id: 0 });
   const packRefreshId = useRef(0);
-  const downloadInProgress = useRef(false);
-  const tileDownloadId = useRef(0);
+  const tileDownload = useRef<TileDownload | null>(null);
   const placeDownloads = useRef(new Map<string, { controller: AbortController; done: Promise<void> }>());
   const deletingPacks = useRef(new Set<string>());
   const style: OfflineStyle = showSatellite ? 'hybrid' : 'basic';
+
+  useEffect(() => () => {
+    tileDownload.current?.cancel();
+    tileDownload.current = null;
+  }, []);
 
   const refreshPacks = useCallback(async () => {
     const request = ++packRefreshId.current;
@@ -213,53 +227,132 @@ export function useOfflineMaps(
     if (pack?.resourceCount) await downloadPlaces(id, pack.bounds);
   };
 
-  const downloadCurrentArea = async () => {
-    if (downloadInProgress.current) return;
-    const request = ++tileDownloadId.current;
-    let completed = false;
-    downloadInProgress.current = true;
+  const runTileDownload = async (start: (
+    progress: OfflinePackProgressListener, error: OfflinePackErrorListener, shouldContinue: () => boolean,
+  ) => Promise<OfflinePack | undefined>, packId?: string) => {
+    if (tileDownload.current) return;
     setDownloading(true);
     setDownloadError(null);
     setDownloadStatus(null);
-    try {
-      const area = await readArea();
-      if (!area) throw new Error(translate('Could not read the current map view — try again.'));
-      await downloadArea(
-        area.bounds,
-        area.minZoom,
-        style,
-        label.trim() || areaName(area.bounds),
-        status => {
-          if (request === tileDownloadId.current) setDownloadStatus(status);
-          if (status.state !== 'complete' || completed) return;
-          completed = true;
-          if (request === tileDownloadId.current) {
-            downloadInProgress.current = false;
-            setDownloading(false);
-            setDownloadError(null);
-            setLabel('');
-          }
-          downloadPlaces(status.id, area.bounds);
-          refreshPacks();
-        },
-        message => {
-          if (request !== tileDownloadId.current || completed) return;
-          downloadInProgress.current = false;
-          setDownloadError(message);
-          setDownloading(false);
-        },
-      );
-    } catch (e) {
-      if (request !== tileDownloadId.current || completed) return;
-      downloadInProgress.current = false;
-      logError('offline:download', e);
-      setDownloadError(e instanceof Error ? e.message : 'Could not start download.');
+    let finished = false;
+    let cancelled = false;
+    let activePack: OfflinePack | undefined;
+    let statusTimer: ReturnType<typeof setTimeout> | undefined;
+    let resourceCount: number | undefined;
+    const finish = () => {
+      if (finished) return false;
+      finished = true;
+      clearTimeout(statusTimer);
+      return true;
+    };
+    const cancel = () => {
+      cancelled = true;
+      if (finish() && activePack) stopWatchingArea(activePack.id);
+    };
+    const release = () => {
+      if (tileDownload.current !== operation) return;
+      tileDownload.current = null;
       setDownloading(false);
+    };
+    const halt = async (message: string | null, pack?: OfflinePack) => {
+      if (!finish()) return;
+      setDownloadError(message);
+      if (pack) {
+        try {
+          await pauseArea(pack);
+        } catch (error) {
+          logError('offline:pause', error);
+          if (!cancelled && !message) setDownloadError(translate('Could not pause the download.'));
+        }
+      }
+      if (cancelled) return;
+      await refreshPacks();
+      release();
+    };
+    const operation: TileDownload = {
+      packId,
+      cancel,
+      pause: async () => {
+        if (activePack) await halt(null, activePack);
+      },
+    };
+    tileDownload.current = operation;
+    const progress: OfflinePackProgressListener = (pack, status) => {
+      if (finished) return;
+      activePack = pack;
+      operation.packId = pack.id;
+      setDownloadStatus(status);
+      if (status.state === 'complete') {
+        finish();
+        setDownloadError(null);
+        release();
+        void downloadPlaces(pack.id, pack.bounds);
+        void refreshPacks();
+        return;
+      }
+      if (resourceCount !== undefined && status.completedResourceCount > resourceCount) setDownloadError(null);
+      resourceCount = status.completedResourceCount;
+    };
+    const reconcile = async (pack: OfflinePack) => {
+      if (finished) return;
+      try {
+        const status = await pack.status();
+        if (finished) return;
+        // A native observer may drop a completion event for an already cached pack.
+        if (status.state === 'complete') stopWatchingArea(pack.id);
+        progress(pack, status);
+        if (!finished) statusTimer = setTimeout(() => { void reconcile(pack); }, TILE_STATUS_INTERVAL_MS);
+      } catch (error) {
+        if (!finished) logError('offline:download:status', error);
+        await halt(translate('Could not check download progress.'), pack);
+      }
+    };
+    try {
+      const pack = await start(progress, (observedPack, error) => {
+        if (finished) return;
+        if (/^(?:Mapbox )?Tile limit exceeded\b/i.test(error.message)) {
+          void halt(error.message, observedPack);
+          return;
+        }
+        // MapLibre retries resource errors with backoff or when the network returns.
+        setDownloadError(translate('Download interrupted. Waiting to retry…'));
+      }, () => !finished);
+      if (!pack) return;
+      if (cancelled) {
+        stopWatchingArea(pack.id);
+        return;
+      }
+      if (!finished) {
+        activePack = pack;
+        operation.packId = pack.id;
+        await reconcile(pack);
+      }
+    } catch (error) {
+      if (!finished) logError('offline:download', error);
+      await halt(error instanceof Error ? error.message : translate('Could not start download.'), activePack);
     }
   };
 
-  const deletePack = async (id: string) => {
+  const downloadCurrentArea = () => runTileDownload(async (progress, error, shouldContinue) => {
+    const area = await readArea();
+    if (!shouldContinue()) return;
+    if (!area) throw new Error(translate('Could not read the current map view — try again.'));
+    const pack = await downloadArea(area.bounds, area.minZoom, style, label.trim() || areaName(area.bounds), progress, error);
+    setLabel('');
+    return pack;
+  });
+
+  const pauseDownload = async () => {
+    await tileDownload.current?.pause();
+  };
+
+  const resumePack = async (id: string) => {
     if (deletingPacks.current.has(id)) return;
+    await runTileDownload((progress, error, shouldContinue) => resumeArea(id, progress, error, shouldContinue), id);
+  };
+
+  const deletePack = async (id: string) => {
+    if (deletingPacks.current.has(id) || tileDownload.current?.packId === id) return;
     deletingPacks.current.add(id);
     try {
       // Let a write already in progress finish before removing its records.
@@ -299,6 +392,8 @@ export function useOfflineMaps(
     updateCoverage,
     updateEstimate,
     downloadCurrentArea,
+    pauseDownload,
+    resumePack,
     downloadPackPlaces,
     deletePack,
   };

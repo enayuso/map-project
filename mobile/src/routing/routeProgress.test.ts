@@ -160,7 +160,7 @@ describe('off-route detection', () => {
     expect(any).toBe(false);
   });
 
-  it('never asks to reroute a trip that never touched its route, or near the destination', () => {
+  it('reroutes from a distant starting position and suppresses reroutes near arrival', () => {
     const g = buildRouteGeometry(SE.coords);
     let state: ProgressState = INITIAL_PROGRESS;
     let flagged = false;
@@ -169,7 +169,9 @@ describe('off-route detection', () => {
       state = r.state;
       flagged = flagged || r.needsReroute;
     }
-    expect(flagged).toBe(false);
+    expect(flagged).toBe(true);
+    expect(state.everOnRoute).toBe(false);
+    flagged = false;
 
     // On route all the way to ~25 m from the end, then drifting away from the final stretch.
     const pts = sample(SE.coords, 10);

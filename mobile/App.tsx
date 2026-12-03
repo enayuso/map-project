@@ -59,6 +59,7 @@ import { surfaces } from './src/ui/surfaces';
 import MapButton from './src/map/MapButton';
 import MapScale from './src/map/MapScale';
 import { useMapZoom } from './src/map/useMapZoom';
+import { ZOOM_EPSILON } from './src/map/zoom';
 import AttributionFooter from './src/attribution/AttributionFooter';
 import CategoryLayer from './src/categories/CategoryLayer';
 import CategoryBar from './src/categories/CategoryBar';
@@ -128,7 +129,7 @@ import { weatherCodeInfo, weatherSystemSymbol } from './src/weather/weatherCodes
 import MoreMenu, { type MoreMenuItem } from './src/menu/MoreMenu';
 import MapStylePanel from './src/menu/MapStylePanel';
 import { useMoreMenu } from './src/menu/useMoreMenu';
-import { PRIVACY_POLICY_URL, SUPPORT_EMAIL_URL, TERMS_OF_SERVICE_URL } from './src/legal/api';
+import { PRIVACY_POLICY_URL, SUPPORT_URL, TERMS_OF_SERVICE_URL } from './src/legal/api';
 import ErrorLogPanel from './src/errors/ErrorLogPanel';
 import { logError } from './src/errors/logger';
 import { useErrorLog } from './src/errors/useErrorLog';
@@ -140,6 +141,7 @@ import { setErrorReportingEnabled } from './src/errors/remoteReporter';
 import { useHomeWork } from './src/places/homeWork';
 import { useDeepLinks } from './src/links/useDeepLinks';
 import { useAndroidShortcuts } from './src/links/useAndroidShortcuts';
+import { requirePreciseLocation } from './src/routing/androidNavNotification';
 import { useNavigationSession } from './src/routing/useNavigationSession';
 import { languageTag } from './src/voice/speech';
 import { setSearchReference } from './src/search/searchReference';
@@ -514,21 +516,23 @@ function App(): React.JSX.Element {
   // replaces the route (rerouting, clearing) goes through setRoute, which keeps one option.
   const [routeOptions, setRouteOptions] = useState<RouteResult[]>([]);
   const [routeIndex, setRouteIndex] = useState(0);
+  const [measuredRoutePeek, setMeasuredRoutePeek] = useState(0);
   const route: RouteResult | null = routeOptions[routeIndex] ?? null;
   const setRoute = useCallback((next: RouteResult | null) => {
     setRouteOptions(next ? [next] : []);
     setRouteIndex(0);
   }, []);
-  const fitRoutePreview = useCallback((selected: RouteResult, optionCount: number) => {
+  const fitRoutePreview = useCallback((selected: RouteResult, optionCount: number, measuredPeek = 0) => {
     if (!selected.geometry.coordinates.length) return;
     cameraRef.current?.fitBounds(boundsFromRouteCoordinates(selected.geometry.coordinates), {
       padding: {
         ...ROUTE_FIT_PADDING,
-        bottom: ROUTE_FIT_PADDING.bottom + (optionCount > 1 ? ALTERNATIVES_ROW_HEIGHT : 0),
+        bottom: Math.max(measuredPeek + 20, ROUTE_FIT_PADDING.bottom + (optionCount > 1 ? ALTERNATIVES_ROW_HEIGHT : 0))
+          + (Platform.OS === 'ios' ? insets.bottom : 0),
       },
       duration: reduceMotion ? 0 : 450,
     });
-  }, [reduceMotion]);
+  }, [insets.bottom, reduceMotion]);
   const applyRoutePreview = useCallback((results: RouteResult[]) => {
     setRouteOptions(results);
     setRouteIndex(0);
@@ -539,7 +543,7 @@ function App(): React.JSX.Element {
     const selected = routeOptions[index];
     if (!selected || index === routeIndex) return;
     setRouteIndex(index);
-    fitRoutePreview(selected, routeOptions.length);
+    fitRoutePreview(selected, routeOptions.length, measuredRoutePeek);
   };
 
   // --- Search along route ---
@@ -576,6 +580,7 @@ function App(): React.JSX.Element {
   const {
     active: navigationActive,
     arrived: navigationArrived,
+    guidanceStatus,
     summary: tripSummaryStats,
     upcoming: upcomingManeuver,
     remainingTrip,
@@ -615,7 +620,15 @@ function App(): React.JSX.Element {
     cameraRef.current?.fitBounds(boundsFromRouteCoordinates(parsed.coordinates), { padding: ROUTE_FIT_PADDING, duration: reduceMotion ? 0 : 450 });
   };
 
-  const handleStartNavigation = () => {
+  const handleStartNavigation = async () => {
+    if (!await requirePreciseLocation()) {
+      Alert.alert(t('Precise location needed'), t('Enable precise location in Settings to start navigation.'), [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Settings'), onPress: () => { void Linking.openSettings(); } },
+      ]);
+      return;
+    }
+    setLocationPermitted(true);
     cancelRoutePreview();
     setPreviewSuspended(true);
     navigation.start();
@@ -878,6 +891,14 @@ function App(): React.JSX.Element {
   // and an auto-return to the car after a few idle seconds) ---
   const [navFollowing, setNavFollowing] = useState(true);
   const [navOverview, setNavOverview] = useState(false);
+  const hasNavigationFix = guidanceStatus !== 'waiting';
+  const followNavigationFix = navigationActive && hasNavigationFix && navFollowing;
+  const handleRegionWillChange = ({ nativeEvent }: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+    // Android also marks app-triggered camera animations as interactions.
+    if (navigationActive && nativeEvent.userInteraction && (Platform.OS !== 'android' || !nativeEvent.animated)) {
+      setNavFollowing(false);
+    }
+  };
   useEffect(() => {
     // Every trip starts in follow mode.
     setNavFollowing(true);
@@ -1159,6 +1180,11 @@ function App(): React.JSX.Element {
     setRoutingActive(true);
   };
 
+  const fitAfterPeekLayout = (height: number) => {
+    if (height === measuredRoutePeek) return;
+    setMeasuredRoutePeek(height);
+    if (route && !navigationActive) fitRoutePreview(route, routeOptions.length, height);
+  };
   const showRoutePanel =
     routingActive && !navigationActive && !pickingMapPointFor && (routeLoading || !!route || !!routeError);
 
@@ -1195,7 +1221,8 @@ function App(): React.JSX.Element {
   };
 
   // --- Live Activity / Dynamic Island (iOS only) ---
-  useLiveActivity(navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalTime);
+  useLiveActivity(navigationActive, navigationArrived, upcomingManeuver, remainingTrip, costing, arrivalTime,
+    rerouting ? t('Rerouting…') : guidanceStatus === 'offRoute' ? t('Connecting to your route…') : t('Waiting for GPS…'));
 
   // --- Launcher shortcuts / deep links (Android; see src/links) ---
   // A "Search" shortcut focuses the search box; "Directions" opens the panel; Home/Work/favorite
@@ -1363,7 +1390,7 @@ function App(): React.JSX.Element {
     { key: 'tour', icon: 'compass', label: translate('Welcome tour'), onPress: () => { moreMenu.close(); setTourVisible(true); } },
     { key: 'emergency', icon: 'cloud-lightning', label: translate('Hurricanes & emergency'), onPress: emergency.toggle },
     { key: 'legal', icon: 'file-text', label: translate('Privacy & Terms'), onPress: openLegalDocs },
-    { key: 'contact', icon: 'mail', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_EMAIL_URL) },
+    { key: 'contact', icon: 'mail', label: translate('Contact / report a problem'), onPress: () => Linking.openURL(SUPPORT_URL) },
     { key: 'errorLog', icon: 'bug', label: translate('Error log'), onPress: errorLog.toggle },
   ];
 
@@ -1380,7 +1407,13 @@ function App(): React.JSX.Element {
   const [attributionHeight, setAttributionHeight] = useState(24);
   const railBottom = Math.max(28 + bottomInset, insets.bottom + 8);
   const logoBottom = attributionHeight + 5;
-  const scaleBottom = Math.max(railBottom + 30, insets.bottom + logoBottom + 24);
+  const creditClearance = insets.bottom + logoBottom + 24;
+  const scaleBottom = Math.max(railBottom + 30, creditClearance);
+  const offlineStatusBottom = zoomControls.canZoomOut
+    ? Math.max(135 + bottomInset, scaleBottom + 36)
+    : creditClearance;
+  const browseScale = showBrowse ? zoomControls.scale : null;
+  const showScaleAboveControls = browseScale !== null && browseScale.zoom <= MIN_ZOOM + ZOOM_EPSILON;
   const mapHeaderTop = Math.max(48, insets.top + 6);
   const baseStyle = showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic;
   const mapStyle = useMemo(() => lang === 'en' ? baseStyle : {
@@ -1395,10 +1428,14 @@ function App(): React.JSX.Element {
       <StatusBar barStyle={scheme === 'dark' || showSatellite ? 'light-content' : 'dark-content'} />
       <Map
         ref={mapRef}
+        accessibilityLabel={Platform.OS === 'android'
+          ? t('Map of Belize. Drag with two fingers to pan. Pinch with two fingers to zoom.')
+          : undefined}
         style={[styles.map, { backgroundColor: colors.background }]}
         mapStyle={mapStyle as any}
         onPress={handleMapPress}
         onLongPress={handleMapLongPress}
+        onRegionWillChange={handleRegionWillChange}
         onRegionDidChange={handleRegionDidChange}
         onDidFailLoadingMap={mapAvailability.check}
         onDidFinishRenderingFrame={recordMapLaunch}
@@ -1429,15 +1466,12 @@ function App(): React.JSX.Element {
           // travel — rather than the compass, which is noisier in a moving
           // vehicle). Undefined the rest of the time, leaving the camera
           // fully manual as usual.
-          trackUserLocation={navigationActive && navFollowing ? 'course' : undefined}
-          // Dragging the map (or the overview button) ends follow mode natively; remember it so a
-          // Recenter button can bring it back, and so we don't fight the user's gesture.
-          onTrackUserLocationChange={e => {
-            if (navigationActive && e.nativeEvent.trackUserLocation == null) setNavFollowing(false);
-          }}
+          trackUserLocation={followNavigationFix ? 'course' : undefined}
         />
 
-        {locationEnabled && locationPermitted && <NativeUserLocation mode={navigationActive ? 'course' : 'heading'} />}
+        {locationEnabled && locationPermitted && (!navigationActive || hasNavigationFix) && (
+          <NativeUserLocation mode={navigationActive ? 'course' : 'heading'} />
+        )}
 
         {selectedPlace && !routingActive && (
           <Marker lngLat={[selectedPlace.lon, selectedPlace.lat]}>
@@ -1713,7 +1747,7 @@ function App(): React.JSX.Element {
 
       {mapAvailability.unavailable && !routingActive && !navigationActive && !meetup.active && !measure.active &&
         !anyUtilityPanelOpen && !selectedPlace && !activeCategory && (
-          <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: Math.max(135 + bottomInset, scaleBottom + 36) }]}>
+          <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: offlineStatusBottom }]}>
             <Text accessibilityLiveRegion="polite" style={[styles.offlineStatusText, { color: colors.textPrimary }]}>
               {t(offlineMaps.coverage === 'covered' ? 'Offline map saved here'
                 : offlineMaps.coverage === 'uncovered' && features.offlineMaps
@@ -1731,6 +1765,7 @@ function App(): React.JSX.Element {
       <NavigationBar
         visible={navigationActive}
         arrived={navigationArrived}
+        guidanceStatus={guidanceStatus}
         summaryText={
           tripSummaryStats
             ? tripSummaryStats.avgMph !== null
@@ -1744,7 +1779,7 @@ function App(): React.JSX.Element {
         }
         icon={upcomingManeuver?.maneuver.type ?? 0}
         instruction={upcomingManeuver?.maneuver.instruction ?? ''}
-        distanceToManeuverKm={upcomingManeuver?.distanceToManeuverKm ?? 0}
+        distanceToManeuverKm={upcomingManeuver?.distanceToManeuverKm ?? null}
         remainingDistanceKm={remainingTrip?.distanceKm ?? 0}
         remainingDurationMin={remainingTrip?.durationMin ?? 0}
         arrivalTime={arrivalTime}
@@ -1772,8 +1807,13 @@ function App(): React.JSX.Element {
         }
       />
 
-      {!anyUtilityPanelOpen && !fullPlaceVisible && !pickingMapPointFor && (
+      {!anyUtilityPanelOpen && !fullPlaceVisible && !pickingMapPointFor && !modals.categoryResults.visible && (
         <View pointerEvents="box-none" style={[styles.mapRail, { bottom: selectedPlace ? placePeekHeight + 10 : railBottom }]}>
+          {showScaleAboveControls && (
+            <View pointerEvents="none">
+              <MapScale {...browseScale} />
+            </View>
+          )}
           {showBrowse && (
             <MapButton
               icon="ellipsis"
@@ -1797,9 +1837,9 @@ function App(): React.JSX.Element {
         </View>
       )}
 
-      {showBrowse && zoomControls.scale && (
+      {browseScale && !showScaleAboveControls && (
         <View pointerEvents="box-none" style={[styles.browseSecondary, { bottom: scaleBottom }]}>
-          <MapScale {...zoomControls.scale} />
+          <MapScale {...browseScale} />
         </View>
       )}
 
@@ -1899,6 +1939,7 @@ function App(): React.JSX.Element {
         suggestedLabel={offlineMaps.suggestedLabel}
         onChangeLabel={offlineMaps.setLabel}
         onDownloadCurrentArea={offlineMaps.downloadCurrentArea}
+        onPauseDownload={offlineMaps.pauseDownload}
         downloading={offlineMaps.downloading}
         mapUnavailable={mapAvailability.unavailable}
         downloadStatus={offlineMaps.downloadStatus}
@@ -1906,6 +1947,7 @@ function App(): React.JSX.Element {
         packs={offlineMaps.packs}
         estimatedTiles={offlineMaps.estimatedTiles}
         estimatedBytes={offlineMaps.estimatedBytes}
+        onResumePack={offlineMaps.resumePack}
         onDownloadPackPlaces={offlineMaps.downloadPackPlaces}
         onDeletePack={offlineMaps.deletePack}
       />
@@ -1917,7 +1959,11 @@ function App(): React.JSX.Element {
         sharingBusy={sharing.busy}
         sharingError={sharing.error}
         onStartSharing={sharing.startSharing}
+        stopPending={sharing.stopPending}
+        resumeRequired={sharing.resumeRequired}
+        onResumeSharing={sharing.resumeSharing}
         onStopSharing={sharing.stopSharing}
+        viewingActive={sharing.viewingActive}
         viewedLabel={
           sharing.viewedPosition
             ? `${sharing.viewedPosition.label ?? t('Shared location')} · ${(() => {
@@ -1977,6 +2023,7 @@ function App(): React.JSX.Element {
 
       <RoutePanel
         visible={modals.routePanel.visible}
+        onPeekLayout={fitAfterPeekLayout}
         loading={routeLoading}
         error={routeError}
         onRetry={retryRoutePreview}
@@ -2092,6 +2139,8 @@ function App(): React.JSX.Element {
         onClose={profile.close}
         profile={profile.profile}
         loading={profile.loading}
+        sessionPending={profile.sessionPending}
+        onRetrySession={profile.retrySession}
         signingIn={profile.signingIn}
         error={profile.error}
         onSignUpWithEmail={profile.signUpWithEmail}

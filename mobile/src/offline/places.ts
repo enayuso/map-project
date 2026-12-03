@@ -45,10 +45,9 @@ export async function removeOfflinePlaces(id: string): Promise<void> {
   }
 }
 
-async function readPack(id: string): Promise<SearchResult[] | null> {
+async function readPack(id: string): Promise<{ places: SearchResult[]; downloadedAt: number } | null> {
   const download = await getOfflinePlaceDownload(id);
   if (!download) return null;
-  if (download.pages === 0) return [];
   const keys = Array.from({ length: download.pages }, (_, i) => `${prefix(id)}${i}`);
   const stored = await storage.getMany(keys);
   const results: SearchResult[] = [];
@@ -57,7 +56,7 @@ async function readPack(id: string): Promise<SearchResult[] | null> {
     if (!page) return null;
     results.push(...JSON.parse(page) as SearchResult[]);
   }
-  return results;
+  return { places: results, downloadedAt: Date.parse(download.downloadedAt ?? '') || 0 };
 }
 
 async function buildSearchIndex(): Promise<IndexedPlace[] | null> {
@@ -67,10 +66,11 @@ async function buildSearchIndex(): Promise<IndexedPlace[] | null> {
   // between removing its native pack and cleaning up these records.
   const packs = (await listOfflinePacks()).filter(pack => keys.has(manifestKey(pack.id)));
   const prepared = await Promise.all(packs.map(pack => readPack(pack.id).catch(() => null)));
-  if (prepared.every(places => places === null)) return null;
+  const downloads = prepared.filter(pack => pack !== null).sort((a, b) => a.downloadedAt - b.downloadedAt);
+  if (!downloads.length) return null;
   const unique = new Map<string, SearchResult>();
-  for (const places of prepared) {
-    places?.forEach(place => { unique.set(place.id, place); });
+  for (const { places } of downloads) {
+    places.forEach(place => { unique.set(place.id, place); });
   }
   return Array.from(unique.values(), place => {
     const names = [place.name, ...(place.aliases ?? [])].map(normalize);

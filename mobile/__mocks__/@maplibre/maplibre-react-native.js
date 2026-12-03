@@ -44,6 +44,9 @@ function useCurrentPosition() {
 const OfflineManager = {
   createPack: () => Promise.resolve({ id: 'mock-pack' }),
   getPacks: () => Promise.resolve([]),
+  getPack: (id) => Promise.reject(new Error(`OfflinePack ${id} not found`)),
+  addListener: () => Promise.resolve(),
+  removeListener: () => {},
   deletePack: () => Promise.resolve(),
 };
 

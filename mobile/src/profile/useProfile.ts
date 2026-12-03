@@ -11,7 +11,8 @@
  * (the session token) that has to survive app restarts — see
  * sessionStorage.ts for where/why that's persisted.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import appleAuth from '@invertase/react-native-apple-authentication';
 import { logError } from '../errors/logger';
 import {
@@ -42,6 +43,8 @@ export type UseProfile = {
    * session — not re-used for any sign-in method's own in-flight state,
    * see `signingIn`. */
   loading: boolean;
+  sessionPending: boolean;
+  retrySession: () => void;
   signingIn: boolean;
   error: string | null;
   signUpWithEmail: (email: string, password: string, termsAccepted: boolean) => Promise<void>;
@@ -62,6 +65,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
   const [panelVisible, setPanelVisible] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionPending, setSessionPending] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verifyingEmail, setVerifyingEmail] = useState(false);
@@ -71,43 +75,61 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
   // token specifically, not "is a profile currently loaded."
   const sessionTokenRef = useRef<string | null>(null);
 
-  // Restores a previously-signed-in session on launch — this app's own
-  // established "check AsyncStorage once on mount" pattern (same shape as
-  // theme/appearancePreference.ts), just with a live server round-trip
-  // afterward to confirm the session is still actually valid.
-  useEffect(() => {
-    let active = true;
-    getStoredSessionToken().then(async token => {
-      if (!token) {
-        if (active) setLoading(false);
-        return;
+  const restoringToken = useRef<string | null>(null);
+  const restore = useCallback(async () => {
+    const token = sessionTokenRef.current;
+    if (!token || restoringToken.current === token) return;
+    restoringToken.current = token;
+    setLoading(true);
+    try {
+      const restored = await fetchProfile(token);
+      if (sessionTokenRef.current !== token) return;
+      setProfile(restored);
+      setSessionPending(false);
+    } catch (e) {
+      if (sessionTokenRef.current !== token) return;
+      if (e instanceof ProfileAuthError) {
+        sessionTokenRef.current = null;
+        await clearStoredSessionToken();
+        setSessionPending(false);
+      } else {
+        setSessionPending(true);
+        logError('profile:restoreSession', e);
       }
-      sessionTokenRef.current = token;
-      try {
-        const restored = await fetchProfile(token);
-        if (active) setProfile(restored);
-      } catch (e) {
-        if (e instanceof ProfileAuthError) {
-          // The session is genuinely gone server-side (signed out
-          // elsewhere, or the account itself was deleted) — clear the
-          // stale local token so this doesn't silently fail on every
-          // future launch instead of just showing signed-out.
-          sessionTokenRef.current = null;
-          await clearStoredSessionToken();
-        } else {
-          // A transient/network failure shouldn't sign the user out —
-          // leave the stored token in place; the next successful fetch
-          // (e.g. reopening the profile panel) picks the profile back up.
-          logError('profile:restoreSession', e);
-        }
-      } finally {
-        if (active) setLoading(false);
+    } finally {
+      if (restoringToken.current === token) {
+        restoringToken.current = null;
+        setLoading(false);
       }
-    });
-    return () => {
-      active = false;
-    };
+    }
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void getStoredSessionToken().then(token => {
+      if (!mounted) return;
+      sessionTokenRef.current = token;
+      if (token) void restore();
+      else setLoading(false);
+    });
+    return () => { mounted = false; };
+  }, [restore]);
+
+  useEffect(() => {
+    if (!sessionPending) return;
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void restore();
+    });
+    return () => listener.remove();
+  }, [restore, sessionPending]);
+
+  useEffect(() => {
+    if (!panelVisible || !sessionPending) return;
+    const interval = setInterval(() => {
+      if (AppState.currentState === 'active') void restore();
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [panelVisible, restore, sessionPending]);
 
   const toggle = () => {
     if (panelVisible) {
@@ -115,6 +137,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
     } else {
       closeUtilityPanels();
       setPanelVisible(true);
+      if (sessionPending) void restore();
     }
   };
 
@@ -124,6 +147,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
   const applySignedIn = async ({ sessionToken, profile: signedInProfile }: SignedIn) => {
     sessionTokenRef.current = sessionToken;
     await setStoredSessionToken(sessionToken);
+    setSessionPending(false);
     setProfile(signedInProfile);
   };
 
@@ -185,6 +209,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
   const signOut = async () => {
     const token = sessionTokenRef.current;
     sessionTokenRef.current = null;
+    setSessionPending(false);
     setProfile(null);
     await clearStoredSessionToken();
     // After the local state is already cleared — see signOutSession's own
@@ -264,6 +289,7 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
       // this device just because the request hit a network blip.
     }
     sessionTokenRef.current = null;
+    setSessionPending(false);
     setProfile(null);
     await clearStoredSessionToken();
   };
@@ -274,6 +300,8 @@ export function useProfile(closeUtilityPanels: () => void): UseProfile {
     close: () => setPanelVisible(false),
     profile,
     loading,
+    sessionPending,
+    retrySession: () => { void restore(); },
     signingIn,
     error,
     signUpWithEmail,

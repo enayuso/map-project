@@ -33,6 +33,20 @@ docker exec belize-postgis psql -U belize -d belize -c "CREATE EXTENSION IF NOT 
 
 This creates the classic osm2pgsql schema: `planet_osm_point`, `planet_osm_line`, `planet_osm_polygon`, `planet_osm_roads` — each with the common OSM tags as columns plus a catch-all `tags` hstore column for everything else.
 
+After importing or updating the OSM extract, rebuild the display lines from the
+`backend/` directory. Map releases run this step automatically.
+
+```bash
+overview_boundary="$(python3 ../scripts/overview_belize_border.py)"
+../scripts/db_exec.sh psql -v "overview_boundary=$overview_boundary" < build_display_lines.sql
+docker compose restart martin
+```
+
+The `planet_osm_line` tile source clips streets and paths to the same Natural
+Earth boundary shown at overview zooms and the OSM boundary shown from zoom 9.
+Routes still use the original routing graph. Existing offline maps must be
+downloaded again to pick up the revised tiles.
+
 ## ⚠️ Known gotcha: direct Postgres connections from the host fail
 
 On this dev machine (Docker via **Colima** on macOS), the raw Postgres wire protocol is broken specifically over the host↔VM forwarded port: TCP connects fine, but password auth fails every single time — even with verified-correct credentials. Confirmed this is a Colima networking quirk, not a credentials or config problem:
@@ -52,7 +66,7 @@ If this gets fixed upstream (or the dev setup moves to Docker Desktop / a Linux 
 
 ## Tile URLs
 
-Martin serves each table as `/{table_name}/{z}/{x}/{y}`, e.g.:
+Martin serves map data as `/{source}/{z}/{x}/{y}`:
 
 ```
 http://127.0.0.1:3000/planet_osm_line/14/4177/7382
@@ -73,7 +87,9 @@ docker exec -e DATABASE_URL="postgres://belize:devpass123@postgis:5432/belize" \
 docker cp belize-martin:/tmp/out.yaml /tmp/out.yaml
 ```
 
-Then copy just the `planet_osm_*` stanzas from `/tmp/out.yaml`'s `tables:` section into `martin-config.yaml` (leave out anything under the `tiger` schema).
+Update the `planet_osm_point`, `planet_osm_polygon`, and `planet_osm_roads`
+table stanzas from `/tmp/out.yaml`. Keep `planet_osm_line` in the
+`functions:` section so Martin continues to serve the clipped geometry.
 
 ## `water_polygons` — the sea/ocean layer
 
@@ -87,12 +103,20 @@ We tried the obvious dedicated tool (`osmcoastline`) directly on our own small B
 
 After running the script, add a `water_polygons` entry to `martin-config.yaml` (same shape as `planet_osm_polygon`, `geometry_type: MULTIPOLYGON`) and `docker compose restart martin`.
 
-The styles embed a simplified, public-domain [Natural Earth 1:10m land
-outline](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/)
-for the country overview. It fills out the regional coastline beyond the
-detail tiles. The street styles use the same ocean color on both sides of
-the water tile edge. Keep `styles/` and `mobile/src/styles/` in sync so the
-client and downloaded map styles share the overview.
+The styles combine public-domain [Natural Earth boundary
+lines](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-boundary-lines/)
+with an outline from detailed OSM coastal and inland water polygons inside
+Belize tile coverage. [Regional OSM ocean polygons](https://osmdata.openstreetmap.de/data/water-polygons.html)
+and [Natural Earth lakes](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/)
+continue the water fills past the detailed tiles. Dotted segments mark
+disputed and indefinite boundaries at regional zooms. Keep `styles/` and
+`mobile/src/styles/` in sync so downloads use the same coastline and borders.
+
+The standard styles use a pale green base for land in Belize and a neutral
+base for nearby countries. The tint follows Natural Earth land borders
+at regional zooms and OpenStreetMap relation 287827 at closer zooms.
+OpenStreetMap island and reef outlines extend coverage to smaller cayes.
+Fields, forests and wetlands become visible at closer zooms.
 
 ## `satellite` — the satellite/hybrid basemap
 
@@ -100,16 +124,25 @@ The only raster (not vector) tile source here, and the only one not backed by Po
 
 **Data**: Sentinel-2 L2A true-color ("visual"/TCI) imagery, sourced from the free, public, no-registration-needed AWS Open Data `sentinel-cogs` bucket (Cloud-Optimized GeoTIFFs) via [Element84's Earth Search STAC API](https://earth-search.aws.element84.com/v1) — not the older `sentinel-s2-l2a` JP2 bucket, which became requester-pays years ago; `sentinel-cogs` is a separate, still-genuinely-open bucket built specifically to keep this data freely accessible. Sentinel data itself is Copernicus/ESA open data, free with commercial use explicitly permitted (`docs/PLAN.md`'s Locked Decision 3) — attribution: "Contains modified Copernicus Sentinel data 2026".
 
-Belize spans ~20 Sentinel-2 MGRS tiles (100km × 100km each, 200-350MB as Cloud-Optimized GeoTIFFs). The build script picks the lowest-cloud-cover scene per tile (nearly all came back 0-1% cloud from a Feb 2026 dry-season window) and mosaics them with `gdalwarp` reading each one via `/vsicurl/` — GDAL's HTTP-range-request support means only the small Belize-relevant window of each 200-350MB file is actually fetched, not the whole thing (confirmed: a single-tile test clip pulled ~7MB in 9 seconds, not the full 220MB source).
-
-**Known limitation**: tile seams are visible in open ocean between some scenes — each Sentinel-2 scene has its own independent exposure/atmospheric correction, so brightness doesn't always match exactly at tile boundaries over deep water. Land, coastal towns, and inhabited cayes (where this actually matters for a road map) look correct and seamless; only the deep-ocean background between scenes shows the mismatch. Professional cloudless-mosaic services (e.g. EOX's Sentinel-2 cloudless) solve this with color-harmonization across scenes — a fair amount more work than a per-tile "pick lowest cloud cover" pass, not done here for a v1.
+The build follows all Earth Search result pages and selects low-cloud
+scenes that add coverage. It includes overlaps where one observation only
+covers part of an MGRS square. GDAL streams the relevant GeoTIFF windows.
+The mosaic blends the first 1.8 km of each scene edge where another scene
+has valid imagery. Pixels with one valid observation keep their full
+coverage. Where imagery is missing, the hybrid style shows its regional
+land and ocean fills. Differences in lighting or atmospheric conditions
+can still be visible between scenes.
 
 **Zoom range**: imagery tiles are built for zooms 9–14. At the country
 overview the hybrid style uses the bundled regional land outline and a
 sparse set of roads and labels until imagery comes into view. Above the
 imagery cap, MapLibre enlarges the existing tiles.
 
-Re-running `scripts/build_satellite_mosaic.sh` (e.g. for fresher/less cloudy imagery later) overwrites `data/satellite/belize_satellite.mbtiles` in place — no `martin-config.yaml` change needed, just `docker compose restart martin`.
+Build with GDAL 3.8 or later, its Python bindings and NumPy. Pass an output path to
+`scripts/build_satellite_mosaic.sh` to verify a separate candidate. After
+verification, install it at `data/satellite/belize_satellite.mbtiles` and
+restart the Martin instance serving it. Set `SATELLITE_DATE_RANGE` to refresh
+the imagery and update the displayed attribution years if they change.
 
 ## `fonts` — self-hosted map-label glyphs
 

@@ -126,7 +126,7 @@ export default function MeetupPanel({
         {participants.map((participant, index) => (
           <View key={slotIds[index]}>
             {index > 0 && <View style={[styles.divider, { backgroundColor: colors.dividerStrong }]} />}
-            <View style={[styles.fieldRow, activeIndex === index && styles.fieldRowActive]}>
+            <View style={[styles.fieldRow, activeIndex === index && { backgroundColor: colors.selected }]}>
               <View style={[styles.dot, { backgroundColor: PARTICIPANT_COLORS[index] }]} />
               <SearchBox
                 id={`meetup:${slotIds[index]}`}
@@ -175,9 +175,8 @@ export default function MeetupPanel({
                     onFocusParticipant(index);
                     promptForSharedLocation(index);
                   }}
-                  hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Use a shared location for person ${index + 1}`}>
+                  accessibilityLabel={t('Use a shared location for person {n}', { n: index + 1 })}>
                   <Icon name="share-2" color={colors.accent} size={18} />
                 </Pressable>
               )}
@@ -185,19 +184,17 @@ export default function MeetupPanel({
                 <Pressable
                   style={styles.rowButton}
                   onPress={() => onClearParticipant(index)}
-                  hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Clear person ${index + 1}`}>
-                  <Text style={[styles.rowButtonLabel, { color: colors.textSecondary }]}>✕</Text>
+                  accessibilityLabel={t('Clear person {n}', { n: index + 1 })}>
+                  <Icon name="x" color={colors.textSecondary} size={18} />
                 </Pressable>
               )}
               {index >= MIN_PARTICIPANTS && (
                 <Pressable
                   style={styles.rowButton}
                   onPress={() => onRemoveParticipant(index)}
-                  hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Remove person ${index + 1}`}>
+                  accessibilityLabel={t('Remove person {n}', { n: index + 1 })}>
                   <Icon name="trash-2" color={colors.textSecondary} size={18} />
                 </Pressable>
               )}
@@ -230,7 +227,7 @@ export default function MeetupPanel({
       </View>
 
       {filledCount < MIN_PARTICIPANTS && (
-        <Text style={[styles.hint, { color: colors.textPrimary }]}>{t('Add at least 2 people — search, use current location, or tap the map')}</Text>
+        <Text style={[styles.hint, { color: colors.textSecondary, backgroundColor: colors.card }]}>{t('Add at least 2 people — search, use current location, or tap the map')}</Text>
       )}
     </View>
   );
@@ -283,10 +280,7 @@ const styles = StyleSheet.create({
   fieldRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
-  },
-  fieldRowActive: {
-    backgroundColor: '#f7f5ef',
+    minHeight: 48,
   },
   dot: {
     width: 10,
@@ -304,14 +298,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   rowButton: {
-    paddingHorizontal: 6,
-  },
-  rowButtonLabel: {
-    fontSize: 13,
-    color: '#8a8578',
-  },
-  rowButtonEmoji: {
-    fontSize: 13,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addRow: {
     paddingVertical: 10,

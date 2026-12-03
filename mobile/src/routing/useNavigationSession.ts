@@ -11,6 +11,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { CameraRef, useCurrentPosition } from '@maplibre/maplibre-react-native';
+import { locationFixLifetimeMs } from '../map/locationFix';
 import { fetchRoute, type Costing, type LatLon, type RouteResult } from './api';
 import { gpsSpeedToMph, type UpcomingManeuver } from './navigation';
 import {
@@ -51,7 +52,10 @@ type Args = {
   reduceMotion: boolean;
 };
 
+export type GuidanceStatus = 'waiting' | 'offRoute' | 'ready';
+
 export type NavigationSession = {
+  guidanceStatus: GuidanceStatus;
   active: boolean;
   displayProgress: RouteDisplayProgress | null;
   start: () => void;
@@ -96,6 +100,8 @@ export function useNavigationSession({
   reduceMotion,
 }: Args): NavigationSession {
   const [active, setActive] = useState(false);
+  const [arrivedRoute, setArrivedRoute] = useState<RouteResult | null>(null);
+  const [guidance, setGuidance] = useState<{ route: RouteResult; status: GuidanceStatus } | null>(null);
   const [progress, setProgress] = useState<ProgressState>(INITIAL_PROGRESS);
   const progressRef = useRef<ProgressState>(INITIAL_PROGRESS);
   const progressRoute = useRef<RouteResult | null>(null);
@@ -113,6 +119,8 @@ export function useNavigationSession({
     progressRef.current = INITIAL_PROGRESS;
     progressRoute.current = null;
     setProgress(INITIAL_PROGRESS);
+    setGuidance(null);
+    setArrivedRoute(null);
   }, [route, active]);
 
   // Screen stays on for the whole trip (a dimming screen mid-navigation is a real hazard).
@@ -126,24 +134,35 @@ export function useNavigationSession({
   // background (MapLibre's pauses with the activity); the MapLibre fix everywhere else and
   // until the first native fix arrives.
   const navFix = useNavLocation(active);
-  const lat = navFix?.lat ?? currentPosition?.coords.latitude;
-  const lon = navFix?.lon ?? currentPosition?.coords.longitude;
-  const timestamp = navFix?.timeMs ?? currentPosition?.timestamp;
-  const accuracy = navFix ? navFix.accuracyM : currentPosition?.coords.accuracy;
-  const speed = navFix ? navFix.speedMps : currentPosition?.coords.speed;
+  const nativeIsNewer = navFix && navFix.timeMs >= (currentPosition?.timestamp ?? 0);
+  const fix = nativeIsNewer ? navFix : null;
+  const lat = fix?.lat ?? currentPosition?.coords.latitude;
+  const lon = fix?.lon ?? currentPosition?.coords.longitude;
+  const timestamp = fix?.timeMs ?? currentPosition?.timestamp;
+  const accuracy = fix ? fix.accuracyM : currentPosition?.coords.accuracy;
+  const speed = fix ? fix.speedMps : currentPosition?.coords.speed;
 
   useEffect(() => {
-    if (!active || !geometry || !route || lat == null || lon == null) return;
-    const timeMs = timestamp ?? Date.now();
+    if (!active || !geometry || !route) return;
+    const remainingLifetime = locationFixLifetimeMs(timestamp, accuracy);
+    if (lat == null || lon == null || timestamp == null || remainingLifetime <= 0) {
+      setGuidance({ route, status: 'waiting' });
+      return;
+    }
+    const expiry = setTimeout(() => setGuidance({ route, status: 'waiting' }), remainingLifetime);
     const result = stepProgress(
       progressRef.current,
       geometry,
-      { lat, lon, accuracyM: accuracy, speedMps: speed != null && speed >= 0 ? speed : null, timeMs },
+      { lat, lon, accuracyM: accuracy, speedMps: speed != null && speed >= 0 ? speed : null, timeMs: timestamp },
       offRouteParams(costing, config.navigation),
     );
     progressRef.current = result.state;
     progressRoute.current = route;
     setProgress(result.state);
+    const status = result.onRoute
+      ? (result.state.everOnRoute && result.state.offSinceMs === null ? 'ready' : 'waiting')
+      : 'offRoute';
+    setGuidance({ route, status });
 
     const prev = prevFixRef.current;
     const heading = prev ? bearingBetween(prev, { lat, lon }) : null;
@@ -181,9 +200,10 @@ export function useNavigationSession({
           });
       }
     }
+    return () => clearTimeout(expiry);
     // The position fix is what drives this; the rest are read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, geometry, lat, lon, timestamp]);
+  }, [active, geometry, lat, lon, timestamp, accuracy]);
 
   const metrics = useMemo(
     () =>
@@ -193,9 +213,11 @@ export function useNavigationSession({
     [geometry, route, progress.alongM, config.navigation.maneuverAdvanceM],
   );
 
-  const hasFix = lat != null && lon != null;
+  const guidanceStatus = active && guidance?.route === route && lat != null && lon != null &&
+    locationFixLifetimeMs(timestamp, accuracy) > 0 ? guidance.status : 'waiting';
+  const onRoute = guidanceStatus === 'ready';
   const upcoming: UpcomingManeuver | null =
-    active && route && hasFix && metrics && metrics.upcomingIndex !== null && metrics.distanceToUpcomingM !== null
+    active && route && onRoute && metrics && metrics.upcomingIndex !== null && metrics.distanceToUpcomingM !== null
       ? {
           index: metrics.upcomingIndex,
           maneuver: route.maneuvers[metrics.upcomingIndex],
@@ -205,7 +227,12 @@ export function useNavigationSession({
 
   // Arrived = close to the end of the route (never before the first on-route fix).
   const arrivalM = offRouteParams(costing, config.navigation).arrivalM;
-  const arrived = active && hasFix && !!route && !!metrics && progress.everOnRoute && metrics.remainingDistanceM <= arrivalM;
+  const arrived = active && !!route && (arrivedRoute === route || (
+    onRoute && !!metrics && progress.everOnRoute && metrics.remainingDistanceM <= arrivalM
+  ));
+  useEffect(() => {
+    if (arrived) setArrivedRoute(route);
+  }, [arrived, route]);
 
   // Posted speed limit for the current stretch — one Valhalla lookup per route, then local lookups.
   const [speedSegments, setSpeedSegments] = useState<SpeedSegment[]>([]);
@@ -223,7 +250,7 @@ export function useNavigationSession({
     };
   }, [active, route, config.features.speedLimit]);
   const speedLimitMph =
-    active && geometry && hasFix && speedSegments.length > 0
+    active && geometry && onRoute && speedSegments.length > 0
       ? limitAtShapeIndex(speedSegments, shapeIndexAtAlong(geometry, progress.alongM))
       : null;
 
@@ -249,7 +276,7 @@ export function useNavigationSession({
 
   // The live speedometer — mph because that is what Belize's road signs use (see
   // gpsSpeedToMph); a negative reading means "unavailable", not "reverse".
-  const speedMph = active ? gpsSpeedToMph(speed) : null;
+  const speedMph = guidanceStatus === 'waiting' ? null : gpsSpeedToMph(speed);
 
   // Spoken over-the-limit warning (see voice/speedWarning.ts); off via the console's voice.speedWarnings.
   const speedWarnRef = useRef<SpeedWarnState>(INITIAL_SPEED_WARN);
@@ -295,13 +322,13 @@ export function useNavigationSession({
     setActive(false);
   };
 
-  const remainingTrip = metrics
+  const remainingTrip = onRoute && metrics
     ? { distanceKm: metrics.remainingDistanceM / 1000, durationMin: metrics.remainingDurationSec / 60 }
     : null;
-  const arrivalTime = remainingTrip && hasFix ? new Date(Date.now() + remainingTrip.durationMin * 60000) : null;
+  const arrivalTime = remainingTrip ? new Date(Date.now() + remainingTrip.durationMin * 60000) : null;
 
   const displayProgress = active && geometry && progress.everOnRoute && progressRoute.current === route
     ? { geometry, alongM: arrived ? geometry.totalM : progress.alongM }
     : null;
-  return { active, displayProgress, start, end, upcoming, arrived, summary, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
+  return { active, guidanceStatus, displayProgress, start, end, upcoming, arrived, summary, remainingTrip, arrivalTime, speedMph, speedLimitMph, rerouting, rerouteCount, voice };
 }

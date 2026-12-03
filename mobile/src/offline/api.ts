@@ -21,7 +21,7 @@
  * this one thing.
  */
 
-import { OfflineManager, OfflinePack, type OfflinePackStatus, type LngLatBounds } from '@maplibre/maplibre-react-native';
+import { OfflineManager, type OfflinePack, type OfflinePackProgressListener, type OfflinePackErrorListener, type LngLatBounds } from '@maplibre/maplibre-react-native';
 import { MARTIN_URL } from '../config';
 import { MAX_OFFLINE_ZOOM } from './estimate';
 
@@ -47,8 +47,8 @@ export async function downloadArea(
   minZoom: number,
   style: OfflineStyle,
   label: string,
-  onProgress: (status: OfflinePackStatus) => void,
-  onError: (message: string) => void,
+  onProgress: OfflinePackProgressListener,
+  onError: OfflinePackErrorListener,
 ): Promise<OfflinePack> {
   const metadata: PackMetadata = { label, style, createdAt: new Date().toISOString(), minZoom };
   return OfflineManager.createPack(
@@ -59,9 +59,42 @@ export async function downloadArea(
       maxZoom: MAX_OFFLINE_ZOOM,
       metadata,
     },
-    (_pack, status) => onProgress(status),
-    (_pack, error) => onError(error.message),
+    onProgress,
+    onError,
   );
+}
+
+export async function resumeArea(
+  id: string,
+  onProgress: OfflinePackProgressListener,
+  onError: OfflinePackErrorListener,
+  shouldContinue: () => boolean,
+): Promise<OfflinePack> {
+  const pack = await OfflineManager.getPack(id);
+  if (!shouldContinue()) return pack;
+  const status = await pack.status();
+  if (!shouldContinue()) return pack;
+  onProgress(pack, status);
+  if (status.state === 'complete') return pack;
+
+  try {
+    await OfflineManager.addListener(id, onProgress, onError);
+    // Android's observer registration can start the pack and report an error.
+    if (shouldContinue()) await pack.resume();
+    return pack;
+  } catch (error) {
+    OfflineManager.removeListener(id);
+    throw error;
+  }
+}
+
+export function stopWatchingArea(id: string): void {
+  OfflineManager.removeListener(id);
+}
+
+export async function pauseArea(pack: OfflinePack): Promise<void> {
+  stopWatchingArea(pack.id);
+  await pack.pause();
 }
 
 export async function listOfflinePacks(): Promise<OfflinePack[]> {

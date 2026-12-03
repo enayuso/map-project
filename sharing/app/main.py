@@ -56,8 +56,11 @@ schema without a rework.
 """
 
 import hashlib
+from html import escape
+from ipaddress import ip_address, ip_network
 import json
 import os
+import re
 import secrets
 import string
 import time
@@ -85,6 +88,13 @@ DB_HOST = os.environ.get("DB_HOST", "postgis")
 DB_NAME = os.environ.get("DB_NAME", "belize")
 DB_USER = os.environ.get("DB_USER", "belize")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "devpass123")
+PRODUCTION = os.environ.get("BELIZEMAP_ENVIRONMENT", "development").strip().lower() == "production"
+SUPPORT_EMAIL = os.environ.get("BELIZEMAP_SUPPORT_EMAIL", "").strip()
+GOVERNING_JURISDICTION = os.environ.get("BELIZEMAP_GOVERNING_JURISDICTION", "").strip()
+LEGAL_INFO_READY = bool(
+    re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", SUPPORT_EMAIL)
+    and GOVERNING_JURISDICTION
+)
 
 TTL = timedelta(hours=6)
 CODE_LENGTH = 6
@@ -117,6 +127,15 @@ app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*
 # (local dev has no proxy). In production set TRUSTED_PROXIES to the proxy's address/subnet
 # host or "*" (safe only because the port is bound to loopback / the internal docker network).
 TRUSTED_PROXIES = [h.strip() for h in os.environ.get("TRUSTED_PROXIES", "").split(",") if h.strip()]
+TRUSTED_PROXY_NETWORKS = [ip_network(value, strict=False) for value in TRUSTED_PROXIES if value != "*"]
+
+
+def trusted_proxy(peer: str) -> bool:
+    try:
+        address = ip_address(peer)
+    except ValueError:
+        return False
+    return "*" in TRUSTED_PROXIES or any(address in network for network in TRUSTED_PROXY_NETWORKS)
 
 
 class ForwardedForMiddleware:
@@ -126,12 +145,14 @@ class ForwardedForMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] in ("http", "websocket") and TRUSTED_PROXIES:
             peer = (scope.get("client") or ("", 0))[0]
-            if "*" in TRUSTED_PROXIES or peer in TRUSTED_PROXIES:
+            if trusted_proxy(peer):
                 forwarded = dict(scope["headers"]).get(b"x-forwarded-for")
                 if forwarded:
                     real = forwarded.decode("latin-1").split(",")[-1].strip()
-                    if real:
-                        scope = {**scope, "client": (real, 0)}
+                    try:
+                        scope = {**scope, "client": (str(ip_address(real)), 0)}
+                    except ValueError:
+                        pass
         await self.inner(scope, receive, send)
 
 
@@ -177,6 +198,7 @@ class CreateShareBody(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     label: str | None = Field(default=None, max_length=80)
+    access: Literal["owner-token"]
 
 
 class UpdateShareBody(BaseModel):
@@ -184,21 +206,42 @@ class UpdateShareBody(BaseModel):
     lon: float = Field(ge=-180, le=180)
 
 
+def share_owner_digest(x_share_owner_token: str | None = Header(default=None)) -> str:
+    if not x_share_owner_token or not re.fullmatch(r"[A-Za-z0-9_-]{43}", x_share_owner_token):
+        raise HTTPException(403, "Share owner access is required")
+    return hashlib.sha256(x_share_owner_token.encode("ascii")).hexdigest()
+
+
+def require_share_owner(cur, code: str, owner_digest: str, now: datetime) -> None:
+    cur.execute(
+        "SELECT owner_token_hash FROM location_shares WHERE code=%s AND expires_at > %s FOR UPDATE",
+        (code, now),
+    )
+    row = cur.fetchone()
+    if row is None:
+        raise HTTPException(404, "Share not found or expired")
+    if not row[0] or not secrets.compare_digest(row[0], owner_digest):
+        raise HTTPException(403, "Share owner access is required")
+
+
+@app.post("/shares/owned")
 @app.post("/shares")
-@limiter.limit(MUTATE_LIMIT)
-def create_share(request: Request, body: CreateShareBody):
+@limiter.shared_limit(MUTATE_LIMIT, scope="create_location_share")
+def create_share(request: Request, response: Response, body: CreateShareBody):
     now = datetime.now(timezone.utc)
     expires_at = now + TTL
     code = generate_code()
+    owner_token = secrets.token_urlsafe(32)
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO location_shares (code, lat, lon, label, updated_at, expires_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
-                (code, body.lat, body.lon, body.label, now, expires_at),
+                "INSERT INTO location_shares (code, lat, lon, label, updated_at, expires_at, owner_token_hash) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (code, body.lat, body.lon, body.label, now, expires_at, share_owner_digest(owner_token)),
             )
-        return {"code": code, "expiresAt": expires_at.isoformat()}
+        response.headers["Cache-Control"] = "no-store"
+        return {"code": code, "expiresAt": expires_at.isoformat(), "ownerToken": owner_token}
     except psycopg2.errors.UniqueViolation:
         # CODE_LENGTH=6 over a 36-character alphabet is ~2.2 billion
         # combinations — a genuine collision at hobby scale is remote
@@ -211,12 +254,13 @@ def create_share(request: Request, body: CreateShareBody):
 
 @app.put("/shares/{code}")
 @limiter.limit(POLL_LIMIT)
-def update_share(request: Request, code: str, body: UpdateShareBody):
+def update_share(request: Request, code: str, body: UpdateShareBody, owner_digest: str = Depends(share_owner_digest)):
     now = datetime.now(timezone.utc)
     expires_at = now + TTL
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
+            require_share_owner(cur, code, owner_digest, now)
             cur.execute(
                 "UPDATE location_shares SET lat=%s, lon=%s, updated_at=%s, expires_at=%s "
                 "WHERE code=%s AND expires_at > %s",
@@ -231,7 +275,7 @@ def update_share(request: Request, code: str, body: UpdateShareBody):
 
 @app.get("/shares/{code}")
 @limiter.limit(POLL_LIMIT)
-def get_share(request: Request, code: str):
+def get_share(request: Request, response: Response, code: str):
     now = datetime.now(timezone.utc)
     conn = get_conn()
     try:
@@ -244,6 +288,7 @@ def get_share(request: Request, code: str):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, "Share not found or expired")
+        response.headers["Cache-Control"] = "no-store"
         return {
             "lat": row["lat"],
             "lon": row["lon"],
@@ -257,13 +302,14 @@ def get_share(request: Request, code: str):
 
 @app.delete("/shares/{code}")
 @limiter.limit(MUTATE_LIMIT)
-def delete_share(request: Request, code: str):
+def delete_share(request: Request, code: str, owner_digest: str = Depends(share_owner_digest)):
     """The explicit "stop sharing" action — deletes immediately rather
     than waiting for expiry, since the whole point is the sharer's own
     control over when it ends."""
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
+            require_share_owner(cur, code, owner_digest, datetime.now(timezone.utc))
             cur.execute("DELETE FROM location_shares WHERE code=%s", (code,))
         return {"ok": True}
     finally:
@@ -1375,7 +1421,7 @@ CODE_RESEND_COOLDOWN = timedelta(seconds=30)
 # verification step later, done in your own Resend account, not something
 # committable to this repo.
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY")
-RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "").strip()
 
 
 def generate_verification_code() -> str:
@@ -1387,34 +1433,30 @@ def generate_verification_code() -> str:
 
 
 def send_verification_email(to_email: str, code: str) -> None:
-    """Best-effort — a failed send here doesn't fail signup/resend, since
-    the user can always request another code once whatever's wrong (a
-    missing API key during dev, a transient Resend error) is sorted out."""
-    if not RESEND_API_KEY:
-        # Dev fallback: no RESEND_API_KEY configured at all yet — print the
-        # code server-side (visible via `docker logs belize-sharing`,
-        # already how this service is monitored elsewhere) instead of
-        # emailing it, so the whole verification flow is fully testable
-        # with zero external accounts. See this function's own module-level
-        # comment above for what real delivery still needs.
+    """Raise on a failed send so the caller's transaction can be retried."""
+    if not RESEND_API_KEY and not PRODUCTION:
         print(f"[dev-fallback] email verification code for {to_email}: {code}")
         return
+    sender = RESEND_FROM_EMAIL or ("onboarding@resend.dev" if not PRODUCTION else "")
+    if not RESEND_API_KEY or not sender or (PRODUCTION and "@resend.dev" in sender.lower()):
+        raise HTTPException(503, "Email verification is temporarily unavailable")
     try:
         resp = requests.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"},
             json={
-                "from": RESEND_FROM_EMAIL,
+                "from": sender,
                 "to": [to_email],
                 "subject": "Your Belize Map verification code",
                 "text": f"Your verification code is {code}. It expires in 15 minutes.",
             },
             timeout=10,
+            allow_redirects=False,
         )
-        if not resp.ok:
-            print(f"[verification email] Resend returned {resp.status_code} for {to_email}: {resp.text}")
-    except requests.RequestException as e:
-        print(f"[verification email] failed to reach Resend for {to_email}: {e}")
+        if not 200 <= resp.status_code < 300:
+            raise HTTPException(503, "Could not send the verification email. Try again later.")
+    except requests.RequestException:
+        raise HTTPException(503, "Could not send the verification email. Try again later.") from None
 
 
 def issue_verification_code(cur, profile_id: str, email: str) -> None:
@@ -1543,6 +1585,7 @@ def sign_up(request: Request, body: SignupBody):
     compliance-audit.md §3.2 for why "the app validated it electronically"
     was never the real gap; "the app never showed any terms to agree to
     in the first place" was."""
+    require_legal_info()
     email = body.email.lower()
     now = datetime.now(timezone.utc)
     profile_id = generate_profile_id()
@@ -1644,6 +1687,7 @@ def sign_in_with_apple(request: Request, body: AppleSignInBody):
                 # itself, not a Pydantic validator.
                 if not body.terms_accepted:
                     raise HTTPException(422, TERMS_NOT_ACCEPTED_MESSAGE)
+                require_legal_info()
                 profile_id = generate_profile_id()
                 cur.execute(
                     "INSERT INTO profiles (id, apple_user_id, nickname, avatar_emoji, created_at, updated_at, "
@@ -1968,6 +2012,11 @@ def delete_profile(request: Request, profile_id: str = Depends(get_current_profi
 DATA_DIR = os.environ.get("DATA_DIR", "/app/data")
 
 
+def require_legal_info():
+    if PRODUCTION and not LEGAL_INFO_READY:
+        raise HTTPException(503, "BelizeMap release contact details are unavailable")
+
+
 def read_json_data(filename: str):
     """Reads a curated, hand-maintained JSON file fresh on every request —
     see docs/research/12-ferry-dive-site-data-sourcing.md for why this is
@@ -1990,9 +2039,18 @@ def read_html_data(filename: str) -> Response:
     App Store reviewer (or anyone else) needs to be able to open these
     with no account, matching Guideline 5.1.1(i)'s own requirement that a
     privacy policy be reachable without signing in."""
+    require_legal_info()
     path = os.path.join(DATA_DIR, filename)
     with open(path, "r", encoding="utf-8") as f:
-        return Response(content=f.read(), media_type="text/html")
+        text = f.read()
+    if filename == "terms_of_service.html":
+        jurisdiction = (
+            f"<h2>Governing law</h2><p>These terms are governed by the laws of {escape(GOVERNING_JURISDICTION)}, "
+            "without regard to its conflict-of-laws principles.</p>"
+            if GOVERNING_JURISDICTION else ""
+        )
+        text = text.replace("<!-- governing-law -->", jurisdiction)
+    return Response(content=text, media_type="text/html")
 
 
 @app.get("/ferry-routes")
@@ -2029,6 +2087,20 @@ def get_privacy_policy(request: Request):
 @limiter.limit(STATIC_LIMIT)
 def get_terms_of_service(request: Request):
     return read_html_data("terms_of_service.html")
+
+
+@app.get("/support")
+@limiter.limit(STATIC_LIMIT)
+def get_support(request: Request):
+    require_legal_info()
+    details = f'<p>Email <a href="mailto:{quote(SUPPORT_EMAIL, safe="@")}">{escape(SUPPORT_EMAIL)}</a>.</p>' if LEGAL_INFO_READY else (
+        "<p>Support contact details are unavailable in this build.</p>"
+    )
+    return Response(
+        f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        f'<title>BelizeMap support</title><main><h1>BelizeMap support</h1>{details}</main></html>',
+        media_type="text/html",
+    )
 
 
 @app.get("/health")

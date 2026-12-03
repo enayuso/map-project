@@ -38,88 +38,12 @@ fonts:
 postgres:
   connection_string: ${DATABASE_URL}
   auto_publish: false
-  tables:
+  # Uses the same URL and vector layer name as the original table source.
+  functions:
     planet_osm_line:
-      schema: public
-      table: planet_osm_line
-      srid: 3857
-      geometry_column: way
-      bounds:
-      - -89.89945901373726
-      - 15.672341960777892
-      - -84.5808665931207
-      - 25.696435501112077
-      geometry_type: LINESTRING
-      properties:
-        access: text
-        "addr:housename": text
-        "addr:housenumber": text
-        "addr:interpolation": text
-        admin_level: text
-        aerialway: text
-        aeroway: text
-        amenity: text
-        area: text
-        barrier: text
-        bicycle: text
-        boundary: text
-        brand: text
-        bridge: text
-        building: text
-        construction: text
-        covered: text
-        culvert: text
-        cutting: text
-        denomination: text
-        disused: text
-        embankment: text
-        foot: text
-        "generator:source": text
-        harbour: text
-        highway: text
-        historic: text
-        horse: text
-        intermittent: text
-        junction: text
-        landuse: text
-        layer: text
-        leisure: text
-        lock: text
-        man_made: text
-        military: text
-        motorcar: text
-        name: text
-        natural: text
-        office: text
-        oneway: text
-        operator: text
-        osm_id: int8
-        place: text
-        population: text
-        power: text
-        power_source: text
-        public_transport: text
-        railway: text
-        ref: text
-        religion: text
-        route: text
-        service: text
-        shop: text
-        sport: text
-        surface: text
-        tags: hstore
-        toll: text
-        tourism: text
-        "tower:type": text
-        tracktype: text
-        tunnel: text
-        water: text
-        waterway: text
-        way_area: float4
-        wetland: text
-        width: text
-        wood: text
-        z_order: int4
+      schema: map_display
+      function: line_tile
+  tables:
     planet_osm_point:
       schema: public
       table: planet_osm_point

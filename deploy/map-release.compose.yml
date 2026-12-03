@@ -27,7 +27,6 @@ services:
       PGPASSWORD: ${TILE_DB_PASSWORD:?set TILE_DB_PASSWORD}
     volumes:
       - ${MAP_RELEASE_DIR:?set MAP_RELEASE_DIR}:/source:ro
-      - ../data/raw/belize_water.geojson:/water.geojson:ro
   martin:
     image: ghcr.io/maplibre/martin@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
     restart: unless-stopped
@@ -35,10 +34,10 @@ services:
     environment:
       DATABASE_URL: ${TILE_DATABASE_URL:?set TILE_DATABASE_URL}
     volumes:
-      - ../backend/martin-config.yaml:/config/martin-config.yaml:ro
-      - ../data/satellite:/data/satellite:ro
-      - ../data/fonts:/fonts:ro
-      - ${MAP_RELEASE_DIR:?set MAP_RELEASE_DIR}/styles:/styles:ro
+      - ${MAP_RELEASE_DIR:?set MAP_RELEASE_DIR}/tiles/martin-config.yaml:/config/martin-config.yaml:ro
+      - ${MAP_RELEASE_DIR:?set MAP_RELEASE_DIR}/tiles/satellite:/data/satellite:ro
+      - ${MAP_RELEASE_DIR:?set MAP_RELEASE_DIR}/tiles/fonts:/fonts:ro
+      - ${MAP_RELEASE_DIR:?set MAP_RELEASE_DIR}/tiles/styles:/styles:ro
     ports:
       - "127.0.0.1:${MAP_TILE_PORT:-3300}:3000"
     networks:

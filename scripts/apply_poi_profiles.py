@@ -1,15 +1,63 @@
 #!/usr/bin/env python3
-"""Apply locally reviewed facts to an existing staged place index."""
+"""Apply reviewed additions and place details to a staged search index."""
 
 import json
 from pathlib import Path
 import sys
-from urllib.parse import quote
+import unicodedata
+from urllib.parse import quote, urlencode
 
 from build_poi_index import import_documents, lookup_id, staged_collection, typesense_request
 
 PROFILES = Path(__file__).resolve().parent.parent / "search" / "reviewed_places.json"
 EXCLUSIONS = PROFILES.with_name("misplaced_places.json")
+ADDITIONS = PROFILES.with_name("reviewed_additions.json")
+
+
+def place_names(document: dict) -> set[str]:
+    names = set()
+    for name in [document["name"], *document.get("aliases", [])]:
+        folded = unicodedata.normalize("NFKD", name.casefold())
+        names.add("".join(character for character in folded if character.isalnum()))
+    names.discard("")
+    return names
+
+
+def add_reviewed_places(collection: str, entries: dict) -> int:
+    collection = staged_collection(collection)
+    documents = []
+    for place_id, entry in entries.items():
+        lat, lon = entry["location"]
+        params = urlencode({
+            "filter_by": f"location:({lat},{lon},0.075 km) && source:=[osm,overture]",
+            "include_fields": "id,name,aliases",
+        })
+        status, body = typesense_request("GET", f"/collections/{collection}/documents/export?{params}")
+        if status != 200:
+            raise RuntimeError(f"Could not check for an upstream match for {place_id} (HTTP {status}).")
+        names = place_names(entry)
+        duplicate = next((
+            document for document in (json.loads(line) for line in body.splitlines() if line.strip())
+            if names & place_names(document)
+        ), None)
+        if duplicate:
+            # A rerun may find an upstream entry that just arrived. Retire the
+            # reviewed ID in this candidate so there is one search result.
+            path = f"/collections/{collection}/documents/{quote(place_id, safe='')}"
+            status, _ = typesense_request("DELETE", path)
+            if status not in (200, 404):
+                raise RuntimeError(f"Could not retire reviewed addition {place_id} (HTTP {status}).")
+            print(f"Used upstream place {duplicate['id']} for {place_id}.")
+            continue
+        documents.append({
+            **entry,
+            "id": place_id,
+            "source": "reviewed",
+            "osm_tag": f"reviewed_place={entry['category']}",
+        })
+
+    import_documents(collection, documents, "upsert")
+    return len(documents)
 
 
 def apply_profiles(collection: str, entries: dict, exclusions: dict | None = None) -> int:
@@ -80,3 +128,5 @@ if __name__ == "__main__":
         sys.exit("Usage: apply_poi_profiles.py STAGED_COLLECTION")
     count = apply_profiles(sys.argv[1], json.loads(PROFILES.read_text()), json.loads(EXCLUSIONS.read_text()))
     print(f"Applied {count} reviewed place profiles.")
+    additions = add_reviewed_places(sys.argv[1], json.loads(ADDITIONS.read_text()))
+    print(f"Indexed {additions} reviewed additions.")

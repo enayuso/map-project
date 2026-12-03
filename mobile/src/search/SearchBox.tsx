@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { placeSubtitle } from './placeLabels';
 import type { SearchResult } from './api';
 import { useSearchResults } from './useSearchResults';
 import { findSavedPlaces, indexSavedPlaces } from './savedPlaces';
@@ -116,7 +117,7 @@ export default function SearchBox({
   }, [value]);
 
   const trimmed = query.trim();
-  const { results, status } = useSearchResults(trimmed, lang, showResults);
+  const { results, status, canRetry, retry } = useSearchResults(trimmed, lang, showResults);
   const home = features.homeWork ? homeWork.home : null;
   const work = features.homeWork ? homeWork.work : null;
   const savedIndex = useMemo(() => indexSavedPlaces(favorites, [
@@ -178,15 +179,16 @@ export default function SearchBox({
     onFocus?.();
   };
 
+  const subtitleFor = (item: SearchResult) => placeSubtitle(item, lang);
   const renderResult = (item: SearchResult) => (
     <Pressable
       key={item.id}
       style={[styles.resultRow, { borderBottomColor: colors.divider }]}
       onPress={() => handleSelect(item)}
       accessibilityRole="button"
-      accessibilityLabel={item.subtitle ? `${item.name}, ${item.subtitle}` : item.name}>
+      accessibilityLabel={[item.name, subtitleFor(item)].filter(Boolean).join(', ')}>
       <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{item.subtitle}</Text>
+      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{subtitleFor(item)}</Text>
     </Pressable>
   );
 
@@ -237,10 +239,10 @@ export default function SearchBox({
                       style={[styles.resultRow, { borderBottomColor: colors.divider }]}
                       onPress={() => handleSelect(item)}
                       accessibilityRole="button"
-                      accessibilityLabel={item.subtitle ? `${item.name}, ${item.subtitle}` : item.name}>
+                      accessibilityLabel={[item.name, subtitleFor(item)].filter(Boolean).join(', ')}>
                       <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
                       <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                        {item.subtitle}
+                        {subtitleFor(item)}
                       </Text>
                     </Pressable>
                   ))}
@@ -255,10 +257,10 @@ export default function SearchBox({
                         style={[styles.resultRow, styles.recentResult]}
                         onPress={() => handleSelect(item)}
                         accessibilityRole="button"
-                        accessibilityLabel={item.subtitle ? `${item.name}, ${item.subtitle}` : item.name}>
+                        accessibilityLabel={[item.name, subtitleFor(item)].filter(Boolean).join(', ')}>
                         <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
                         <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                          {item.subtitle}
+                          {subtitleFor(item)}
                         </Text>
                       </Pressable>
                       {onRemoveRecent && (
@@ -303,6 +305,14 @@ export default function SearchBox({
                 <Text accessibilityLiveRegion="polite" style={[styles.resultRow, { color: colors.textSecondary }]}>
                   {t('No places found.')}
                 </Text>
+              )}
+              {canRetry && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={retry}
+                  style={[styles.resultRow, { borderBottomColor: colors.divider }]}>
+                  <Text style={[styles.resultName, { color: colors.accent }]}>{t('Try again')}</Text>
+                </Pressable>
               )}
             </>
           )}

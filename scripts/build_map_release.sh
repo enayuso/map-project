@@ -18,24 +18,40 @@ if ! docker network inspect belizemap_data_edge >/dev/null 2>&1; then
   docker network create belizemap_data_edge >/dev/null
 fi
 "$PYTHON_BIN" "$ROOT/scripts/verify_map_release.py" --manifest "$MAP_RELEASE_DIR" --inputs-only
-[[ -f "$ROOT/data/raw/belize_water.geojson" ]] || { echo "Missing the clipped water polygon layer." >&2; exit 2; }
-[[ -f "$ROOT/data/satellite/belize_satellite.mbtiles" ]] || { echo "Missing the hybrid imagery archive." >&2; exit 2; }
-[[ -f "$ROOT/data/fonts/NotoSans-Regular.ttf" && -f "$ROOT/data/fonts/NotoSans-Bold.ttf" ]] || {
-  echo "Missing map glyph fonts. Run scripts/download_fonts.sh." >&2; exit 2;
-}
 if [[ -f "$MAP_RELEASE_DIR/indexed.env" ]]; then
   echo "This candidate already has a search collection. Use its existing services or start a new snapshot." >&2
   exit 2
 fi
-"$PYTHON_BIN" "$ROOT/scripts/render_styles.py" "${BELIZEMAP_API_ORIGIN:?set the edge origin for clients}" \
-  --output-dir "$MAP_RELEASE_DIR/styles"
+tiles="$MAP_RELEASE_DIR/tiles"
+if [[ ! -d "$tiles" ]]; then
+  stage="$(mktemp -d "$MAP_RELEASE_DIR/.tiles.XXXXXX")"
+  trap 'rm -rf "$stage"' EXIT
+  # The image reads these assets as its own user.
+  chmod 755 "$stage"
+  mkdir -p "$stage"/{satellite,fonts}
+  cp "$ROOT/backend/martin-config.yaml" "$ROOT/backend/build_display_lines.sql" "$stage/"
+  cp "$ROOT/data/raw/belize_water.geojson" "$stage/water.geojson"
+  cp "$ROOT/data/satellite/belize_satellite.mbtiles" "$stage/satellite/"
+  cp "$ROOT/data/fonts/NotoSans-Regular.ttf" "$ROOT/data/fonts/NotoSans-Bold.ttf" "$stage/fonts/"
+  "$PYTHON_BIN" "$ROOT/scripts/overview_belize_border.py" > "$stage/overview-boundary.json"
+  "$PYTHON_BIN" "$ROOT/scripts/render_styles.py" "${BELIZEMAP_API_ORIGIN:?set the edge origin for clients}" \
+    --output-dir "$stage/styles"
+  PYTHONPATH="$ROOT/scripts${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -c \
+    'from pathlib import Path; import sys; from verify_map_release import tile_inputs; tile_inputs(Path(sys.argv[1]), write=True)' "$stage"
+  "$PYTHON_BIN" -c 'import os, sys; os.rename(*sys.argv[1:])' "$stage" "$tiles"
+fi
+PYTHONPATH="$ROOT/scripts${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -c \
+  'from pathlib import Path; import sys; from verify_map_release import tile_inputs; tile_inputs(Path(sys.argv[1]))' "$tiles"
 "${compose[@]}" up -d --wait postgis
 "${compose[@]}" run --rm importer sh -eu -c '
   psql -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS hstore; CREATE EXTENSION IF NOT EXISTS postgis;"
   osm2pgsql --slim --hstore --create /source/belize-latest.osm.pbf
-  ogr2ogr -f PostgreSQL PG: /water.geojson -nln water_polygons -nlt PROMOTE_TO_MULTI \
+  ogr2ogr -f PostgreSQL PG: /source/tiles/water.geojson -nln water_polygons -nlt PROMOTE_TO_MULTI \
     -lco GEOMETRY_NAME=way -lco FID=osm_id -overwrite
 '
+overview_boundary="$(cat "$tiles/overview-boundary.json")"
+"${compose[@]}" exec -T postgis psql -U belize -d belize \
+  -v "overview_boundary=$overview_boundary" < "$tiles/build_display_lines.sql"
 "${compose[@]}" up -d martin nominatim valhalla
 collection="pois_${MAP_RELEASE_ID//-/_}_$(date -u +%Y%m%d%H%M%S)"
 osm_version="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["osm"]["timestamp"])' "$MAP_RELEASE_DIR/manifest.json")"

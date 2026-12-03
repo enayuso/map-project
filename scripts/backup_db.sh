@@ -16,6 +16,7 @@ DB_USER="${DB_USER:-belize}"
 DB_NAME="${DB_NAME:-belize}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups}"
 KEEP="${KEEP:-14}"
+umask 077
 mkdir -p "$BACKUP_DIR"
 
 # Every public table except the rebuildable OSM/geo ones.
@@ -31,11 +32,19 @@ args=()
 for t in $tables; do args+=(-t "public.$t"); done
 
 out="$BACKUP_DIR/belize-app-$(date +%Y%m%d-%H%M%S).sql.gz"
-docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --clean --if-exists "${args[@]}" | gzip > "$out"
+tmp=$(mktemp "$BACKUP_DIR/.belize-app.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+# Live share codes are ephemeral. Keep their schema so recovery can recreate it.
+docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --clean --if-exists \
+  --exclude-table-data=public.location_shares "${args[@]}" | gzip > "$tmp"
+gzip -t "$tmp"
+if ! gzip -cd "$tmp" | tail -n 12 | grep -Fx -- '-- PostgreSQL database dump complete' >/dev/null; then
+  echo "backup failed (incomplete dump)" >&2
+  exit 1
+fi
+mv "$tmp" "$out"
 
-# A dump that is suspiciously tiny means something went wrong — don't keep it silently.
 size=$(wc -c < "$out")
-if [ "$size" -lt 200 ]; then rm -f "$out"; echo "backup failed (empty dump)" >&2; exit 1; fi
 echo "Backed up $(echo "$tables" | wc -w | tr -d ' ') tables -> $out ($size bytes)"
 
 # Rotation: delete all but the newest $KEEP.

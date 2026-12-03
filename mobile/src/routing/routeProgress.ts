@@ -22,6 +22,8 @@
  * a metre) at the scale of a route, and far cheaper than haversine per segment.
  */
 
+import { MAX_LOCATION_FIX_ERROR_M } from '../map/locationFix';
+
 export type LonLat = [number, number];
 
 const M_PER_DEG_LAT = 110540;
@@ -157,11 +159,10 @@ export type StepResult = {
 };
 
 const MIN_MOVING_SPEED_MPS = 3 / 3.6; // Organic Maps: 3 km/h
-const IGNORE_ACCURACY_M = 100; // a fix this vague says nothing about where we are
 const SEARCH_WINDOW_M = 600;
 
 export function stepProgress(state: ProgressState, g: RouteGeometry, fix: Fix, params: OffRouteParams): StepResult {
-  if (fix.accuracyM != null && fix.accuracyM > IGNORE_ACCURACY_M) {
+  if (fix.accuracyM != null && fix.accuracyM > MAX_LOCATION_FIX_ERROR_M) {
     return { state, distFromRouteM: Infinity, onRoute: true, needsReroute: false };
   }
   const tol = Math.max(params.toleranceM, 1.5 * (fix.accuracyM ?? 0));
@@ -190,7 +191,7 @@ export function stepProgress(state: ProgressState, g: RouteGeometry, fix: Fix, p
   };
   const nearEnd = g.totalM - state.alongM <= params.arrivalM * 2;
   const needsReroute =
-    state.everOnRoute && !nearEnd && next.misses > params.misses && fix.timeMs - (next.offSinceMs ?? fix.timeMs) >= params.minOffMs;
+    (!state.everOnRoute || !nearEnd) && next.misses > params.misses && fix.timeMs - (next.offSinceMs ?? fix.timeMs) >= params.minOffMs;
   return { state: next, distFromRouteM: m?.distM ?? Infinity, onRoute: false, needsReroute };
 }
 

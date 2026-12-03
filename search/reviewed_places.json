@@ -1,4 +1,18 @@
 {
+  "85bfcb8c-0964-48db-9acd-154d62b4e441": {
+    "expected_name": "Lamanai Archaeological Reserve",
+    "aliases": [
+      "Lamanai",
+      "Lamanai Maya Ruins",
+      "Lamanai Ruins"
+    ],
+    "category": "archaeological_site",
+    "locality": "Indian Church",
+    "district": "Orange Walk",
+    "osm_ref": "relation/3094909",
+    "info_source_url": "https://nichbelize.org/ia-sites/lamanai/",
+    "info_verified_on": "2026-12-03"
+  },
   "area-453373790": {
     "expected_name": "Northern Medical Speciality Plaza",
     "name": "Northern Medical Plaza",
@@ -807,6 +821,24 @@
     "expected_name": "Lavish Habit Cafe",
     "aliases": ["Lavish Habit Coffee", "Lavish Habit Café"],
     "info_source_url": "https://ppp.gov.bz/wp-content/uploads/2025/09/Strategic-Plan_-Ambergris-Caye-Dev.pdf#page=440",
+    "info_verified_on": "2026-12-03"
+  },
+  "35e3b6f9-4053-4c59-8478-663634d1f065": {
+    "expected_name": "Don't Blink Jiu-Jitsu Academy",
+    "category": "fitness",
+    "aliases": ["Don't Blink BJJ", "San Ignacio BJJ"],
+    "address": "Corner of Joseph Andrews Drive and Bullet Tree Road, San Ignacio",
+    "phone": "+5016001675",
+    "website": "https://dontblink.gymdesk.com/",
+    "info_source_url": "https://dontblink.gymdesk.com/",
+    "info_verified_on": "2026-12-03"
+  },
+  "b6532d94-5094-4298-bf69-67cc667e3d51": {
+    "expected_name": "Prevail Combat Club",
+    "category": "fitness",
+    "aliases": ["Prevail MMA", "Prevail BJJ"],
+    "address": "Body 2000, Coney Drive, Belize City",
+    "info_source_url": "https://www.findglocal.com/BZ/Belize-City/246501312436805/Prevail-Combat-Club",
     "info_verified_on": "2026-12-03"
   },
   "6f1d7607-d0f7-4389-94db-adfd4369880d": {

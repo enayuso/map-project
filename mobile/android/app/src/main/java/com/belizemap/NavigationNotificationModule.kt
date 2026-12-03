@@ -9,6 +9,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
@@ -35,10 +36,10 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
 
   init {
     // If the user swipes the app away mid-trip, never leave GPS running (NavigationService.onTaskRemoved).
-    NavigationService.onTaskRemovedHook = { navActive = false; sharingActive = false; shareUrl = null; stopLocation() }
+    NavigationService.onTaskRemovedHook = { navActive = false; sharingActive = false; shareUpload = null; stopLocation() }
     NavigationService.onStopSharingHook = {
       sharingActive = false
-      shareUrl = null
+      shareUpload = null
       if (reactContext.hasActiveReactInstance()) {
         reactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("SharingStopRequested", null)
       }
@@ -56,19 +57,31 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
   // Live-share upload, done natively: React Native pauses JS timers when the app is in the
   // background, so a JS setInterval would silently stop updating the share. The service keeps this
   // process (and this listener) alive, so the upload happens here, independent of JS.
-  private var shareUrl: String? = null
+  private data class ShareUpload(val url: String, val ownerToken: String)
+  @Volatile private var shareUpload: ShareUpload? = null
   private var lastPushMs = 0L
   private val pushExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+  private fun hasFreshShareFix(location: Location): Boolean {
+    val age = SystemClock.elapsedRealtime() - location.elapsedRealtimeNanos / 1_000_000
+    return location.hasAccuracy() && location.accuracy in 0f..100f && age in 0L until 30_000L
+  }
+
+  private fun hasFineLocation() =
+    ContextCompat.checkSelfPermission(reactContext, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
   private fun pushShare(location: Location) {
-    val url = shareUrl ?: return
-    val now = System.currentTimeMillis()
-    if (now - lastPushMs < SHARE_PUSH_INTERVAL_MS) return
+    val upload = shareUpload ?: return
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastPushMs < SHARE_PUSH_INTERVAL_MS || !hasFreshShareFix(location)) return
     lastPushMs = now
     pushExecutor.execute {
+      if (shareUpload !== upload || !hasFreshShareFix(location) || !hasFineLocation()) return@execute
       try {
-        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        val conn = java.net.URL(upload.url).openConnection() as java.net.HttpURLConnection
         conn.requestMethod = "PUT"
+        conn.instanceFollowRedirects = false
+        conn.setRequestProperty("X-Share-Owner-Token", upload.ownerToken)
         conn.connectTimeout = 8000
         conn.readTimeout = 8000
         conn.doOutput = true
@@ -76,10 +89,8 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
         conn.outputStream.use { it.write("{\"lat\":${location.latitude},\"lon\":${location.longitude}}".toByteArray()) }
         val code = conn.responseCode
         conn.disconnect()
-        if (code == 404 && reactContext.hasActiveReactInstance()) {
-          // The share expired or was removed server-side: tell JS so it stops pretending to share.
-          reactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("SharingStopRequested", null)
-          android.os.Handler(Looper.getMainLooper()).post { sharingActive = false; shareUrl = null; refreshOrStop() }
+        if (code == 404) android.os.Handler(Looper.getMainLooper()).post {
+          if (shareUpload === upload) NavigationService.onStopSharingHook?.invoke()
         }
         // 429 / network errors: just try again at the next interval.
       } catch (e: Exception) {
@@ -114,8 +125,7 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
 
   private fun startLocation() {
     if (listener != null) return
-    val granted = ContextCompat.checkSelfPermission(reactContext, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    if (!granted) return
+    if (!hasFineLocation()) return
     val lm = reactContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
     try {
@@ -171,19 +181,20 @@ class NavigationNotificationModule(private val reactContext: ReactApplicationCon
 
   /** Live location sharing: keep location and the process alive with the app in the background. */
   @ReactMethod
-  fun startSharing(title: String, text: String, url: String, stopLabel: String) {
+  fun startSharing(title: String, text: String, url: String, ownerToken: String, stopLabel: String) {
     NavigationService.stopLabel = stopLabel
     sharingActive = true; sharingTitle = title; sharingText = text
-    shareUrl = url; lastPushMs = System.currentTimeMillis()
+    shareUpload = ShareUpload(url, ownerToken); lastPushMs = SystemClock.elapsedRealtime()
     // A share only needs a fix every few seconds; navigation tightens this itself (setInterval).
-    if (!navActive) { intervalMs = SHARING_INTERVAL_MS; startOrRefresh() }
+    if (!navActive) intervalMs = SHARING_INTERVAL_MS
+    startOrRefresh()
   }
 
   @ReactMethod
   fun stopSharing() {
     if (!sharingActive) return
     sharingActive = false
-    shareUrl = null
+    shareUpload = null
     refreshOrStop()
   }
 

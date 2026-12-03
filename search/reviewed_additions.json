@@ -1,0 +1,47 @@
+{
+  "reviewed-shrxd-box-punta-gorda": {
+    "name": "SHRXD BOX",
+    "aliases": ["ShrxdBox", "Shredbox", "Shred Box Gym"],
+    "category": "fitness",
+    "location": [16.0987625, -88.8050469],
+    "locality": "Punta Gorda Town",
+    "district": "Toledo",
+    "address": "50 George Price Street, Punta Gorda",
+    "hours": "Mo-Fr 05:00-21:00; Sa 07:00-17:00; Su off",
+    "phone": "+5016227478",
+    "website": "https://shrxdbox.com/",
+    "info_source_url": "https://shrxdbox.com/",
+    "info_verified_on": "2026-12-03",
+    "source_details": "The operator publishes 35XV+GX4, Punta Gorda. The pin is the centre of 768H35XV+GX4."
+  },
+  "reviewed-coconuts-grill-dangriga": {
+    "name": "Coconuts Grill at Pelican Beach Resort",
+    "aliases": ["Coconuts Grill", "Coconuts Coffee Shop", "Coconuts Grill Bar and Coffee Shop"],
+    "category": "restaurant",
+    "location": [16.9814434, -88.2261464],
+    "locality": "Dangriga Town",
+    "district": "Stann Creek",
+    "address": "Pelican Beach Resort, 1 Pen Road, Dangriga",
+    "phone": "+5015222044",
+    "website": "https://www.pelicanbeachbelize.com/dangriga/restaurant-bar",
+    "info_source_url": "https://www.visitdangriga.com/places-to-eat",
+    "info_verified_on": "2026-12-03",
+    "source_license": "ODbL-1.0",
+    "source_details": "Property-level pin from OpenStreetMap way 279041920. The resort confirms the restaurant at the same address."
+  },
+  "reviewed-clives-restaurant-punta-gorda": {
+    "name": "Clive's Restaurant",
+    "aliases": ["Clives Restaurant", "Sea Front Inn Restaurant"],
+    "category": "restaurant",
+    "location": [16.1056767, -88.8005608],
+    "locality": "Punta Gorda Town",
+    "district": "Toledo",
+    "address": "Third floor, Sea Front Inn, 4 Front Street, Punta Gorda",
+    "phone": "+5017222300",
+    "website": "https://seafrontinnbelize.com/clives-restaurant/",
+    "info_source_url": "https://seafrontinnbelize.com/clives-restaurant/",
+    "info_verified_on": "2026-12-03",
+    "source_license": "ODbL-1.0",
+    "source_details": "Property-level pin from OpenStreetMap way 376286383. The inn confirms the restaurant is on the third floor."
+  }
+}

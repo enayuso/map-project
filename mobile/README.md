@@ -603,3 +603,13 @@ These cost real time to track down — recorded so they don't get re-debugged fr
 - **Navigation camera.** Dragging the map ends follow mode; a Recenter button (and a 10 s auto-return) brings it back, and an Overview button fits the whole route. The screen stays on during navigation. A share-ETA button sends "I'll arrive at …" via the system share sheet.
 - **Parked car** (More › I parked here → 🅿️ marker, directions back, persisted), **units** (More › Units: km/mi, also asked of Valhalla so spoken instructions match; internal values stay km), **search by coordinates** (decimal, N/S/E/W, DMS; Belize bounding box only).
 - **First-run tour, Hurricanes & emergency panel, Android widget/shortcuts/deep links, accessibility pass** — see docs/research/17-improvement-review-2026-10.md for status and what is unverified.
+
+## Android upload signing
+
+Set `BELIZEMAP_ANDROID_KEYSTORE`, `BELIZEMAP_ANDROID_STORE_PASSWORD`,
+`BELIZEMAP_ANDROID_KEY_ALIAS`, and `BELIZEMAP_ANDROID_KEY_PASSWORD` in
+the build environment or private Gradle properties. Use an absolute path
+to the upload keystore. Keep the keystore and credentials outside Git.
+The release build is unsigned if all four values are absent. A partial
+configuration fails the build. Use the configured Android upload key for
+the Play submission and verify the resulting signing certificate.

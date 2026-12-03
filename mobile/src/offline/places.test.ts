@@ -150,3 +150,23 @@ it('shows downloaded nearby categories during a connection failure and uses onli
     list.mockRestore();
   }
 });
+
+
+it('keeps the newest copy of a place when native pack order differs from download order', async () => {
+  const packs = ['newer-overlap', 'older-overlap'].map(id => ({ id }) as OfflinePack);
+  const list = jest.spyOn(OfflineManager, 'getPacks').mockResolvedValue(packs);
+  const place = { ...city, id: 'shared-place', name: 'Central Park', subtitle: 'Old address', kind: 'poi' } satisfies SearchResult;
+  jest.useFakeTimers();
+  try {
+    jest.setSystemTime(new Date('2026-12-01T09:00:00Z'));
+    await saveOfflinePlaces(packs[1].id, [[place]]);
+    jest.setSystemTime(new Date('2026-12-03T09:00:00Z'));
+    const updated = { ...place, subtitle: 'Current address' };
+    await saveOfflinePlaces(packs[0].id, [[updated]]);
+    await expect(searchOfflinePlaces('Central Park', city)).resolves.toEqual([updated]);
+  } finally {
+    await Promise.all(packs.map(pack => removeOfflinePlaces(pack.id)));
+    jest.useRealTimers();
+    list.mockRestore();
+  }
+});

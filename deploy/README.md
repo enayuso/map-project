@@ -63,7 +63,10 @@ python3 scripts/verify_map_release.py --manifest data/releases/2026-12-01
 
 The builder exports POIs into a new Typesense collection. Each candidate
 stores its source checksum, source timestamp, Overture release and search
-collection. Candidate ports default to 3300 for tiles, 8302 for routing and
+collection. It copies the Martin config, satellite archive, glyph fonts,
+water geometry, display-line inputs and rendered styles into its own
+`tiles/` directory and records their SHA-256 checksums. Build a fresh
+candidate before promoting a snapshot created with the old shared mounts. Candidate ports default to 3300 for tiles, 8302 for routing and
 8382 for geocoding. Set `MAP_TILE_PORT`, `MAP_ROUTE_PORT`, and
 `MAP_GEOCODER_PORT` to run multiple candidates side-by-side, and pass the
 matching URLs to the verifier.
@@ -84,8 +87,11 @@ python3 scripts/promote_map_release.py data/releases/2026-12-01 \
 ```
 
 Promotion repeats the checks, replays approved edits, and changes the public
-tile, geocoding, routing, and search destinations in one Caddy reload. Keep
-the former candidate and collection available. To roll back, rerun promotion
+tile, geocoding and routing destinations in Caddy. Search always follows
+the `pois_live` Typesense alias, which the promotion and moderation tools
+also use. For an existing edge with a hard-pinned search collection, use
+the promotion command to load the alias-based Caddy config. Keep the
+former candidate and collection available. To roll back, rerun promotion
 against that candidate and its ports. Caddy resumes the last applied routes
 from its persistent configuration volume.
 
@@ -94,3 +100,31 @@ Schedule nightly app database backups with `scripts/backup_db.sh`, run
 documented in those scripts, and monitor `/api/health` and the actual map
 service endpoints. Review new OSM data regularly and publish only when the
 candidate passes. Recheck operator schedules at least every 60 days.
+
+## Sharing release settings
+
+Set `BELIZEMAP_ENVIRONMENT=production`, `BELIZEMAP_SUPPORT_EMAIL` and
+`BELIZEMAP_GOVERNING_JURISDICTION` in the sharing service environment.
+Verify the public Terms, Privacy Policy and Support pages before release.
+Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` to a verified Resend sender
+and test delivery with a release test account. Verification signup and
+resend return a temporary failure if the provider is unavailable.
+
+Apply `scripts/create_location_shares_table.sh` before deploying the
+sharing service, then distribute the app that creates shares at
+`POST /shares/owned`. Clients that already send the owner-token contract
+can still create shares through `POST /shares`. Clients that predate owner
+tokens need an app update to create new shares. Existing legacy codes
+continue to work for viewing until they expire.
+
+For database recovery, first use `scripts/restore_db.sh` with its default
+scratch database. The restore adds the owner-token column to older
+location-share tables in the same transaction as the imported data. Verify
+that the scratch database restored successfully before using the archive
+for recovery. Backups keep the schema for live sharing and omit active
+share rows. Restore invalidates any live-share codes imported from older
+archives so a previously stopped share cannot become visible again.
+
+Set `TRUSTED_PROXIES` to the edge proxy's address or dedicated CIDR. The
+application validates the forwarded address itself. Keep the backend
+reachable only from that proxy and local administration.

@@ -25,7 +25,7 @@
 		path /typesense/collections/pois/documents/search /typesense/collections/pois_live/documents/search
 	}
 	handle @poi_search {
-		rewrite * /collections/{$POI_COLLECTION:pois_live}/documents/search
+		rewrite * /collections/pois_live/documents/search
 		reverse_proxy belize-typesense:8108
 	}
 

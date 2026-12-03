@@ -24,6 +24,8 @@ function locationEvents(): { addListener: (name: string, cb: (e: any) => void) =
 }
 
 let running = false;
+let pendingNavigation: { title: string; text: string } | null = null;
+let notificationPermission: Promise<void> | null = null;
 // After the post-arrival grace period the service is stopped on purpose; don't restart it for the
 // same trip when a later state change calls syncNavNotification again.
 let suppressed = false;
@@ -36,11 +38,13 @@ async function ensureNotificationPermission(): Promise<void> {
   // Android 13+ needs a runtime grant to *show* the notification. The service still runs
   // without it (so guidance keeps working); the notification just stays hidden.
   if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-    try {
-      await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as any);
-    } catch {
-      // not worth failing navigation over
+    if (!notificationPermission) {
+      notificationPermission = Promise.resolve()
+        .then(() => PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS'))
+        .then(() => {}, () => {})
+        .finally(() => { notificationPermission = null; });
     }
+    await notificationPermission;
   }
 }
 
@@ -53,19 +57,30 @@ export async function syncNavNotification(title: string, text: string): Promise<
     return;
   }
   if (Platform.OS !== 'android' || !NavigationNotificationModule || suppressed) return;
-  const key = `${title}|${text}`;
-  const now = Date.now();
-  if (running && (key === lastKey || now - lastAt < MIN_UPDATE_INTERVAL_MS)) return;
-  lastKey = key;
-  lastAt = now;
+  if (pendingNavigation) {
+    pendingNavigation.title = title;
+    pendingNavigation.text = text;
+    return;
+  }
   try {
     if (!running) {
-      running = true;
+      const pending = { title, text };
+      pendingNavigation = pending;
       await ensureNotificationPermission();
-      NavigationNotificationModule.start(title, text);
-    } else {
-      NavigationNotificationModule.update(title, text);
+      if (pendingNavigation !== pending) return;
+      pendingNavigation = null;
+      NavigationNotificationModule.start(pending.title, pending.text);
+      running = true;
+      lastKey = `${pending.title}|${pending.text}`;
+      lastAt = Date.now();
+      return;
     }
+    const key = `${title}|${text}`;
+    const now = Date.now();
+    if (key === lastKey || now - lastAt < MIN_UPDATE_INTERVAL_MS) return;
+    NavigationNotificationModule.update(title, text);
+    lastKey = key;
+    lastAt = now;
   } catch {
     // best-effort polish layered on navigation that works without it
   }
@@ -90,6 +105,7 @@ export function stopNavNotificationAfterArrival(): void {
 
 export function endNavNotification(): void {
   suppressed = false; // a new trip may start the service again
+  pendingNavigation = null;
   lastIntervalMs = 0;
   if (Platform.OS === 'ios') {
     if (running && BackgroundLocationModule) BackgroundLocationModule.stop('navigation');
@@ -118,28 +134,45 @@ export function setKeepScreenOn(on: boolean): void {
 
 // ---- Live location sharing ---------------------------------------------------------------
 
-let sharingRunning = false;
+export async function requirePreciseLocation(prompt = true): Promise<boolean> {
+  if (Platform.OS === 'ios' && BackgroundLocationModule?.authorizePreciseLocation) {
+    return BackgroundLocationModule.authorizePreciseLocation(prompt);
+  }
+  if (Platform.OS !== 'android') return true;
+  const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
+  if (await PermissionsAndroid.check(ACCESS_FINE_LOCATION)) return true;
+  if (!prompt) return false;
+  const result = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+  return result[ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+let sharingRun: object | null = null;
 
 /** Keeps location (and the app process) alive while a share is active, with the app in the background. */
-export async function startSharingKeepAlive(title: string, text: string, shareUrl: string, stopLabel: string): Promise<void> {
-  if (sharingRunning) return;
+export async function startSharingKeepAlive(title: string, text: string, shareUrl: string, ownerToken: string, stopLabel: string): Promise<void> {
+  if (sharingRun) return;
+  const run = {};
+  sharingRun = run;
   if (Platform.OS === 'android' && NavigationNotificationModule) {
-    sharingRunning = true;
-    await ensureNotificationPermission();
     try {
-      NavigationNotificationModule.startSharing(title, text, shareUrl, stopLabel);
+      if (!await requirePreciseLocation(false)) {
+        if (sharingRun === run) sharingRun = null;
+        return;
+      }
+      await ensureNotificationPermission();
+      if (sharingRun !== run) return;
+      NavigationNotificationModule.startSharing(title, text, shareUrl, ownerToken, stopLabel);
     } catch {
-      sharingRunning = false;
+      if (sharingRun === run) sharingRun = null;
     }
   } else if (Platform.OS === 'ios' && BackgroundLocationModule) {
-    sharingRunning = true;
-    BackgroundLocationModule.startSharing(shareUrl);
+    BackgroundLocationModule.startSharing(shareUrl, ownerToken);
   }
 }
 
 export function stopSharingKeepAlive(): void {
-  if (!sharingRunning) return;
-  sharingRunning = false;
+  if (!sharingRun) return;
+  sharingRun = null;
   try {
     if (Platform.OS === 'android') NavigationNotificationModule?.stopSharing();
     else if (Platform.OS === 'ios') BackgroundLocationModule?.stopSharing();
@@ -160,7 +193,7 @@ export function onSharingStopRequested(cb: () => void): () => void {
   const events = locationEvents();
   if (!events) return () => {};
   const sub = events.addListener('SharingStopRequested', () => {
-    sharingRunning = false;
+    sharingRun = null;
     cb();
   });
   return () => sub.remove();
