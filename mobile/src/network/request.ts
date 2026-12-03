@@ -18,6 +18,7 @@ export async function withRequestTimeout<T>(
     timer = setTimeout(() => {
       reject(new Error('Request timed out'));
       controller.abort();
+      controller.abort();
     }, timeoutMs);
   });
   parent?.addEventListener('abort', cancel);

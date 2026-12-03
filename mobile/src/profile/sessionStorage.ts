@@ -1,42 +1,43 @@
-/**
- * Persists the profile session token across app restarts — same
- * lightweight AsyncStorage-backed-single-value pattern as everything else
- * this app persists locally (theme/appearancePreference.ts, favorites.ts).
- *
- * This token is a bearer secret (see sharing/README.md's Profile section):
- * anyone holding it can act as this user against the sharing/ service.
- * AsyncStorage, not Keychain, for the same reason every other per-device
- * secret in this app (nothing else needed real auth until now) has used
- * AsyncStorage — this app has no existing Keychain dependency to build on,
- * and adding one is a real tradeoff (another native module) worth making
- * deliberately, not as a side effect of this feature. Worth revisiting if
- * this app ever handles something more sensitive than a map-app profile.
- */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ACCESSIBLE, getGenericPassword, resetGenericPassword, setGenericPassword } from 'react-native-keychain';
 
-const KEY = 'belizemap:profile-session-token';
+const SERVICE = 'org.belizemap.profile-session';
+const LEGACY_KEY = 'belizemap:profile-session-token';
+let previousWrite = Promise.resolve();
 
-export async function getStoredSessionToken(): Promise<string | null> {
-  try {
-    return await AsyncStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
+// An expired-session cleanup and a new login may overlap while native writes complete.
+function changeStoredSession<T>(change: () => Promise<T>): Promise<T> {
+  const pending = previousWrite.then(change);
+  previousWrite = pending.then(() => undefined, () => undefined);
+  return pending;
 }
 
-export async function setStoredSessionToken(token: string): Promise<void> {
-  try {
-    await AsyncStorage.setItem(KEY, token);
-  } catch {
-    // Best-effort — losing this just means being signed out next launch,
-    // not a real failure (the user can just sign in again).
-  }
+async function writeToken(token: string): Promise<void> {
+  const saved = await setGenericPassword('BelizeMap', token, {
+    service: SERVICE,
+    accessible: ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  });
+  if (!saved) throw new Error('Could not save the session.');
+  await AsyncStorage.removeItem(LEGACY_KEY);
 }
 
-export async function clearStoredSessionToken(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(KEY);
-  } catch {
-    // Best-effort, same reasoning as above.
-  }
+export function getStoredSessionToken(): Promise<string | null> {
+  return changeStoredSession(async () => {
+    const credentials = await getGenericPassword({ service: SERVICE });
+    if (credentials) return credentials.password;
+    const legacy = await AsyncStorage.getItem(LEGACY_KEY);
+    if (legacy) await writeToken(legacy);
+    return legacy;
+  });
+}
+
+export function setStoredSessionToken(token: string): Promise<void> {
+  return changeStoredSession(() => writeToken(token));
+}
+
+export function clearStoredSessionToken(): Promise<void> {
+  return changeStoredSession(async () => {
+    await AsyncStorage.removeItem(LEGACY_KEY);
+    await resetGenericPassword({ service: SERVICE });
+  });
 }

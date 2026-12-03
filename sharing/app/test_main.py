@@ -35,13 +35,15 @@ BELIZE_CITY = {"lat": 17.4995, "lon": -88.19}
 
 
 @pytest.fixture(autouse=True)
-def reset_rate_limits():
+def reset_rate_limits(monkeypatch):
     # This suite fires many requests in a few seconds — reset the
     # limiter's own in-memory counters before every test so main.py's
     # real (deliberately tight) rate limits don't turn into test-suite
     # flakiness for anything other than the one test that means to
     # exercise them.
     app.state.limiter.reset()
+    monkeypatch.setattr(main, "email_delivery_configured", lambda: True)
+    monkeypatch.setattr(main, "send_account_code", lambda *_args: None)
     yield
 
 

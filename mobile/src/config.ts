@@ -16,8 +16,9 @@
 export const APP_VERSION = '0.0.1';
 
 // The release bundle replaces this object from validated build settings.
-const release = { origin: '', searchKey: '' };
+const release = { origin: '', searchKey: '', appleSignIn: false };
 export const PRODUCTION_ORIGIN = release.origin;
+export const APPLE_SIGN_IN_ENABLED = release.appleSignIn;
 export const BACKEND_HOST = '127.0.0.1';
 
 const service = (devPort: number, prefix: string) =>

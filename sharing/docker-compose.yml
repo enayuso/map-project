@@ -42,6 +42,12 @@ services:
       BELIZEMAP_GOVERNING_JURISDICTION: ${BELIZEMAP_GOVERNING_JURISDICTION:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      BELIZEMAP_DEV_LOG_EMAIL_CODES: ${BELIZEMAP_DEV_LOG_EMAIL_CODES:-}
+      APPLE_BUNDLE_ID: ${APPLE_BUNDLE_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+      APPLE_TOKEN_ENCRYPTION_KEY: ${APPLE_TOKEN_ENCRYPTION_KEY:-}
     ports:
       # Bound to loopback only — see backend/docker-compose.yml's own
       # comment on this; same reasoning applies to every service's ports.

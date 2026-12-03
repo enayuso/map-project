@@ -106,9 +106,30 @@ candidate passes. Recheck operator schedules at least every 60 days.
 Set `BELIZEMAP_ENVIRONMENT=production`, `BELIZEMAP_SUPPORT_EMAIL` and
 `BELIZEMAP_GOVERNING_JURISDICTION` in the sharing service environment.
 Verify the public Terms, Privacy Policy and Support pages before release.
-Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` to a verified Resend sender
-and test delivery with a release test account. Verification signup and
-resend return a temporary failure if the provider is unavailable.
+
+Before switching the sharing API version, run `scripts/create_profiles_table.sh`.
+It is safe to re-run and upgrades existing accounts and session tokens in
+place. Keep old account writers stopped during the schema and API switch.
+Existing mobile sessions continue to work within the new 30-day lifetime.
+Keep the scheduled purge to clean up expired sessions and account codes.
+
+Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` using a
+[verified Resend domain](https://resend.com/docs/dashboard/domains/introduction).
+Check `/api/auth/options` through the public origin and complete signup,
+verification, recovery, logout and deletion with an authorized test inbox.
+For local development only, `BELIZEMAP_DEV_LOG_EMAIL_CODES=1` allows synthetic
+codes to be read from the service log without an email provider.
+
+Optional Sign in with Apple on iOS requires a provisioned App ID with
+[the Apple capability](https://developer.apple.com/documentation/xcode/configuring-sign-in-with-apple)
+and the matching `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and
+`APPLE_PRIVATE_KEY` on the sharing server. Set
+`APPLE_TOKEN_ENCRYPTION_KEY` to a Fernet key generated with
+`python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'`
+and retain it securely for revocation of previously issued tokens.
+Set `BELIZEMAP_APPLE_SIGN_IN=1` for the iOS release bundle only after the
+capability and server are configured. Verify signup, returning sign-in and
+account deletion on a provisioned device before enabling it publicly.
 
 Apply `scripts/create_location_shares_table.sh` before deploying the
 sharing service, then distribute the app that creates shares at
@@ -121,9 +142,11 @@ For database recovery, first use `scripts/restore_db.sh` with its default
 scratch database. The restore adds the owner-token column to older
 location-share tables in the same transaction as the imported data. Verify
 that the scratch database restored successfully before using the archive
-for recovery. Backups keep the schema for live sharing and omit active
-share rows. Restore invalidates any live-share codes imported from older
-archives so a previously stopped share cannot become visible again.
+for recovery. Backups omit live shares, profile sessions and one-time account codes.
+Restore upgrades the account schema and clears sessions and one-time codes
+in the same transaction. Users will need to sign in again. Account details,
+passwords and deletion records reflect the chosen snapshot, so keep account
+traffic paused while reconciling changes made after that backup.
 
 Set `TRUSTED_PROXIES` to the edge proxy's address or dedicated CIDR. The
 application validates the forwarded address itself. Keep the backend

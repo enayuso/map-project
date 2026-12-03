@@ -7,6 +7,10 @@ import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import App from '../App';
 
+jest.mock('react-native-keychain', () => ({
+  getGenericPassword: jest.fn(async () => false),
+}));
+
 test('renders correctly', async () => {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   // async act, not the plain sync callback this test used before — App

@@ -58,7 +58,9 @@ schema without a rework.
 import hashlib
 from html import escape
 from ipaddress import ip_address, ip_network
+import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -68,19 +70,22 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import bcrypt
-import jwt
 import psycopg2
 import psycopg2.errors
 import psycopg2.extras
 from urllib.parse import quote
 import requests
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from apple_auth import AppleAuth
 from app_config import DEFAULTS as CONFIG_DEFAULTS, AppConfig
 from weather_proxy import WeatherProxy, WeatherUnavailable
 
@@ -106,6 +111,28 @@ CODE_ALPHABET = string.ascii_uppercase + string.digits
 
 app = FastAPI(title="Belize Map — Location Sharing")
 weather_proxy = WeatherProxy.from_environment()
+apple_auth = AppleAuth.from_environment()
+account_logger = logging.getLogger(__name__)
+
+
+def is_account_route(path: str) -> bool:
+    return path.startswith("/auth/") or path == "/profile"
+
+
+@app.middleware("http")
+async def account_cache_policy(request: Request, call_next):
+    response = await call_next(request)
+    if is_account_route(request.url.path):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request: Request, exc: RequestValidationError):
+    if is_account_route(request.url.path):
+        return JSONResponse({"detail": "Check the information you entered."}, status_code=422)
+    return await request_validation_exception_handler(request, exc)
+
 
 # --- Deployment settings (see deploy/README.md) ---------------------------------------
 # CORS: the mobile app is not a browser and the /admin console is served by this same
@@ -1206,80 +1233,20 @@ def admin_reject_correction(request: Request, correction_id: int, _admin: None =
         conn.close()
 
 
-APPLE_ISSUER = "https://appleid.apple.com"
-APPLE_KEYS_URL = "https://appleid.apple.com/auth/keys"
-# The app's real bundle id (confirmed via `xcrun simctl listapps` against
-# the running Simulator) — Sign in with Apple's identity token sets `aud`
-# to this, and rejecting anything else is what stops a token minted for a
-# *different* app from being replayed against this service.
-APPLE_BUNDLE_ID = os.environ.get("APPLE_BUNDLE_ID", "org.reactjs.native.example.BelizeMap")
-# Apple rotates its signing keys infrequently — refetching on every sign-in
-# would be one avoidable outbound request per login for keys that are, in
-# practice, stable for days at a time. A process-local cache with a plain
-# TTL (no need for anything fancier — this service is one process, same
-# reasoning as the in-memory rate limiter above) keeps that cost near zero
-# while still picking up a real rotation within a day.
-APPLE_KEYS_CACHE_TTL = timedelta(hours=24)
-_apple_keys_cache: dict | None = None
-_apple_keys_fetched_at: datetime | None = None
+SESSION_TTL = timedelta(days=30)
 
 
-def get_apple_public_keys() -> dict:
-    global _apple_keys_cache, _apple_keys_fetched_at
-    now = datetime.now(timezone.utc)
-    if _apple_keys_cache is None or _apple_keys_fetched_at is None or now - _apple_keys_fetched_at > APPLE_KEYS_CACHE_TTL:
-        resp = requests.get(APPLE_KEYS_URL, timeout=10)
-        resp.raise_for_status()
-        _apple_keys_cache = {key["kid"]: key for key in resp.json()["keys"]}
-        _apple_keys_fetched_at = now
-    return _apple_keys_cache
+def session_digest(token: str) -> str:
+    return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def verify_apple_identity_token(identity_token: str) -> str:
-    """Verifies a Sign in with Apple identity token against Apple's own
-    published public keys and returns the stable per-app user id (the
-    `sub` claim) — the only thing this service uses to identify a user,
-    never the token's (optional, and possibly-relayed) email claim.
-    Raises HTTPException(401) for anything that doesn't check out: wrong
-    signature, wrong audience/issuer, or expired — deliberately not more
-    specific than that in the response, so a malformed/forged token can't
-    be used to probe which specific check it failed."""
-    try:
-        unverified_header = jwt.get_unverified_header(identity_token)
-        kid = unverified_header.get("kid")
-        keys = get_apple_public_keys()
-        jwk = keys.get(kid)
-        if jwk is None:
-            # A real rotation could plausibly land here — refresh once
-            # before giving up, rather than forcing every currently-signed-
-            # in user to wait out the full cache TTL after a key rotation.
-            global _apple_keys_cache
-            _apple_keys_cache = None
-            keys = get_apple_public_keys()
-            jwk = keys.get(kid)
-        if jwk is None:
-            raise HTTPException(401, "Invalid identity token")
-        public_key = jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(jwk))
-        claims = jwt.decode(
-            identity_token,
-            key=public_key,
-            algorithms=["RS256"],
-            audience=APPLE_BUNDLE_ID,
-            issuer=APPLE_ISSUER,
-        )
-        return claims["sub"]
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(401, "Invalid identity token") from None
-
-
-def generate_session_token() -> str:
-    # Same reasoning as generate_delete_token above — a bearer secret the
-    # app stores and replays, never something a person reads/types, so
-    # secrets.token_urlsafe's full alphabet (not the 6-char share/list
-    # code's constrained one) is the right tool.
-    return secrets.token_urlsafe(32)
+def create_profile_session(cur, profile_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    cur.execute(
+        "INSERT INTO profile_sessions (token, profile_id) VALUES (%s, %s)",
+        (session_digest(token), profile_id),
+    )
+    return token
 
 
 def generate_profile_id() -> str:
@@ -1295,19 +1262,17 @@ def generate_profile_id() -> str:
 # upfront rather than accept a false sense of security.
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 72
+# Give nonexistent accounts the same bcrypt work as incorrect passwords.
+DUMMY_PASSWORD_HASH = bcrypt.hashpw(secrets.token_bytes(32), bcrypt.gensalt()).decode("utf-8")
 
-# Bump this (and the effective date at the top of sharing/data/privacy_
-# policy.html and sharing/data/terms_of_service.html) whenever either
-# document changes in a way that should prompt existing users to
-# re-confirm — recorded per-profile in profiles.terms_version alongside
-# terms_accepted_at, evidence-ready per the Electronic Transactions Act's
-# own logic (see docs/research/15-belize-legal-compliance-audit.md §3.2):
-# proving *which* version of the agreement someone accepted, not just
-# that they tapped something at some point. No re-confirmation flow
-# exists yet for existing users when this changes — a real gap, but out
-# of scope for the first version of this (nothing has ever needed it,
-# since this constant has never changed before now).
-TERMS_VERSION = "2026-09-16"
+
+def validate_password_bytes(value: str) -> str:
+    if len(value.encode("utf-8")) > PASSWORD_MAX_LENGTH:
+        raise ValueError("Password is too long")
+    return value
+
+# Record the version of the signup documents the user accepted.
+TERMS_VERSION = "2026-12-04"
 
 
 def hash_password(password: str) -> str:
@@ -1319,20 +1284,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def get_current_profile_id(authorization: str | None = Header(default=None)) -> str:
-    """FastAPI dependency: resolves a request's `Authorization: Bearer
-    <sessionToken>` header to the profile id it belongs to, or raises 401.
-    Every profile-mutating endpoint below depends on this rather than
-    trusting an id the client could otherwise just pass in the body —
-    the session token is the only thing that proves who's asking.
-
-    Joins through to profiles and requires deleted_at IS NULL rather than
-    just checking profile_sessions on its own — today that's provably
-    redundant (delete_profile deletes every session for a profile in the
-    exact same transaction that sets deleted_at, so a session row for a
-    soft-deleted profile can never exist once that transaction commits),
-    but it turns "a valid session can never belong to a deleted profile"
-    from a fact that happens to be true because nothing else currently
-    violates it into one Postgres itself enforces on every call."""
+    """Resolve a live, unexpired session to its profile."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing or malformed Authorization header")
     token = authorization.removeprefix("Bearer ")
@@ -1342,8 +1294,9 @@ def get_current_profile_id(authorization: str | None = Header(default=None)) -> 
             cur.execute(
                 "SELECT profile_sessions.profile_id FROM profile_sessions "
                 "JOIN profiles ON profiles.id = profile_sessions.profile_id "
-                "WHERE profile_sessions.token = %s AND profiles.deleted_at IS NULL",
-                (token,),
+                "WHERE profile_sessions.token = %s AND profiles.deleted_at IS NULL "
+                "AND profile_sessions.created_at > now() - %s",
+                (session_digest(token), SESSION_TTL),
             )
             row = cur.fetchone()
             if not row:
@@ -1373,124 +1326,96 @@ def generate_default_nickname() -> str:
     return f"Explorer {secrets.randbelow(9000) + 1000}"
 
 
-# Email verification (added 2026-09-15, same day as email/password itself)
-# — a 6-digit code, not a clickable link: this app has no hosted web page
-# to land a link on and no deep-linking set up, so a code the user reads
-# from their inbox and types back into the app is the simpler fit, not
-# just the more common one.
-EMAIL_VERIFICATION_TTL = timedelta(minutes=15)
-# Caps guesses against a 6-digit code (1,000,000 possibilities) within its
-# own lifetime — VERIFY_LIMIT's 5/minute already slows this a lot, but a
-# per-code attempt cap is a second, independent backstop that survives
-# even if someone found a way around the per-IP rate limit (a botnet, a
-# rotating proxy) — the code becomes unusable after this many wrong
-# guesses regardless of where the requests came from.
+EMAIL_CODE_TTL = timedelta(minutes=15)
 MAX_VERIFY_ATTEMPTS = 5
-
-# A second, independent budget on top of MAX_VERIFY_ATTEMPTS — researched
-# from a production reference (the reference system's own magic-link/code system, see
-# mobile/README.md's Profile section) rather than invented from scratch.
-# MAX_VERIFY_ATTEMPTS alone has a real hole: request a fresh code (which
-# resets the per-code counter) and the previous wrong guesses are forgotten
-# — repeat indefinitely and the per-code cap never actually stops anything.
-# This tracks wrong guesses *cumulatively per email*, in a rolling window
-# that only the wall clock resets, independent of how many codes were
-# issued or resent within it — closing that hole at the root rather than
-# tightening the per-code number further (which wouldn't help; the hole is
-# that resetting is possible at all, not that 5 is too generous).
-EMAIL_CODE_ATTEMPT_WINDOW = timedelta(minutes=15)
 EMAIL_CODE_ATTEMPT_BUDGET = 10
-
-# Caps how many times *one* code can be resent (emailed again unchanged)
-# and enforces a cooldown between resends — independent of, and checked
-# before, MAX_VERIFY_ATTEMPTS/EMAIL_CODE_ATTEMPT_BUDGET above. See
-# issue_verification_code's own comment for why a resend reuses the
-# existing code rather than minting a new one.
 MAX_CODE_SENDS = 5
 CODE_RESEND_COOLDOWN = timedelta(seconds=30)
-
-# Resend (https://resend.com) — chosen after checking current free-tier
-# options: 3,000 emails/month, permanently free (not a trial), a plain
-# HTTP API needing no new Python dependency (requests, already added for
-# Apple's JWKS fetch, is enough). Real caveat, confirmed before assuming
-# it: without verifying your own domain with Resend, its shared
-# onboarding@resend.dev sender can only deliver to the email address the
-# Resend account itself signed up with — not to arbitrary real users. Fine
-# for dev/testing (this project's current stated scope for the whole
-# profile feature); real delivery to real users needs that domain
-# verification step later, done in your own Resend account, not something
-# committable to this repo.
-RESEND_API_KEY = os.environ.get("RESEND_API_KEY")
+RESET_RESEND_COOLDOWN = timedelta(minutes=1)
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
 RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "").strip()
+DEV_LOG_EMAIL_CODES = not PRODUCTION and os.environ.get("BELIZEMAP_DEV_LOG_EMAIL_CODES") == "1"
+Language = Literal["en", "es"]
 
 
-def generate_verification_code() -> str:
-    # secrets.randbelow, not random — this code is a real (if short-lived)
-    # access credential, same reasoning as every other secrets.choice/
-    # token_urlsafe use in this file. Zero-padded to 6 digits — a code
-    # like "004821" is exactly as valid as "984821", both equally likely.
-    return f"{secrets.randbelow(1_000_000):06d}"
-
-
-def send_verification_email(to_email: str, code: str) -> None:
-    """Raise on a failed send so the caller's transaction can be retried."""
-    if not RESEND_API_KEY and not PRODUCTION:
-        print(f"[dev-fallback] email verification code for {to_email}: {code}")
-        return
+def email_delivery_configured() -> bool:
+    if DEV_LOG_EMAIL_CODES and not RESEND_API_KEY:
+        return True
     sender = RESEND_FROM_EMAIL or ("onboarding@resend.dev" if not PRODUCTION else "")
-    if not RESEND_API_KEY or not sender or (PRODUCTION and "@resend.dev" in sender.lower()):
-        raise HTTPException(503, "Email verification is temporarily unavailable")
+    return bool(RESEND_API_KEY and sender and (not PRODUCTION or "@resend.dev" not in sender.lower()))
+
+
+def require_email_delivery() -> None:
+    if not email_delivery_configured():
+        raise HTTPException(503, "Account email is temporarily unavailable.")
+
+
+def send_account_code(email: str, code: str, purpose: Literal["verification", "reset"], language: Language) -> None:
+    require_email_delivery()
+    if DEV_LOG_EMAIL_CODES and not RESEND_API_KEY:
+        print(f"[dev-email] {purpose} code for {email}: {code}", flush=True)
+        return
+    if language == "es":
+        action = "verificar tu correo" if purpose == "verification" else "restablecer tu contraseña"
+        subject = f"Código para {action} en BelizeMap"
+        message = f"Tu código para {action} es {code}. Vence en 15 minutos. No compartas este código."
+    else:
+        action = "email verification" if purpose == "verification" else "password reset"
+        subject = f"Your BelizeMap {action} code"
+        message = f"Your {action} code is {code}. It expires in 15 minutes. Do not share this code."
     try:
-        resp = requests.post(
+        response = requests.post(
             "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {RESEND_API_KEY}"},
             json={
-                "from": sender,
-                "to": [to_email],
-                "subject": "Your Belize Map verification code",
-                "text": f"Your verification code is {code}. It expires in 15 minutes.",
+                "from": RESEND_FROM_EMAIL or "onboarding@resend.dev",
+                "to": [email],
+                "subject": subject,
+                "text": message,
             },
-            timeout=10,
+            timeout=8,
             allow_redirects=False,
         )
-        if not 200 <= resp.status_code < 300:
-            raise HTTPException(503, "Could not send the verification email. Try again later.")
+        if 200 <= response.status_code < 300:
+            return
+        account_logger.warning("Account mail provider rejected %s delivery (HTTP %s)", purpose, response.status_code)
     except requests.RequestException:
-        raise HTTPException(503, "Could not send the verification email. Try again later.") from None
+        account_logger.warning("Account mail provider unreachable during %s delivery", purpose)
+    raise HTTPException(503, "Could not send the email. Try again later.")
 
 
-def issue_verification_code(cur, profile_id: str, email: str) -> None:
-    """Generates a genuinely fresh code — new value, attempts and
-    send_count both reset — replacing any previous pending code for this
-    profile. Used for a signup's very first code, and for a resend when
-    the previous code had already expired (or never existed). Takes an
-    open cursor rather than its own connection so callers can do this as
-    part of their own transaction.
-
-    Deliberately NOT used for resending a code that's still valid — see
-    resend_verification, which reuses the existing code instead of calling
-    this. Rotating the code on every resend (an earlier version of this
-    function did exactly that) quietly resets `attempts` too, letting a
-    resend-then-retry loop bypass MAX_VERIFY_ATTEMPTS as many times as
-    resends are allowed.
-
-    window_started_at/window_attempts are deliberately left untouched here
-    (not listed in the ON CONFLICT SET) — seeing EMAIL_CODE_ATTEMPT_BUDGET's
-    own comment for why that cumulative counter is scoped to wall-clock
-    time, not to any one code's lifecycle: resetting it on every fresh
-    code would reopen the exact hole that counter exists to close."""
-    code = generate_verification_code()
+def issue_verification_code(cur, profile_id: str, email: str, language: Language, pending=None) -> None:
     now = datetime.now(timezone.utc)
-    expires_at = now + EMAIL_VERIFICATION_TTL
+    same_window = pending and now < pending["window_started_at"] + EMAIL_CODE_TTL
+    code = f"{secrets.randbelow(1_000_000):06d}"
     cur.execute(
-        "INSERT INTO email_verification_codes (profile_id, code, expires_at, attempts, send_count, last_sent_at) "
-        "VALUES (%s, %s, %s, 0, 1, %s) "
-        "ON CONFLICT (profile_id) DO UPDATE SET "
-        "code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, attempts = 0, "
-        "send_count = 1, last_sent_at = EXCLUDED.last_sent_at",
-        (profile_id, code, expires_at, now),
+        """
+        INSERT INTO email_verification_codes
+          (profile_id, code, expires_at, attempts, send_count, last_sent_at, window_started_at, window_attempts)
+        VALUES (%s, %s, %s, 0, %s, %s, %s, %s)
+        ON CONFLICT (profile_id) DO UPDATE SET
+          code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, attempts = 0,
+          send_count = EXCLUDED.send_count, last_sent_at = EXCLUDED.last_sent_at,
+          window_started_at = EXCLUDED.window_started_at, window_attempts = EXCLUDED.window_attempts
+        """,
+        (
+            profile_id, hash_password(code), now + EMAIL_CODE_TTL,
+            pending["send_count"] + 1 if same_window else 1, now,
+            pending["window_started_at"] if same_window else now,
+            pending["window_attempts"] if same_window else 0,
+        ),
     )
-    send_verification_email(email, code)
+    send_account_code(email, code, "verification", language)
+
+
+@app.get("/auth/options")
+@limiter.limit(STATIC_LIMIT)
+def get_auth_options(request: Request):
+    return {
+        "emailSignup": (not PRODUCTION or LEGAL_INFO_READY) and email_delivery_configured(),
+        "emailRecovery": email_delivery_configured(),
+        "appleSignIn": (not PRODUCTION or LEGAL_INFO_READY) and apple_auth.enabled,
+    }
 
 
 # Shared by SignupBody's field_validator below and sign_in_with_apple's own
@@ -1508,54 +1433,40 @@ TERMS_NOT_ACCEPTED_MESSAGE = "You must accept the Terms of Service and Privacy P
 
 
 class AppleSignInBody(BaseModel):
-    identity_token: str = Field(alias="identityToken", max_length=4096)
-    # Deliberately NOT validated here the way SignupBody's own field below
-    # is — unlike /auth/signup, which always creates a brand-new account,
-    # this same request body serves both a first-ever sign-in (needs to
-    # have accepted) and a returning user's routine sign-in (already
-    # accepted once; nothing to re-confirm, same reasoning as LoginBody).
-    # Pydantic validates before sign_in_with_apple ever runs, before it's
-    # known which case this is — an unconditional check here would
-    # wrongly reject a returning user's sign-in for not re-checking a
-    # box they already checked. sign_in_with_apple itself checks this
-    # field manually, only on the branch that actually creates a profile.
+    identity_token: str = Field(alias="identityToken", min_length=1, max_length=8192)
+    authorization_code: str = Field(alias="authorizationCode", min_length=1, max_length=2048)
+    nonce: str = Field(min_length=1, max_length=80)
+    challenge: str = Field(min_length=1, max_length=512)
     terms_accepted: bool = Field(alias="termsAccepted")
-
-    class Config:
-        populate_by_name = True
 
 
 class SignupBody(BaseModel):
     email: EmailStr
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
     terms_accepted: bool = Field(alias="termsAccepted")
+    language: Language = "en"
 
-    class Config:
-        populate_by_name = True
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_password_bytes(value)
 
     @field_validator("terms_accepted")
     @classmethod
-    def _validate_terms_accepted(cls, v: bool) -> bool:
-        # Every /auth/signup call creates a brand-new account (a returning
-        # user calls /auth/login instead, which has no such field at all)
-        # — unlike AppleSignInBody, there's no "might be a returning user"
-        # ambiguity here, so this can safely run unconditionally at the
-        # Pydantic-body level.
-        if not v:
+    def _validate_terms(cls, value: bool) -> bool:
+        if not value:
             raise ValueError(TERMS_NOT_ACCEPTED_MESSAGE)
-        return v
+        return value
 
 
 class LoginBody(BaseModel):
     email: EmailStr
-    # Deliberately not re-enforcing PASSWORD_MIN_LENGTH here — a stored
-    # hash was always created under that rule, so a too-short guess just
-    # fails the hash comparison below like any other wrong password would.
-    # Re-validating length here would only leak, via a 422 vs. 401
-    # difference, that the *format* was wrong before even checking the
-    # database — a smaller signal than a real login oracle, but free to
-    # avoid by just not adding the check.
     password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_password_bytes(value)
 
 
 def _row_to_profile_response(row) -> dict:
@@ -1570,25 +1481,12 @@ def _row_to_profile_response(row) -> dict:
 @app.post("/auth/signup")
 @limiter.limit(AUTH_LIMIT)
 def sign_up(request: Request, body: SignupBody):
-    """Creates a new email/password profile — this app's own first-party
-    account system, added 2026-09-15 specifically so profiles work without
-    the Apple Developer Program's paid membership Sign in with Apple
-    turned out to require (see mobile/README.md's Profile section). Not a
-    replacement for Sign in with Apple below, which stays fully working
-    for whenever that membership exists — just no longer the only way in.
-
-    body.terms_accepted must already be true by the time this runs (see
-    SignupBody's own field_validator) — recorded here as terms_accepted_at/
-    terms_version rather than just trusted-and-discarded, since it's the
-    actual moment (added 2026-09-16) this app has a real electronic
-    agreement with the user at all — see docs/research/15-belize-legal-
-    compliance-audit.md §3.2 for why "the app validated it electronically"
-    was never the real gap; "the app never showed any terms to agree to
-    in the first place" was."""
     require_legal_info()
+    require_email_delivery()
     email = body.email.lower()
     now = datetime.now(timezone.utc)
     profile_id = generate_profile_id()
+    password_hash = hash_password(body.password)
     conn = get_conn()
     try:
         with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -1600,7 +1498,7 @@ def sign_up(request: Request, body: SignupBody):
                 (
                     profile_id,
                     email,
-                    hash_password(body.password),
+                    password_hash,
                     generate_default_nickname(),
                     DEFAULT_AVATAR_EMOJI,
                     now,
@@ -1610,12 +1508,8 @@ def sign_up(request: Request, body: SignupBody):
                 ),
             )
             row = cur.fetchone()
-            token = generate_session_token()
-            cur.execute(
-                "INSERT INTO profile_sessions (token, profile_id, created_at) VALUES (%s, %s, %s)",
-                (token, profile_id, now),
-            )
-            issue_verification_code(cur, profile_id, email)
+            token = create_profile_session(cur, profile_id)
+            issue_verification_code(cur, profile_id, email, body.language)
         return {"sessionToken": token, "profile": _row_to_profile_response(row)}
     except psycopg2.errors.UniqueViolation:
         raise HTTPException(409, "An account with that email already exists") from None
@@ -1629,79 +1523,70 @@ def log_in(request: Request, body: LoginBody):
     email = body.email.lower()
     conn = get_conn()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, password_hash, nickname, avatar_emoji, created_at, email_verified FROM profiles WHERE email = %s",
+                "SELECT id, password_hash, nickname, avatar_emoji, created_at, email_verified "
+                "FROM profiles WHERE email = %s AND deleted_at IS NULL",
                 (email,),
             )
             row = cur.fetchone()
-        # The exact same failure for "no such email" and "right email,
-        # wrong password" — confirming which one it was would let an
-        # attacker enumerate registered emails one guess at a time. A
-        # profile that signed up via Apple only (password_hash is null)
-        # correctly falls into this same generic rejection, not a crash.
-        if not row or not row["password_hash"] or not verify_password(body.password, row["password_hash"]):
-            raise HTTPException(401, "Incorrect email or password")
-        now = datetime.now(timezone.utc)
-        token = generate_session_token()
-        with conn, conn.cursor() as cur:
+            password_hash = row["password_hash"] if row and row["password_hash"] else DUMMY_PASSWORD_HASH
+            if not verify_password(body.password, password_hash) or not row or not row["password_hash"]:
+                raise HTTPException(401, "Incorrect email or password")
+            # Lock and recheck after bcrypt so a concurrent reset or deletion
+            # cannot issue a fresh session for credentials that were revoked.
             cur.execute(
-                "INSERT INTO profile_sessions (token, profile_id, created_at) VALUES (%s, %s, %s)",
-                (token, row["id"], now),
+                "SELECT id FROM profiles WHERE id = %s AND password_hash = %s AND deleted_at IS NULL FOR UPDATE",
+                (row["id"], password_hash),
             )
+            if cur.fetchone() is None:
+                raise HTTPException(401, "Incorrect email or password")
+            token = create_profile_session(cur, row["id"])
         return {"sessionToken": token, "profile": _row_to_profile_response(row)}
     finally:
         conn.close()
 
 
+@app.post("/auth/apple/challenge")
+@limiter.limit(AUTH_LIMIT)
+def get_apple_challenge(request: Request):
+    return apple_auth.challenge()
+
+
 @app.post("/auth/apple")
 @limiter.limit(AUTH_LIMIT)
 def sign_in_with_apple(request: Request, body: AppleSignInBody):
-    """Verifies the identity token Apple's own native Sign in with Apple
-    flow returned to the client, then either finds the matching profile
-    or creates one on the spot — there's no separate "create account"
-    step; the first successful sign-in *is* account creation, same as the
-    real Sign in with Apple UX everywhere else it's used.
-
-    body.terms_accepted is only relevant on the account-creation branch
-    below (an existing profile signing back in doesn't need to re-confirm
-    anything — see AppleSignInBody's own comment) but the client sends it
-    unconditionally, since it can't know in advance whether this
-    particular sign-in will turn out to be a first-time one."""
-    apple_user_id = verify_apple_identity_token(body.identity_token)
+    apple_user_id = apple_auth.authenticate_challenge(body.identity_token, body.nonce, body.challenge)
     now = datetime.now(timezone.utc)
     conn = get_conn()
     try:
         with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # There may be no row to lock during two concurrent first sign-ins.
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("apple:" + apple_user_id,))
             cur.execute(
-                "SELECT id, nickname, avatar_emoji, created_at, email_verified FROM profiles WHERE apple_user_id = %s",
+                "SELECT id, nickname, avatar_emoji, created_at, email_verified "
+                "FROM profiles WHERE apple_user_id = %s FOR UPDATE",
                 (apple_user_id,),
             )
             row = cur.fetchone()
             if row is None:
-                # Only reached on a genuinely first-ever sign-in for this
-                # Apple user id — exactly where this actually needs to be
-                # checked (see AppleSignInBody's own comment for why it
-                # can't run at the Pydantic-body level here). HTTPException,
-                # not ValueError — this runs inside the route function
-                # itself, not a Pydantic validator.
                 if not body.terms_accepted:
                     raise HTTPException(422, TERMS_NOT_ACCEPTED_MESSAGE)
                 require_legal_info()
-                profile_id = generate_profile_id()
+            refresh_token = apple_auth.exchange(body.authorization_code, apple_user_id)
+            if row is None:
                 cur.execute(
-                    "INSERT INTO profiles (id, apple_user_id, nickname, avatar_emoji, created_at, updated_at, "
-                    "terms_accepted_at, terms_version) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
+                    "INSERT INTO profiles (id, apple_user_id, apple_refresh_token, nickname, avatar_emoji, "
+                    "created_at, updated_at, terms_accepted_at, terms_version) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
                     "RETURNING id, nickname, avatar_emoji, created_at, email_verified",
-                    (profile_id, apple_user_id, generate_default_nickname(), DEFAULT_AVATAR_EMOJI, now, now, now, TERMS_VERSION),
+                    (generate_profile_id(), apple_user_id, refresh_token, generate_default_nickname(),
+                     DEFAULT_AVATAR_EMOJI, now, now, now, TERMS_VERSION),
                 )
                 row = cur.fetchone()
-            token = generate_session_token()
-            cur.execute(
-                "INSERT INTO profile_sessions (token, profile_id, created_at) VALUES (%s, %s, %s)",
-                (token, row["id"], now),
-            )
+            else:
+                cur.execute("UPDATE profiles SET apple_refresh_token = %s WHERE id = %s", (refresh_token, row["id"]))
+            token = create_profile_session(cur, row["id"])
         return {"sessionToken": token, "profile": _row_to_profile_response(row)}
     finally:
         conn.close()
@@ -1724,7 +1609,7 @@ def sign_out(request: Request, authorization: str | None = Header(default=None))
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
-            cur.execute("DELETE FROM profile_sessions WHERE token = %s", (token,))
+            cur.execute("DELETE FROM profile_sessions WHERE token = %s", (session_digest(token),))
         return {"ok": True}
     finally:
         conn.close()
@@ -1814,68 +1699,48 @@ def update_profile(request: Request, body: UpdateProfileBody, profile_id: str = 
         conn.close()
 
 
+class ResendVerificationBody(BaseModel):
+    language: Language = "en"
+
+
+def lock_email_profile(cur, profile_id: str):
+    cur.execute(
+        "SELECT email, email_verified FROM profiles WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
+        (profile_id,),
+    )
+    row = cur.fetchone()
+    if not row or not row["email"]:
+        raise HTTPException(404, "Email profile not found.")
+    return row
+
+
 @app.post("/auth/resend-verification")
 @limiter.limit(VERIFY_LIMIT)
-def resend_verification(request: Request, profile_id: str = Depends(get_current_profile_id)):
+def resend_verification(request: Request, body: ResendVerificationBody | None = None,
+                        profile_id: str = Depends(get_current_profile_id)):
+    require_email_delivery()
     conn = get_conn()
     try:
         with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            # AND deleted_at IS NULL — same narrow-race reasoning as
-            # get_profile's own comment.
-            cur.execute(
-                "SELECT email, email_verified FROM profiles WHERE id = %s AND deleted_at IS NULL",
-                (profile_id,),
-            )
-            row = cur.fetchone()
-            if not row:
-                raise HTTPException(404, "Profile not found")
-            if not row["email"]:
-                # An Apple-only profile has no email at all — nothing to
-                # verify, so nothing to resend either.
-                raise HTTPException(400, "This profile has no email to verify")
+            row = lock_email_profile(cur, profile_id)
             if row["email_verified"]:
-                # Not an error — the mobile UI only shows a resend button
-                # while unverified, but a stale button tap (verified in the
-                # meantime, e.g. from another device) shouldn't surface as
-                # a failure.
                 return {"ok": True}
-
-            cur.execute(
-                "SELECT code, expires_at, send_count, last_sent_at FROM email_verification_codes WHERE profile_id = %s",
-                (profile_id,),
-            )
+            cur.execute("SELECT * FROM email_verification_codes WHERE profile_id = %s", (profile_id,))
             pending = cur.fetchone()
             now = datetime.now(timezone.utc)
-
-            if pending and now <= pending["expires_at"]:
-                # A still-valid code exists — resend that exact code
-                # rather than minting a new one (see
-                # issue_verification_code's own comment for why: rotating
-                # it here would reset `attempts` too, letting a resend-
-                # then-retry loop bypass MAX_VERIFY_ATTEMPTS indefinitely).
-                # This resend gets its own, separate limits instead.
-                if now - pending["last_sent_at"] < CODE_RESEND_COOLDOWN:
+            if pending and now < pending["window_started_at"] + EMAIL_CODE_TTL:
+                if now < pending["last_sent_at"] + CODE_RESEND_COOLDOWN:
                     raise HTTPException(429, "Please wait a moment before requesting another code")
-                if pending["send_count"] >= MAX_CODE_SENDS:
-                    raise HTTPException(400, "Too many resend requests for this code — wait for it to expire, then request a new one")
-                cur.execute(
-                    "UPDATE email_verification_codes SET send_count = send_count + 1, last_sent_at = %s WHERE profile_id = %s",
-                    (now, profile_id),
-                )
-                send_verification_email(row["email"], pending["code"])
-            else:
-                # No pending code, or the previous one genuinely expired —
-                # a real fresh start (new code, reset per-code attempts and
-                # send_count; the cumulative per-email window below is
-                # untouched, on purpose, by issue_verification_code).
-                issue_verification_code(cur, profile_id, row["email"])
+                if pending["send_count"] >= MAX_CODE_SENDS or pending["window_attempts"] >= EMAIL_CODE_ATTEMPT_BUDGET:
+                    raise HTTPException(429, "Too many code requests or attempts. Try again later.")
+            issue_verification_code(cur, profile_id, row["email"], body.language if body else "en", pending)
         return {"ok": True}
     finally:
         conn.close()
 
 
 class VerifyEmailBody(BaseModel):
-    code: str = Field(pattern=r"^\d{6}$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 @app.post("/auth/verify-email")
@@ -1883,60 +1748,157 @@ class VerifyEmailBody(BaseModel):
 def verify_email(request: Request, body: VerifyEmailBody, profile_id: str = Depends(get_current_profile_id)):
     conn = get_conn()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT code, expires_at, attempts, window_started_at, window_attempts "
-                "FROM email_verification_codes WHERE profile_id = %s",
-                (profile_id,),
-            )
+        rejected = False
+        with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            row = lock_email_profile(cur, profile_id)
+            if row["email_verified"]:
+                return {"ok": True}
+            cur.execute("SELECT * FROM email_verification_codes WHERE profile_id = %s", (profile_id,))
             pending = cur.fetchone()
-        if not pending:
-            raise HTTPException(400, "No pending verification code — request a new one")
-
-        now = datetime.now(timezone.utc)
-        window_attempts = pending["window_attempts"]
-
-        # The cumulative per-email budget is scoped to wall-clock time, not
-        # to this one code — reset it (its own commit, before any of the
-        # checks below that might raise) once the window has genuinely
-        # elapsed, same "don't let a later raise roll this back" reasoning
-        # as the wrong-code branch further down.
-        if now - pending["window_started_at"] > EMAIL_CODE_ATTEMPT_WINDOW:
-            window_attempts = 0
-            with conn, conn.cursor() as cur:
+            now = datetime.now(timezone.utc)
+            if not pending or now >= pending["expires_at"]:
+                raise HTTPException(400, "That code expired — request a new one")
+            window_ends_at = pending["window_started_at"] + EMAIL_CODE_TTL
+            window_attempts = pending["window_attempts"] if now < window_ends_at else 0
+            if window_attempts >= EMAIL_CODE_ATTEMPT_BUDGET:
+                raise HTTPException(429, "Too many code requests or attempts. Try again later.")
+            if pending["attempts"] >= MAX_VERIFY_ATTEMPTS:
+                raise HTTPException(400, "Too many attempts — request a new code")
+            saved_code = pending["code"]
+            # Pending codes created before this migration remain usable for their original lifetime.
+            matches = verify_password(body.code, saved_code) if saved_code.startswith("$2") else secrets.compare_digest(body.code, saved_code)
+            if matches:
+                cur.execute("UPDATE profiles SET email_verified = TRUE, updated_at = now() WHERE id = %s", (profile_id,))
+                cur.execute("DELETE FROM email_verification_codes WHERE profile_id = %s", (profile_id,))
+            else:
                 cur.execute(
-                    "UPDATE email_verification_codes SET window_started_at = %s, window_attempts = 0 WHERE profile_id = %s",
-                    (now, profile_id),
+                    "UPDATE email_verification_codes SET attempts = attempts + 1, window_attempts = %s, "
+                    "window_started_at = %s, send_count = %s WHERE profile_id = %s",
+                    (
+                        window_attempts + 1,
+                        pending["window_started_at"] if now < window_ends_at else now,
+                        pending["send_count"] if now < window_ends_at else 0,
+                        profile_id,
+                    ),
                 )
-
-        # Checked before the per-code cap below: this is the *outer*,
-        # more restrictive budget (see EMAIL_CODE_ATTEMPT_BUDGET's own
-        # comment) — once it's spent, a fresh code doesn't help, so the
-        # message says so explicitly rather than the per-code message's
-        # "request a new code," which would be true but useless advice here.
-        if window_attempts >= EMAIL_CODE_ATTEMPT_BUDGET:
-            raise HTTPException(400, "Too many incorrect attempts recently — wait a while before trying again")
-        if pending["attempts"] >= MAX_VERIFY_ATTEMPTS:
-            raise HTTPException(400, "Too many attempts — request a new code")
-        if now > pending["expires_at"]:
-            raise HTTPException(400, "That code expired — request a new one")
-        if body.code != pending["code"]:
-            # Committed in its own block, separate from the HTTPException
-            # raised right after — raising *inside* a `with conn:` block
-            # rolls the whole thing back, which would silently discard
-            # these increments along with it. The success path below has
-            # no such problem (nothing raises after its writes), but this
-            # one does, so it gets the extra care.
-            with conn, conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE email_verification_codes SET attempts = attempts + 1, window_attempts = window_attempts + 1 "
-                    "WHERE profile_id = %s",
-                    (profile_id,),
-                )
+                rejected = True
+        if rejected:
             raise HTTPException(400, "Incorrect code")
-        with conn, conn.cursor() as cur:
-            cur.execute("UPDATE profiles SET email_verified = TRUE WHERE id = %s", (profile_id,))
-            cur.execute("DELETE FROM email_verification_codes WHERE profile_id = %s", (profile_id,))
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+class PasswordResetRequestBody(BaseModel):
+    email: EmailStr
+    language: Language = "en"
+
+
+class PasswordResetBody(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^[0-9]{8}$")
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_password_bytes(value)
+
+
+def find_password_profile(cur, email: str):
+    cur.execute(
+        "SELECT id FROM profiles WHERE email = %s AND password_hash IS NOT NULL AND deleted_at IS NULL FOR UPDATE",
+        (email,),
+    )
+    return cur.fetchone()
+
+
+def deliver_password_reset(email: str, language: Language) -> None:
+    # The public response is already sent, so database and mail timing cannot reveal
+    # whether the address belongs to an account. Serialize changes per account.
+    conn = None
+    try:
+        conn = get_conn()
+        with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            profile = find_password_profile(cur, email)
+            if profile is None:
+                return
+            profile_id = profile["id"]
+            cur.execute("SELECT * FROM password_reset_codes WHERE profile_id = %s", (profile_id,))
+            pending = cur.fetchone()
+            now = datetime.now(timezone.utc)
+            same_window = pending and now < pending["window_started_at"] + EMAIL_CODE_TTL
+            if pending and now < pending["last_sent_at"] + RESET_RESEND_COOLDOWN:
+                return
+            if same_window and (pending["send_count"] >= MAX_CODE_SENDS or pending["attempts"] >= EMAIL_CODE_ATTEMPT_BUDGET):
+                return
+            code = f"{secrets.randbelow(100_000_000):08d}"
+            cur.execute(
+                """
+                INSERT INTO password_reset_codes
+                  (profile_id, code_hash, expires_at, window_started_at, attempts, send_count, last_sent_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (profile_id) DO UPDATE SET
+                  code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at,
+                  window_started_at = EXCLUDED.window_started_at, attempts = EXCLUDED.attempts,
+                  send_count = EXCLUDED.send_count, last_sent_at = EXCLUDED.last_sent_at
+                """,
+                (
+                    profile_id, hash_password(code), now + EMAIL_CODE_TTL,
+                    pending["window_started_at"] if same_window else now,
+                    pending["attempts"] if same_window else 0,
+                    pending["send_count"] + 1 if same_window else 1, now,
+                ),
+            )
+            send_account_code(email, code, "reset", language)
+    except HTTPException:
+        # The mail adapter logs only provider status. Roll back so the user can retry.
+        pass
+    except psycopg2.Error:
+        account_logger.warning("Database unavailable during password reset delivery")
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+@app.post("/auth/password-reset/request", status_code=202)
+@limiter.limit(AUTH_LIMIT)
+def request_password_reset(request: Request, body: PasswordResetRequestBody, tasks: BackgroundTasks):
+    require_email_delivery()
+    tasks.add_task(deliver_password_reset, body.email.lower(), body.language)
+    return {"ok": True}
+
+
+@app.post("/auth/password-reset/confirm")
+@limiter.limit(VERIFY_LIMIT)
+def reset_password(request: Request, body: PasswordResetBody):
+    invalid = "That reset code is invalid or expired. Request a new one."
+    conn = get_conn()
+    try:
+        rejected = True
+        with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            profile = find_password_profile(cur, body.email.lower())
+            pending = None
+            if profile is not None:
+                cur.execute("SELECT * FROM password_reset_codes WHERE profile_id = %s", (profile["id"],))
+                pending = cur.fetchone()
+            now = datetime.now(timezone.utc)
+            eligible = pending and now < pending["expires_at"] and pending["attempts"] < EMAIL_CODE_ATTEMPT_BUDGET
+            matches = verify_password(body.code, pending["code_hash"] if eligible else DUMMY_PASSWORD_HASH)
+            if eligible and matches:
+                profile_id = profile["id"]
+                cur.execute(
+                    "UPDATE profiles SET password_hash = %s, email_verified = TRUE, updated_at = now() WHERE id = %s",
+                    (hash_password(body.password), profile_id),
+                )
+                cur.execute("DELETE FROM password_reset_codes WHERE profile_id = %s", (profile_id,))
+                cur.execute("DELETE FROM email_verification_codes WHERE profile_id = %s", (profile_id,))
+                cur.execute("DELETE FROM profile_sessions WHERE profile_id = %s", (profile_id,))
+                rejected = False
+            elif eligible:
+                cur.execute("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE profile_id = %s", (profile["id"],))
+        if rejected:
+            raise HTTPException(400, invalid)
         return {"ok": True}
     finally:
         conn.close()
@@ -1944,66 +1906,33 @@ def verify_email(request: Request, body: VerifyEmailBody, profile_id: str = Depe
 
 @app.delete("/profile")
 @limiter.limit(MUTATE_LIMIT)
-def delete_profile(request: Request, profile_id: str = Depends(get_current_profile_id)):
-    """Full account deletion — required by App Store Review Guideline
-    5.1.1(v) since this app offers account creation, so it must also let
-    a user delete that account from within the app, not just stop using
-    it.
-
-    A soft delete, not an immediate DELETE FROM profiles — researched from
-    a production reference (the reference system's own withdraw()/UserPurgeScheduler, see
-    mobile/README.md's Profile section) rather than invented from scratch,
-    and kept even though Belize's own Data Protection Act, 2021 (Act No. 45
-    of 2021) doesn't mandate any particular grace period — it only requires
-    erasure "without undue delay" once data's no longer needed, with no
-    numeric figure attached the way Korea's PIPA gives the reference system's own 30 days.
-    Doing the same thing anyway, on its own merits: a short recovery window
-    for an accidental or coerced deletion, before the data is actually gone
-    for good (see scripts/purge_deleted_profiles.sh, the single place that
-    grace-period length is defined — this endpoint doesn't need to know
-    that number at all, only that deleted_at marks when the clock started).
-    Everything below happens immediately and synchronously, in one
-    transaction, so a "deleted" account is unreachable right away, not
-    just eventually:
-    - apple_user_id/email/password_hash all set NULL — see
-      create_profiles_table.sh's own comment for why this alone (no
-      reference-style tombstone email) is enough to free the email/Apple ID
-      for a brand-new signup immediately, on Postgres.
-    - deleted_at recorded, marking the row as soft-deleted (and starting
-      its grace-period clock).
-    - Every session for this profile deleted outright, not left for
-      ON DELETE CASCADE to eventually clean up — the profile row itself
-      isn't being deleted here, so cascade wouldn't fire at all; this signs
-      the user out of every device in the same statement a hard delete used
-      to get for free.
-    - Any pending email_verification_codes row deleted too — an unverified
-      account that gets deleted shouldn't leave a guessable code lying
-      around against a profile_id that no longer has a real owner.
-
-    The UPDATE's `WHERE ... AND deleted_at IS NULL` makes this idempotent —
-    without it, two devices racing a near-simultaneous DELETE /profile for
-    the same account (both still holding valid sessions the instant either
-    request starts) could each run the UPDATE, with the second one
-    silently overwriting deleted_at with a later timestamp and resetting
-    scripts/purge_deleted_profiles.sh's grace-period clock. With the guard,
-    a second call is a genuine no-op on the profiles row (still returns
-    {"ok": True} — deleting an already-deleted account is never itself an
-    error, same "no accidental error" reasoning as sign_out below), and
-    updated_at is bumped alongside deleted_at, matching every other write
-    to this table (see update_profile) instead of freezing at whatever it
-    was before deletion."""
-    now = datetime.now(timezone.utc)
+def delete_profile(request: Request, authorization: str | None = Header(default=None),
+                   profile_id: str = Depends(get_current_profile_id)):
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
+            cur.execute("SELECT apple_refresh_token FROM profiles WHERE id = %s AND deleted_at IS NULL FOR UPDATE", (profile_id,))
+            row = cur.fetchone()
+            if row is None:
+                return {"ok": True}
+            # Another device may have reset the password after the auth dependency ran.
             cur.execute(
-                "UPDATE profiles SET apple_user_id = NULL, email = NULL, password_hash = NULL, "
-                "deleted_at = %s, updated_at = %s "
-                "WHERE id = %s AND deleted_at IS NULL",
-                (now, now, profile_id),
+                "SELECT 1 FROM profile_sessions WHERE profile_id = %s AND token = %s AND created_at > now() - %s",
+                (profile_id, session_digest(authorization.removeprefix("Bearer ")), SESSION_TTL),
+            )
+            if cur.fetchone() is None:
+                raise HTTPException(401, "Invalid or signed-out session")
+            if row[0]:
+                apple_auth.revoke(row[0])
+            cur.execute(
+                "UPDATE profiles SET apple_user_id = NULL, apple_refresh_token = NULL, email = NULL, password_hash = NULL, "
+                "nickname = 'Deleted account', avatar_emoji = %s, deleted_at = now(), updated_at = now() "
+                "WHERE id = %s",
+                (DEFAULT_AVATAR_EMOJI, profile_id),
             )
             cur.execute("DELETE FROM profile_sessions WHERE profile_id = %s", (profile_id,))
             cur.execute("DELETE FROM email_verification_codes WHERE profile_id = %s", (profile_id,))
+            cur.execute("DELETE FROM password_reset_codes WHERE profile_id = %s", (profile_id,))
         return {"ok": True}
     finally:
         conn.close()

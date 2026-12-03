@@ -17,6 +17,7 @@
     "open-location-code": "^1.0.3",
     "react": "19.2.3",
     "react-native": "0.87.1",
+    "react-native-keychain": "11.0.0",
     "react-native-safe-area-context": "^5.5.2"
   },
   "devDependencies": {

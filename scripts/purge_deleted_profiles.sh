@@ -46,5 +46,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 "$ROOT_DIR/scripts/db_exec.sh" psql -c "
+DELETE FROM profile_sessions WHERE created_at <= now() - INTERVAL '30 days';
+DELETE FROM email_verification_codes WHERE expires_at < now() - INTERVAL '15 minutes';
+DELETE FROM password_reset_codes WHERE expires_at < now() - INTERVAL '15 minutes';
 DELETE FROM profiles WHERE deleted_at IS NOT NULL AND deleted_at < now() - INTERVAL '30 days';
 "

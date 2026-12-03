@@ -19,7 +19,7 @@ function releaseConfig(env) {
   if (!searchKey || searchKey === DEVELOPMENT_KEY || /\s/.test(searchKey)) {
     throw new Error('Set BELIZEMAP_SEARCH_KEY to a dedicated Typesense search-only key.');
   }
-  return { origin: url.origin, searchKey };
+  return { origin: url.origin, searchKey, appleSignIn: env.BELIZEMAP_APPLE_SIGN_IN === '1' };
 }
 
 function injectReleaseConfig({ types: t }, config) {

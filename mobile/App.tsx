@@ -2128,17 +2128,22 @@ function App(): React.JSX.Element {
         profile={profile.profile}
         loading={profile.loading}
         sessionPending={profile.sessionPending}
+        sessionStorageUnavailable={profile.sessionStorageUnavailable}
         onRetrySession={profile.retrySession}
-        signingIn={profile.signingIn}
+        busy={profile.busy}
+        accountOptions={profile.accountOptions}
+        notice={profile.notice}
+        onClearFeedback={profile.clearFeedback}
         error={profile.error}
         onSignUpWithEmail={profile.signUpWithEmail}
         onLogInWithEmail={profile.logInWithEmail}
         onSignInWithApple={profile.signInWithApple}
+        onSendPasswordReset={profile.sendPasswordReset}
+        onResetPassword={profile.resetPassword}
         onSignOut={profile.signOut}
         onUpdateNickname={profile.updateNickname}
         onUpdateAvatar={profile.updateAvatar}
         onDeleteAccount={profile.deleteAccount}
-        verifyingEmail={profile.verifyingEmail}
         onVerifyEmail={profile.verifyEmail}
         onResendVerificationCode={profile.resendVerificationCode}
       />

@@ -1,34 +1,17 @@
 import Icon, { type IconName } from '../ui/Icon';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import appleAuth, { AppleButton } from '@invertase/react-native-apple-authentication';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { APPLE_SIGN_IN_ENABLED } from '../config';
 import { useTheme } from '../theme/ThemeContext';
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../legal/api';
-import { AVATAR_EMOJI_CHOICES, type Profile } from './api';
+import { AVATAR_EMOJI_CHOICES, type AuthOptions, type Profile } from './api';
 import { useI18n } from '../i18n/I18nContext';
-import { translate } from '../i18n/translate';
 
-// Naver/Kakao both have profile creation/customization — see
-// docs/research/14-naver-kakao-profile-systems.md for the research this is
-// built from, and sharing/README.md's Profile section for why this app's
-// version is deliberately much smaller: a nickname and a pick from a small
-// set of Belize-themed emoji avatars — not an uploaded photo, not reviewer
-// grades/badges, not a follow graph. Start simple, extend only when real
-// usage asks for more.
-//
-// Two sign-in paths, shown together: email + password (this app's own
-// first-party account, primary here) and Sign in with Apple (secondary —
-// fully built and working, but needs the paid Apple Developer Program
-// membership to actually enable the capability, which isn't available on
-// every account; email/password exists specifically so profiles work
-// without it).
-
-// Mirrors sharing/app/main.py's PASSWORD_MIN_LENGTH — server-enforced
-// regardless, this is just so a too-short password is caught before a
-// round trip rather than after.
 const PASSWORD_MIN_LENGTH = 8;
-
-type AuthMode = 'signup' | 'login';
+type AuthMode = 'signup' | 'login' | 'recovery' | 'reset';
+const CODE_SENT_MESSAGE = 'If this email has an account, an 8-digit reset code will arrive shortly.';
 
 const AVATAR_VISUALS: Record<(typeof AVATAR_EMOJI_CHOICES)[number], { icon: IconName; name: string }> = {
   '🧭': { icon: 'compass', name: 'Compass' },
@@ -49,19 +32,24 @@ type Props = {
   profile: Profile | null;
   loading: boolean;
   sessionPending: boolean;
+  sessionStorageUnavailable: boolean;
   onRetrySession: () => void;
-  signingIn: boolean;
+  busy: boolean;
+  accountOptions: AuthOptions | null;
+  notice: string | null;
+  onClearFeedback: () => void;
   error: string | null;
   onSignUpWithEmail: (email: string, password: string, termsAccepted: boolean) => void;
   onLogInWithEmail: (email: string, password: string) => void;
   onSignInWithApple: (termsAccepted: boolean) => void;
+  onSendPasswordReset: (email: string) => Promise<boolean>;
+  onResetPassword: (email: string, code: string, password: string) => Promise<boolean>;
   onSignOut: () => void;
   onUpdateNickname: (nickname: string) => void;
   onUpdateAvatar: (avatarEmoji: string) => void;
   onDeleteAccount: () => void;
-  verifyingEmail: boolean;
   onVerifyEmail: (code: string) => void;
-  onResendVerificationCode: () => void;
+  onResendVerificationCode: () => Promise<boolean>;
 };
 
 export default function ProfilePanel({
@@ -70,100 +58,182 @@ export default function ProfilePanel({
   profile,
   loading,
   sessionPending,
+  sessionStorageUnavailable,
   onRetrySession,
-  signingIn,
+  busy,
+  accountOptions,
+  notice,
+  onClearFeedback,
   error,
   onSignUpWithEmail,
   onLogInWithEmail,
   onSignInWithApple,
+  onSendPasswordReset,
+  onResetPassword,
   onSignOut,
   onUpdateNickname,
   onUpdateAvatar,
   onDeleteAccount,
-  verifyingEmail,
   onVerifyEmail,
   onResendVerificationCode,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { colors, scheme } = useTheme();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [nicknameDraft, setNicknameDraft] = useState('');
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [emailDraft, setEmailDraft] = useState('');
   const [passwordDraft, setPasswordDraft] = useState('');
   const [verifyCodeDraft, setVerifyCodeDraft] = useState('');
-  // Only relevant for signup — added 2026-09-16, see sharing/README.md's
-  // Profile section and docs/research/15-belize-legal-compliance-audit.md
-  // §7 action item #1. Deliberately starts (and resets to) false: never
-  // silently defaulted true, since the whole point is a real, affirmative
-  // confirmation, not a checkbox that happens to already be ticked.
+  const [resetCodeDraft, setResetCodeDraft] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const panelGeneration = useRef(0);
 
-  // Resyncs the editable draft whenever the real nickname changes from
-  // outside this input (signing in, or a save from this same input
-  // completing) — same "resync on prop change, not on every keystroke"
-  // pattern as src/search/SearchBox.tsx's own `value` prop.
+  useEffect(() => {
+    if (!visible) return;
+    const show = Keyboard.addListener('keyboardDidShow', event => setKeyboardTop(event.endCoordinates.screenY));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardTop(null));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [visible]);
+
   useEffect(() => {
     setNicknameDraft(profile?.nickname ?? '');
   }, [profile?.nickname]);
 
-  // Clears the sign-in form once there's no profile to show it alongside
-  // — fires once on mount (harmless, both start blank anyway) and once
-  // when the signed-out panel opens or after account sign-out. Each Sign
-  // in action starts at login and leaves previously entered passwords clear.
   useEffect(() => {
-    if (!profile && visible) {
+    if (visible) return;
+    panelGeneration.current += 1;
+    setKeyboardTop(null);
+    setAuthMode('login');
+    setEmailDraft('');
+    setPasswordDraft('');
+    setVerifyCodeDraft('');
+    setResetCodeDraft('');
+    setTermsAccepted(false);
+    onClearFeedback();
+  }, [visible, onClearFeedback]);
+
+  useEffect(() => {
+    if (profile) {
       setAuthMode('login');
-      setEmailDraft('');
       setPasswordDraft('');
+      setResetCodeDraft('');
       setTermsAccepted(false);
     }
-  }, [profile, visible]);
-
-  // Clears the code field once verification actually succeeds — nothing
-  // left to enter after that.
-  useEffect(() => {
-    if (profile?.emailVerified) setVerifyCodeDraft('');
-  }, [profile?.emailVerified]);
+    if (!profile || profile.emailVerified) setVerifyCodeDraft('');
+  }, [profile]);
 
   if (!visible) return null;
 
+  const panelTop = Math.max(60, insets.top + 6);
+  const availableHeight = Math.min(height - insets.bottom, keyboardTop ?? height) - panelTop - 12;
   const trimmedDraft = nicknameDraft.trim();
   const nicknameChanged = trimmedDraft.length > 0 && trimmedDraft !== profile?.nickname;
-
   const trimmedEmail = emailDraft.trim();
-  const canSubmitAuthForm =
-    trimmedEmail.length > 0 &&
-    passwordDraft.length >= (authMode === 'signup' ? PASSWORD_MIN_LENGTH : 1) &&
-    // Login is a returning user re-confirming nothing new — only signup
-    // (a brand-new account) needs the checkbox.
-    (authMode === 'login' || termsAccepted);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+  const settingPassword = authMode === 'signup' || authMode === 'reset';
+  const showPassword = authMode !== 'recovery';
+  const signupAvailable = accountOptions?.emailSignup !== false;
+  const recoveryAvailable = accountOptions?.emailRecovery !== false;
+  const canSubmit = !busy && validEmail &&
+    (!showPassword || passwordDraft.length >= (settingPassword ? PASSWORD_MIN_LENGTH : 1)) &&
+    (authMode !== 'signup' || (termsAccepted && signupAvailable)) &&
+    (authMode !== 'recovery' || recoveryAvailable) &&
+    (authMode !== 'reset' || resetCodeDraft.length === 8);
+  const actionLabel = {
+    login: 'Sign in',
+    signup: 'Create account',
+    recovery: 'Send reset code',
+    reset: 'Update password',
+  }[authMode];
+  const headerTitle = profile ? (profile.emailVerified ? 'Profile' : 'Verify your email')
+    : { login: sessionPending || loading ? 'Profile' : 'Sign in', signup: 'Create account', recovery: 'Reset password', reset: 'Reset password' }[authMode];
 
-  const submitAuthForm = () => {
-    if (!canSubmitAuthForm) return;
+  const changeAuthMode = (mode: AuthMode) => {
+    setAuthMode(mode);
+    setPasswordDraft('');
+    setResetCodeDraft('');
+    setTermsAccepted(false);
+    onClearFeedback();
+  };
+
+  const submitAuthForm = async () => {
+    if (!canSubmit) return;
+    Keyboard.dismiss();
+    const generation = panelGeneration.current;
     if (authMode === 'signup') onSignUpWithEmail(trimmedEmail, passwordDraft, termsAccepted);
-    else onLogInWithEmail(trimmedEmail, passwordDraft);
+    if (authMode === 'login') onLogInWithEmail(trimmedEmail, passwordDraft);
+    if (authMode === 'recovery' && await onSendPasswordReset(trimmedEmail) && panelGeneration.current === generation) {
+      setAuthMode('reset');
+    }
+    if (authMode === 'reset' && await onResetPassword(trimmedEmail, resetCodeDraft, passwordDraft) &&
+        panelGeneration.current === generation) {
+      setAuthMode('login');
+      setPasswordDraft('');
+      setResetCodeDraft('');
+    }
+  };
+
+  const submitVerification = () => {
+    if (busy || verifyCodeDraft.length !== 6) return;
+    Keyboard.dismiss();
+    onVerifyEmail(verifyCodeDraft);
+  };
+
+  const openLegalPage = (url: string) => {
+    Linking.openURL(url).catch(() => Alert.alert(t('Could not open this page.')));
   };
 
   const confirmDeleteAccount = () => {
     Alert.alert(
-      translate('Delete your account?'),
-      translate("This permanently removes your profile and signs you out everywhere. This can't be undone."),
+      t('Delete your account?'),
+      t("This permanently removes your profile and signs you out everywhere. This can't be undone."),
       [
-        { text: translate('Cancel'), style: 'cancel' },
-        { text: translate('Delete Account'), style: 'destructive', onPress: onDeleteAccount },
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Delete account'), style: 'destructive', onPress: onDeleteAccount },
       ],
     );
   };
 
+  const confirmAppleSignIn = () => {
+    Alert.alert(t('Sign in with Apple'), t('By continuing, you agree to the Terms of Service and Privacy Policy.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Continue'), onPress: () => onSignInWithApple(true) },
+    ]);
+  };
+
+  const feedback = (
+    <>
+      {error && <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: colors.danger }]}>{t(error)}</Text>}
+      {notice && <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: colors.textPrimary }]}>{t(notice)}</Text>}
+    </>
+  );
+
+  const legalLinks = (
+    <View style={styles.legalLinks}>
+      <Pressable accessibilityRole="link" onPress={() => openLegalPage(TERMS_OF_SERVICE_URL)} style={styles.textAction}>
+        <Text style={[styles.termsLink, { color: colors.accent }]}>{t('Terms of Service')}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="link" onPress={() => openLegalPage(PRIVACY_POLICY_URL)} style={styles.textAction}>
+        <Text style={[styles.termsLink, { color: colors.accent }]}>{t('Privacy Policy')}</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
-    <View style={styles.container}>
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
+    <View style={[styles.container, { top: panelTop }]}>
+      <View style={[styles.card, { backgroundColor: colors.card, maxHeight: Math.max(150, Math.min(560, availableHeight)) }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('Profile')}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t(headerTitle)}</Text>
           <Pressable
             hitSlop={10}
             style={[styles.closeButton, { backgroundColor: colors.divider }]}
-            onPress={onClose}
+            onPress={() => { Keyboard.dismiss(); onClose(); }}
             accessibilityRole="button"
             accessibilityLabel={t('Close')}>
             <Icon name="x" color={colors.textPrimary} size={18} />
@@ -175,15 +245,21 @@ export default function ProfilePanel({
         ) : sessionPending ? (
           <>
             <Text style={[styles.signedOutHint, { color: colors.textSecondary }]}>
-              {t('Your session is saved. Connect to load your profile.')}
+              {t(sessionStorageUnavailable
+                ? 'Could not open your saved sign-in. Try again.'
+                : 'Your session is saved. Connect to load your profile.')}
             </Text>
             <Pressable onPress={onRetrySession} accessibilityRole="button"
-              style={[styles.toggleModeButton, { minHeight: 48, justifyContent: 'center' }]}>
+              style={[styles.toggleModeButton, styles.textAction]}>
               <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Retry')}</Text>
+            </Pressable>
+            {feedback}
+            <Pressable onPress={onSignOut} disabled={busy} style={styles.textAction} accessibilityRole="button">
+              <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Sign out of this device')}</Text>
             </Pressable>
           </>
         ) : profile ? (
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled">
             {!profile.emailVerified && (
               <View style={[styles.verifyBanner, { backgroundColor: colors.divider }]}>
                 <Text style={[styles.verifyBannerText, { color: colors.textPrimary }]}>
@@ -198,8 +274,10 @@ export default function ProfilePanel({
                     onChangeText={text => setVerifyCodeDraft(text.replace(/[^0-9]/g, '').slice(0, 6))}
                     keyboardType="number-pad"
                     maxLength={6}
+                    autoComplete="one-time-code"
+                    editable={!busy}
                     returnKeyType="done"
-                    onSubmitEditing={() => verifyCodeDraft.length === 6 && onVerifyEmail(verifyCodeDraft)}
+                    onSubmitEditing={submitVerification}
                     accessibilityLabel={t('Verification code')}
                   />
                   <Pressable
@@ -208,11 +286,11 @@ export default function ProfilePanel({
                       { backgroundColor: colors.textPrimary },
                       verifyCodeDraft.length !== 6 && styles.actionButtonDisabled,
                     ]}
-                    onPress={() => onVerifyEmail(verifyCodeDraft)}
-                    disabled={verifyCodeDraft.length !== 6 || verifyingEmail}
+                    onPress={submitVerification}
+                    disabled={verifyCodeDraft.length !== 6 || busy}
                     accessibilityRole="button"
                     accessibilityLabel={t('Verify code')}>
-                    {verifyingEmail ? (
+                    {busy ? (
                       <ActivityIndicator size="small" color={colors.onTextPrimary} />
                     ) : (
                       <Text style={[styles.verifyButtonLabel, { color: colors.onTextPrimary }]}>{t('Verify')}</Text>
@@ -220,16 +298,16 @@ export default function ProfilePanel({
                   </Pressable>
                 </View>
                 <Pressable
-                  onPress={onResendVerificationCode}
-                  disabled={verifyingEmail}
+                  onPress={async () => { if (await onResendVerificationCode()) setVerifyCodeDraft(''); }}
+                  disabled={busy}
                   accessibilityRole="button"
-                  hitSlop={4}>
+                  style={styles.textAction}>
                   <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Resend code')}</Text>
                 </Pressable>
               </View>
             )}
 
-            {error && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
+            {feedback}
 
             <View style={styles.avatarRow}>
               {AVATAR_EMOJI_CHOICES.map(choice => (
@@ -241,6 +319,7 @@ export default function ProfilePanel({
                     choice === profile.avatarEmoji && [styles.avatarChoiceSelected, { borderColor: colors.accent }],
                   ]}
                   onPress={() => onUpdateAvatar(choice)}
+                  disabled={busy}
                   accessibilityRole="button"
                   accessibilityLabel={t('Use {icon} as your avatar', { icon: t(AVATAR_VISUALS[choice].name) })}
                   accessibilityState={{ selected: choice === profile.avatarEmoji }}>
@@ -256,6 +335,7 @@ export default function ProfilePanel({
                 value={nicknameDraft}
                 onChangeText={setNicknameDraft}
                 maxLength={24}
+                editable={!busy}
                 autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={() => nicknameChanged && onUpdateNickname(trimmedDraft)}
@@ -265,6 +345,7 @@ export default function ProfilePanel({
                 <Pressable
                   style={[styles.saveButton, { backgroundColor: colors.textPrimary }]}
                   onPress={() => onUpdateNickname(trimmedDraft)}
+                  disabled={busy}
                   accessibilityRole="button"
                   accessibilityLabel={t('Save nickname')}>
                   <Text style={[styles.saveLabel, { color: colors.onTextPrimary }]}>{t('Save')}</Text>
@@ -273,12 +354,13 @@ export default function ProfilePanel({
             </View>
 
             <Text style={[styles.memberSince, { color: colors.textSecondary }]}>
-              {t('Member since {date}', { date: formatMemberSince(profile.memberSince) })}
+              {t('Member since {date}', { date: formatMemberSince(profile.memberSince, lang) })}
             </Text>
 
             <Pressable
               style={[styles.signOutButton, { backgroundColor: colors.divider }]}
               onPress={onSignOut}
+              disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={t('Sign out')}>
               <Text style={[styles.signOutLabel, { color: colors.textPrimary }]}>{t('Sign out')}</Text>
@@ -286,112 +368,133 @@ export default function ProfilePanel({
 
             <Pressable
               onPress={confirmDeleteAccount}
+              disabled={busy}
+              style={styles.textAction}
               accessibilityRole="button"
               accessibilityLabel={t('Delete account')}>
               <Text style={[styles.deleteLabel, { color: colors.danger }]}>{t('Delete account')}</Text>
             </Pressable>
           </ScrollView>
         ) : (
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView keyboardShouldPersistTaps="handled">
             <Text style={[styles.signedOutHint, { color: colors.textSecondary }]}>
-              {authMode === 'signup'
-                ? t('Create an account to pick a nickname and an avatar.')
-                : t('Sign in to your account.')}
+              {t({
+                login: 'Sign in with your email and password.',
+                signup: signupAvailable ? 'Create an account with your email address.' : 'Account signup is temporarily unavailable.',
+                recovery: recoveryAvailable ? 'Enter your email to request a reset code.' : 'Password recovery is temporarily unavailable.',
+                reset: CODE_SENT_MESSAGE,
+              }[authMode])}
             </Text>
 
-            <TextInput
-              style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-              placeholder={t('Email')}
-              placeholderTextColor={colors.textSecondary}
-              value={emailDraft}
-              onChangeText={setEmailDraft}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              accessibilityLabel={t('Email')}
-            />
-            <TextInput
-              style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
-              placeholder={authMode === 'signup' ? t('Password (min {n} characters)', { n: PASSWORD_MIN_LENGTH }) : t('Password')}
-              placeholderTextColor={colors.textSecondary}
-              value={passwordDraft}
-              onChangeText={setPasswordDraft}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              textContentType={authMode === 'signup' ? 'newPassword' : 'password'}
-              returnKeyType="done"
-              onSubmitEditing={submitAuthForm}
-              accessibilityLabel={t('Password')}
-            />
+            {authMode === 'reset' ? (
+              <Text style={[styles.resetEmail, { color: colors.textPrimary }]}>{trimmedEmail}</Text>
+            ) : (
+              <TextInput
+                style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
+                placeholder={t('Email')}
+                placeholderTextColor={colors.textSecondary}
+                value={emailDraft}
+                onChangeText={setEmailDraft}
+                editable={!busy}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                autoComplete="email"
+                returnKeyType={authMode === 'recovery' ? 'go' : 'next'}
+                onSubmitEditing={authMode === 'recovery' ? submitAuthForm : undefined}
+                accessibilityLabel={t('Email')}
+              />
+            )}
+            {authMode === 'reset' && (
+              <TextInput
+                style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
+                placeholder={t('8-digit reset code')}
+                placeholderTextColor={colors.textSecondary}
+                value={resetCodeDraft}
+                onChangeText={text => setResetCodeDraft(text.replace(/[^0-9]/g, '').slice(0, 8))}
+                maxLength={8}
+                autoComplete="one-time-code"
+                keyboardType="number-pad"
+                editable={!busy}
+                accessibilityLabel={t('8-digit reset code')}
+              />
+            )}
+            {showPassword && (
+              <TextInput
+                key={settingPassword ? 'new-password' : 'current-password'}
+                style={[styles.authInput, { color: colors.textPrimary, borderColor: colors.dividerStrong }]}
+                placeholder={settingPassword ? t('New password (at least 8 characters)') : t('Password')}
+                placeholderTextColor={colors.textSecondary}
+                value={passwordDraft}
+                onChangeText={setPasswordDraft}
+                editable={!busy}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete={settingPassword ? 'new-password' : 'current-password'}
+                returnKeyType="go"
+                onSubmitEditing={submitAuthForm}
+                accessibilityLabel={settingPassword ? t('New password') : t('Password')}
+              />
+            )}
 
-            {authMode === 'signup' && (
-              <Pressable
-                style={styles.termsRow}
-                onPress={() => setTermsAccepted(v => !v)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: termsAccepted }}
-                accessibilityLabel={t('Agree to the Terms of Service and Privacy Policy')}>
-                <View
-                  style={[
+            {authMode === 'signup' && signupAvailable && (
+              <>
+                <Pressable
+                  style={styles.termsRow}
+                  onPress={() => setTermsAccepted(value => !value)}
+                  disabled={busy}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: termsAccepted }}>
+                  <View style={[
                     styles.checkbox,
                     { borderColor: colors.dividerStrong },
                     termsAccepted && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
                   ]}>
-                  {termsAccepted && <Text style={[styles.checkboxMark, { color: colors.onTextPrimary }]}>✓</Text>}
-                </View>
-                <Text style={[styles.termsText, { color: colors.textSecondary }]}>
-                  {t('I agree to the')}{' '}
-                  <Text
-                    style={[styles.termsLink, { color: colors.accent }]}
-                    onPress={() => Linking.openURL(TERMS_OF_SERVICE_URL)}>
-                    {t('Terms of Service')}
-                  </Text>{' '}
-                  {t('and')}{' '}
-                  <Text
-                    style={[styles.termsLink, { color: colors.accent }]}
-                    onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
-                    {t('Privacy Policy')}
+                    {termsAccepted && <Icon name="check" color={colors.onTextPrimary} size={14} />}
+                  </View>
+                  <Text style={[styles.termsText, { color: colors.textSecondary }]}>
+                    {t('I agree to the Terms of Service and Privacy Policy.')}
                   </Text>
-                </Text>
-              </Pressable>
+                </Pressable>
+                {legalLinks}
+              </>
             )}
 
-            <Pressable
-              style={[
-                styles.actionButton,
-                { backgroundColor: colors.textPrimary },
-                !canSubmitAuthForm && styles.actionButtonDisabled,
-              ]}
-              onPress={submitAuthForm}
-              disabled={!canSubmitAuthForm || signingIn}
-              accessibilityRole="button"
-              accessibilityLabel={authMode === 'signup' ? t('Create account') : t('Sign in')}>
-              {signingIn ? (
-                <ActivityIndicator size="small" color={colors.onTextPrimary} />
-              ) : (
-                <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>
-                  {authMode === 'signup' ? t('Create account') : t('Sign in')}
-                </Text>
-              )}
-            </Pressable>
+            {feedback}
 
             <Pressable
-              onPress={() => setAuthMode(authMode === 'signup' ? 'login' : 'signup')}
+              style={[styles.actionButton, { backgroundColor: colors.textPrimary }, !canSubmit && !busy && styles.actionButtonDisabled]}
+              onPress={submitAuthForm}
+              disabled={!canSubmit}
               accessibilityRole="button"
-              hitSlop={4}
-              style={styles.toggleModeButton}>
+              accessibilityLabel={t(actionLabel)}
+              accessibilityState={{ busy, disabled: !canSubmit }}>
+              {busy ? <ActivityIndicator color={colors.onTextPrimary} /> :
+                <Text style={[styles.actionLabel, { color: colors.onTextPrimary }]}>{t(actionLabel)}</Text>}
+            </Pressable>
+
+            {authMode === 'login' && (
+              <Pressable onPress={() => changeAuthMode('recovery')} disabled={busy} accessibilityRole="button" style={styles.textAction}>
+                <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Forgot password?')}</Text>
+              </Pressable>
+            )}
+            {authMode === 'reset' && (
+              <Pressable onPress={() => changeAuthMode('recovery')} disabled={busy} accessibilityRole="button" style={styles.textAction}>
+                <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>{t('Request another code or change email')}</Text>
+              </Pressable>
+            )}
+            <Pressable
+              onPress={() => changeAuthMode(authMode === 'login' ? 'signup' : 'login')}
+              disabled={busy}
+              accessibilityRole="button"
+              style={styles.textAction}>
               <Text style={[styles.toggleModeLabel, { color: colors.accent }]}>
-                {authMode === 'signup' ? t('Already have an account? Sign in') : t("Don't have an account? Create one")}
+                {t(authMode === 'login' ? 'Create an account' : 'Back to sign in')}
               </Text>
             </Pressable>
 
-            {error && <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>}
-
-            {/* The "or" divider only makes sense above the Apple button, which
-              * doesn't exist on Android — don't leave it dangling there. */}
-            {appleAuth.isSupported && (
+            {authMode === 'login' && APPLE_SIGN_IN_ENABLED && appleAuth.isSupported && accountOptions?.appleSignIn && (
               <>
                 <View style={styles.dividerRow}>
                   <View style={[styles.dividerLine, { backgroundColor: colors.dividerStrong }]} />
@@ -401,10 +504,11 @@ export default function ProfilePanel({
                 <AppleButton
                   buttonType={AppleButton.Type.SIGN_IN}
                   buttonStyle={scheme === 'dark' ? AppleButton.Style.WHITE : AppleButton.Style.BLACK}
-                  cornerRadius={20}
+                  cornerRadius={12}
                   style={styles.appleButton}
-                  onPress={() => onSignInWithApple(termsAccepted)}
+                  onPress={() => { if (!busy) confirmAppleSignIn(); }}
                 />
+                {legalLinks}
               </>
             )}
           </ScrollView>
@@ -414,9 +518,9 @@ export default function ProfilePanel({
   );
 }
 
-function formatMemberSince(isoDate: string): string {
+function formatMemberSince(isoDate: string, language: string): string {
   try {
-    return new Date(isoDate).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    return new Date(isoDate).toLocaleDateString(language, { month: 'long', year: 'numeric' });
   } catch {
     return isoDate;
   }
@@ -425,7 +529,6 @@ function formatMemberSince(isoDate: string): string {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    top: 60,
     left: 12,
     right: 12,
     zIndex: 10,
@@ -434,7 +537,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 10,
     padding: 14,
-    maxHeight: 480,
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 6,
@@ -453,13 +555,17 @@ const styles = StyleSheet.create({
     color: '#3a3226',
   },
   closeButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#f0ede4',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  legalLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 },
+  textAction: { minHeight: 44, justifyContent: 'center' },
+  resetEmail: { fontSize: 15, fontWeight: '600', marginBottom: 10 },
+  feedbackText: { fontSize: 14, marginVertical: 8 },
   loadingSpinner: {
     marginVertical: 12,
   },
@@ -488,6 +594,8 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   verifyButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 16,
     paddingVertical: 8,
     paddingHorizontal: 16,
@@ -535,6 +643,8 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   saveButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 16,
     paddingVertical: 8,
     paddingHorizontal: 14,
@@ -548,6 +658,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   signOutButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 20,
     paddingVertical: 10,
     alignItems: 'center',
@@ -576,6 +688,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   actionButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     backgroundColor: '#3a3226',
     borderRadius: 20,
     paddingVertical: 11,
@@ -598,8 +712,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   termsRow: {
+    minHeight: 44,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginBottom: 10,
   },
   checkbox: {
@@ -611,10 +726,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 8,
     marginTop: 1,
-  },
-  checkboxMark: {
-    fontSize: 12,
-    fontWeight: '700',
   },
   termsText: {
     flex: 1,

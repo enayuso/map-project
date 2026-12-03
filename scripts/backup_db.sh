@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backs up the app's own data from the shared `belize` Postgres — profiles, sessions, lists,
+# Backs up the app's own data from the shared `belize` Postgres — profiles, lists,
 # hazard reports, place corrections, config, client errors, etc. — NOT the OSM/import tables
 # (planet_osm_*, water_polygons: large and rebuilt from the OSM extract with the documented
 # scripts). Writes backups/belize-app-<timestamp>.sql.gz and keeps the newest $KEEP (default 14).
@@ -34,9 +34,12 @@ for t in $tables; do args+=(-t "public.$t"); done
 out="$BACKUP_DIR/belize-app-$(date +%Y%m%d-%H%M%S).sql.gz"
 tmp=$(mktemp "$BACKUP_DIR/.belize-app.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-# Live share codes are ephemeral. Keep their schema so recovery can recreate it.
+# Keep tables for ephemeral credentials and shares, without backing up their rows.
 docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --clean --if-exists \
-  --exclude-table-data=public.location_shares "${args[@]}" | gzip > "$tmp"
+  --exclude-table-data=public.location_shares \
+  --exclude-table-data=public.profile_sessions \
+  --exclude-table-data=public.email_verification_codes \
+  --exclude-table-data=public.password_reset_codes "${args[@]}" | gzip > "$tmp"
 gzip -t "$tmp"
 if ! gzip -cd "$tmp" | tail -n 12 | grep -Fx -- '-- PostgreSQL database dump complete' >/dev/null; then
   echo "backup failed (incomplete dump)" >&2
