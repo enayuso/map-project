@@ -34,7 +34,7 @@ import basicStyle from './src/styles/basic.json';
 import basicDarkStyle from './src/styles/basic-dark.json';
 import hybridStyle from './src/styles/hybrid.json';
 import SearchBox from './src/search/SearchBox';
-import { reverseGeocode, searchNearbyForMap, type SearchResult } from './src/search/api';
+import { reverseGeocode, type SearchResult } from './src/search/api';
 import { fetchRoute, type Costing, type RouteResult } from './src/routing/api';
 import {
   isSavedLocation, listSavedDirections, makeSavedDirections, removeSavedDirections, toggleSavedDirections,
@@ -65,6 +65,7 @@ import AttributionFooter from './src/attribution/AttributionFooter';
 import CategoryLayer from './src/categories/CategoryLayer';
 import CategoryBar from './src/categories/CategoryBar';
 import CategoryResultsSheet from './src/categories/CategoryResultsSheet';
+import { useNearbyPlaces } from './src/categories/useNearbyPlaces';
 import { categoryLabel, haversineKm, type NearbyResult } from './src/categories/categories';
 import MeetupPanel, { PARTICIPANT_COLORS } from './src/meetup/MeetupPanel';
 import MeetupResultsSheet from './src/meetup/MeetupResultsSheet';
@@ -654,60 +655,27 @@ function App(): React.JSX.Element {
   }, [selectedPlace, travelOrigin, canEstimateTravel]);
 
   // --- Category browsing (Kakao/Naver-style quick-filter chips) ---
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
-  const [categoryResults, setCategoryResults] = useState<NearbyResult[]>([]);
-  const [categoryDownloaded, setCategoryDownloaded] = useState(false);
-  const [categoryLoading, setCategoryLoading] = useState(false);
-  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const nearby = useNearbyPlaces(mapRef, remoteConfig.map.categorySearchRadiusKm);
+  const { category: activeCategory, results: categoryResults } = nearby;
+  const categoryError = nearby.failed ? t(categoryResults.length
+    ? 'Could not refresh. Showing previous results.' : 'Could not load nearby places.') : null;
+  const categoryMapFeedback = categoryError ?? (categoryResults.length
+    ? nearby.downloaded ? t('Downloaded places') : null
+    : nearby.loading ? null : t('No places found in this area.'));
 
-  const categoryRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => categoryRequest.current?.abort(), []);
-
-  const loadCategoryResults = async (key: string) => {
-    categoryRequest.current?.abort();
-    const controller = new AbortController();
-    categoryRequest.current = controller;
-    setActiveCategory(key);
-    setCategorySheetOpen(true);
-    setSelectedPlace(null);
-    setCategoryResults([]);
-    setCategoryDownloaded(false);
-    setCategoryLoading(true);
-    setCategoryError(null);
-    try {
-      const center = await mapRef.current?.getCenter();
-      if (controller.signal.aborted) return;
-      if (!center) throw new Error('no map center');
-      const [lon, lat] = center;
-      const reference = { lat, lon };
-      const showResults = (places: SearchResult[], downloaded: boolean) => {
-        if (controller.signal.aborted) return;
-        setCategoryResults(places.map(place => ({ ...place, distanceKm: haversineKm(reference, place) })));
-        setCategoryDownloaded(downloaded);
-      };
-      const result = await searchNearbyForMap(key, reference, remoteConfig.map.categorySearchRadiusKm, {
-        signal: controller.signal,
-        onDownloaded: places => showResults(places, true),
-      });
-      showResults(result.places, result.downloaded);
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        logError('category:nearby', error, { category: key });
-        setCategoryError(translate('Could not load nearby places.'));
-      }
-    } finally {
-      if (!controller.signal.aborted) setCategoryLoading(false);
+  const handleSelectCategory = (key: string) => {
+    if (activeCategory === key) {
+      closeCategoryBrowsing();
+    } else {
+      setCategorySheetOpen(true);
+      setSelectedPlace(null);
+      void nearby.load(key);
     }
   };
 
-  const handleSelectCategory = (key: string) => {
-    if (activeCategory === key) closeCategoryBrowsing();
-    else void loadCategoryResults(key);
-  };
-
   const refreshCategory = () => {
-    if (activeCategory) void loadCategoryResults(activeCategory);
+    if (activeCategory) void nearby.load(activeCategory);
   };
 
   const handleSelectCategoryResult = (result: NearbyResult) => {
@@ -718,14 +686,8 @@ function App(): React.JSX.Element {
   };
 
   const closeCategoryBrowsing = () => {
-    categoryRequest.current?.abort();
-    categoryRequest.current = null;
-    setCategoryLoading(false);
-    setActiveCategory(null);
+    nearby.clear();
     setCategorySheetOpen(false);
-    setCategoryResults([]);
-    setCategoryDownloaded(false);
-    setCategoryError(null);
   };
 
   // --- Fair meeting-point calculator ---
@@ -1656,9 +1618,19 @@ function App(): React.JSX.Element {
           </View>
           {features.categories && <CategoryBar active={activeCategory} onSelect={handleSelectCategory} />}
           {showBrowse && features.categories && activeCategory && !categorySheetOpen && (
-            <View pointerEvents="box-none" style={styles.categoryMapActions}>
-              <MapButton icon="search" primary label={t('Search this area')} caption={t('Search this area')} onPress={refreshCategory} />
-              <MapButton icon="list" label={t('Show nearby results')} caption={t('Results')} onPress={() => setCategorySheetOpen(true)} />
+            <View pointerEvents="box-none" style={styles.categoryMapControls}>
+              <View pointerEvents="box-none" style={styles.categoryMapActions}>
+                <MapButton icon={categoryError ? 'refresh-cw' : 'search'} primary
+                  label={t(categoryError ? 'Retry area search' : 'Search this area')}
+                  caption={t(categoryError ? 'Retry' : 'Search this area')} onPress={refreshCategory}
+                  busy={nearby.loading} showLoading={nearby.showLoading} />
+                <MapButton icon="list" label={t('Show nearby results')} caption={t('Results')} onPress={() => setCategorySheetOpen(true)} />
+              </View>
+              {categoryMapFeedback && (
+                <Text accessibilityLiveRegion="polite" style={[styles.categoryMapFeedback, {
+                  backgroundColor: colors.card, borderColor: colors.dividerStrong, color: colors.textPrimary,
+                }]}>{categoryMapFeedback}</Text>
+              )}
             </View>
           )}
           <View
@@ -2013,8 +1985,9 @@ function App(): React.JSX.Element {
 
       <CategoryResultsSheet
         visible={modals.categoryResults.visible}
-        loading={categoryLoading}
-        downloaded={categoryDownloaded}
+        loading={nearby.loading}
+        showLoading={nearby.showLoading}
+        downloaded={nearby.downloaded}
         error={categoryError}
         categoryLabel={activeCategory ? categoryLabel(activeCategory) : ''}
         radiusKm={remoteConfig.map.categorySearchRadiusKm}
@@ -2289,7 +2262,9 @@ const styles = StyleSheet.create({
   mapRail: { position: 'absolute', right: 12, alignItems: 'flex-end', gap: 8, zIndex: 8 },
   browseSecondary: { position: 'absolute', left: 12, alignItems: 'flex-start', gap: 8, zIndex: 8 },
   zoomDivider: { height: StyleSheet.hairlineWidth },
-  categoryMapActions: { flexDirection: 'row', justifyContent: 'center', marginHorizontal: 14, gap: 8 },
+  categoryMapControls: { alignItems: 'center', gap: 6, marginHorizontal: 14 },
+  categoryMapActions: { flexDirection: 'row', alignSelf: 'stretch', justifyContent: 'center', gap: 8 },
+  categoryMapFeedback: { maxWidth: '100%', borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 6, fontSize: 12, textAlign: 'center' },
   browseTools: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 14 },
   browseControlStack: { marginLeft: 'auto', alignItems: 'flex-end', gap: 8 },
   reportHazardPillWrap: {

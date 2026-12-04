@@ -20,6 +20,7 @@ import { clearOverlay, setOverlay } from '../overlay/overlayStore';
 type Props = {
   visible: boolean;
   loading: boolean;
+  showLoading: boolean;
   downloaded: boolean;
   error: string | null;
   categoryLabel: string;
@@ -38,6 +39,7 @@ type Props = {
 export default function CategoryResultsSheet({
   visible,
   loading,
+  showLoading,
   downloaded,
   error,
   categoryLabel,
@@ -70,7 +72,7 @@ export default function CategoryResultsSheet({
         <MapButton icon="map" flat label={t('Browse on map')} caption={t('Browse on map')} onPress={onBrowseMap} />
       </View>
 
-      {loading && (
+      {showLoading && (
         <View style={styles.centerRow}>
           <ActivityIndicator size="small" color={colors.textSecondary} />
           <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('Looking nearby…')}</Text>
