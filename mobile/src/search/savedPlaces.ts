@@ -8,10 +8,12 @@ function normalize(text: string): string {
 export function indexSavedPlaces(
   favorites: SearchResult[],
   shortcuts: { label: string; place: SearchResult | null }[],
+  additionalTerms?: (id: string) => string,
 ) {
   const index = new Map<string, { place: SearchResult; words: string[] }>();
   for (const place of favorites) {
-    index.set(place.id, { place, words: normalize(`${place.name} ${place.subtitle ?? ''}`).split(' ') });
+    const searchable = `${place.name} ${place.subtitle ?? ''} ${additionalTerms?.(place.id) ?? ''}`;
+    index.set(place.id, { place, words: normalize(searchable).split(' ') });
   }
   for (const { place, label } of shortcuts) {
     if (!place) continue;
@@ -24,8 +26,8 @@ export function indexSavedPlaces(
 
 export function findSavedPlaces(query: string, index: ReturnType<typeof indexSavedPlaces>): SearchResult[] {
   const normalized = normalize(query);
-  if (normalized.length < 2) return [];
+  if (!normalized) return [];
   const terms = normalized.split(' ');
   return index.filter(({ words }) => terms.every(term => words.some(word => word.startsWith(term))))
-    .slice(0, 6).map(({ place }) => place);
+    .map(({ place }) => place);
 }

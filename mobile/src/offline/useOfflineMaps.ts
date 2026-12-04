@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { LngLat, LngLatBounds, MapRef, OfflinePack, OfflinePackStatus, OfflinePackProgressListener, OfflinePackErrorListener } from '@maplibre/maplibre-react-native';
 import { deleteOfflinePack, downloadArea, listOfflinePacks, pauseArea, resumeArea, stopWatchingArea, type OfflineStyle, type PackMetadata } from './api';
-import { estimateTileCount, MAX_OFFLINE_ZOOM } from './estimate';
+import { estimateTileCount, DISTRICT_OFFLINE_ZOOM, MAX_CUSTOM_OFFLINE_TILES, MAX_OFFLINE_ZOOM } from './estimate';
+import { OFFLINE_DISTRICTS, type OfflineSelection } from './districts';
 import type { PackListItem, PlaceDownloadStatus } from './OfflineMapsPanel';
 import { logError } from '../errors/logger';
 import { translate } from '../i18n/translate';
@@ -28,6 +29,9 @@ export type UseOfflineMaps = {
   visible: boolean;
   toggle: () => void;
   close: () => void;
+  selection: OfflineSelection;
+  selectArea: (selection: OfflineSelection) => void;
+  style: OfflineStyle;
   label: string;
   suggestedLabel: string;
   setLabel: (label: string) => void;
@@ -37,10 +41,10 @@ export type UseOfflineMaps = {
   packs: PackListItem[];
   estimatedTiles: number | null;
   estimatedBytes: number | null;
-  coverage: 'unknown' | 'covered' | 'uncovered';
+  coverage: 'unknown' | 'covered' | 'uncovered' | 'zoom-out';
   updateCoverage: (center: LngLat, zoom: number) => void;
   updateEstimate: () => void;
-  downloadCurrentArea: () => Promise<void>;
+  downloadSelectedArea: () => Promise<void>;
   pauseDownload: () => Promise<void>;
   resumePack: (id: string) => Promise<void>;
   downloadPackPlaces: (id: string) => Promise<void>;
@@ -68,6 +72,7 @@ export function useOfflineMaps(
   checkCoverage = false,
 ): UseOfflineMaps {
   const [visible, setVisible] = useState(false);
+  const [selection, setSelection] = useState<OfflineSelection>(null);
   const [label, setLabel] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState<OfflinePackStatus | null>(null);
@@ -85,6 +90,9 @@ export function useOfflineMaps(
   const placeDownloads = useRef(new Map<string, { controller: AbortController; done: Promise<void> }>());
   const deletingPacks = useRef(new Set<string>());
   const style: OfflineStyle = showSatellite ? 'hybrid' : 'basic';
+  const districtId = selection === 'custom' ? null : selection;
+  const district = districtId ? OFFLINE_DISTRICTS[districtId] : null;
+  const districtMinZoom = Math.min(Math.ceil(minZoom), DISTRICT_OFFLINE_ZOOM);
 
   useEffect(() => () => {
     tileDownload.current?.cancel();
@@ -134,7 +142,7 @@ export function useOfflineMaps(
   }, [mapRef, minZoom, initialZoom]);
 
   const updateEstimate = useCallback(() => {
-    if (!visible) return;
+    if (!visible || selection !== 'custom') return;
     const request = ++estimateRequest.current.id;
     readArea()
       .then(area => {
@@ -149,7 +157,7 @@ export function useOfflineMaps(
           setSuggestedLabel('');
         }
       });
-  }, [visible, readArea, style]);
+  }, [visible, selection, readArea, style]);
 
   useEffect(() => {
     if (visible || checkCoverage) refreshPacks();
@@ -175,19 +183,37 @@ export function useOfflineMaps(
     return () => { request.id++; };
   }, [updateEstimate]);
 
-  const comparablePacks = packs.filter(pack => pack.metadata?.style === style && pack.resourceCount > 0 && pack.tileCount > 0);
-  const estimatedBytes = estimatedTiles && comparablePacks.length
-    ? Math.round(estimatedTiles * comparablePacks.reduce((sum, pack) => sum + pack.sizeBytes, 0) /
+  const tilesForSelection = district ? estimateTileCount(district.bounds, districtMinZoom, style, DISTRICT_OFFLINE_ZOOM)
+    : selection === 'custom' ? estimatedTiles : null;
+  // District packs stop at a different zoom and can contain much less dense
+  // tiles than past custom downloads. Show their reproducible tile estimate.
+  const comparablePacks = selection === 'custom' ? packs.filter(pack => !pack.metadata?.districtId &&
+    pack.metadata?.style === style && pack.resourceCount > 0 && pack.tileCount > 0) : [];
+  const estimatedBytes = tilesForSelection && comparablePacks.length
+    ? Math.round(tilesForSelection * comparablePacks.reduce((sum, pack) => sum + pack.sizeBytes, 0) /
       comparablePacks.reduce((sum, pack) => sum + pack.tileCount, 0))
     : null;
 
-  const coverage = !checkCoverage || !packsLoaded || !view ? 'unknown' : packs.some(pack => {
+  const packsAtCenter = !checkCoverage || !packsLoaded || !view ? null : packs.filter(pack => {
     if (!pack.resourceCount || pack.metadata?.style !== style || !pack.bounds) return false;
     const [west, south, east, north] = pack.bounds;
     const [lon, lat] = view.center;
     return lon >= west && lon <= east && lat >= south && lat <= north &&
       Math.floor(view.zoom) >= (pack.metadata.minZoom ?? 0);
-  }) ? 'covered' : 'uncovered';
+  });
+  const coverage = !packsAtCenter || !view ? 'unknown'
+    : !packsAtCenter.length ? 'uncovered'
+      : packsAtCenter.some(pack => pack.metadata.maxZoom === undefined ||
+        Math.min(MAX_OFFLINE_ZOOM, Math.floor(view.zoom)) <= pack.metadata.maxZoom)
+        ? 'covered' : 'zoom-out';
+
+  const selectArea = (next: OfflineSelection) => {
+    if (tileDownload.current || selection === next) return;
+    setEstimatedTiles(null);
+    setSuggestedLabel('');
+    setDownloadError(null);
+    setSelection(next);
+  };
 
   const toggle = () => {
     if (visible) {
@@ -333,14 +359,34 @@ export function useOfflineMaps(
     }
   };
 
-  const downloadCurrentArea = () => runTileDownload(async (progress, error, shouldContinue) => {
-    const area = await readArea();
-    if (!shouldContinue()) return;
-    if (!area) throw new Error(translate('Could not read the current map view — try again.'));
-    const pack = await downloadArea(area.bounds, area.minZoom, style, label.trim() || areaName(area.bounds), progress, error);
-    setLabel('');
-    return pack;
-  });
+  const downloadSelectedArea = async () => {
+    if (!selection) return;
+    await runTileDownload(async (progress, error, shouldContinue) => {
+      if (district && districtId) {
+        // Check the native list under the operation lock, even if a completed
+        // download hasn't appeared in React state yet.
+        const currentPacks = await listOfflinePacks();
+        if (!shouldContinue()) return;
+        const existing = currentPacks.some(pack => {
+          const metadata = pack.metadata as PackMetadata | undefined;
+          return metadata?.districtId === districtId && metadata.style === style;
+        });
+        if (existing) throw new Error(translate('This district is already in your downloads.'));
+        return downloadArea(district.bounds, districtMinZoom, style, district.name, progress, error, {
+          maxZoom: DISTRICT_OFFLINE_ZOOM, districtId,
+        });
+      }
+
+      const area = await readArea();
+      if (!shouldContinue()) return;
+      const count = area ? estimateTileCount(area.bounds, area.minZoom, style) : 0;
+      if (!area || !count) throw new Error(translate('Could not read the current map view — try again.'));
+      if (count > MAX_CUSTOM_OFFLINE_TILES) throw new Error(translate('Zoom in to download a smaller area.'));
+      const pack = await downloadArea(area.bounds, area.minZoom, style, label.trim() || areaName(area.bounds), progress, error);
+      setLabel('');
+      return pack;
+    });
+  };
 
   const pauseDownload = async () => {
     await tileDownload.current?.pause();
@@ -379,6 +425,9 @@ export function useOfflineMaps(
     visible,
     toggle,
     close: () => setVisible(false),
+    selection,
+    selectArea,
+    style,
     label,
     suggestedLabel,
     setLabel,
@@ -386,12 +435,12 @@ export function useOfflineMaps(
     downloadStatus,
     downloadError,
     packs: packs.map(pack => ({ ...pack, placesStatus: placeStatuses[pack.id] ?? pack.placesStatus })),
-    estimatedTiles,
+    estimatedTiles: tilesForSelection,
     estimatedBytes,
     coverage,
     updateCoverage,
     updateEstimate,
-    downloadCurrentArea,
+    downloadSelectedArea,
     pauseDownload,
     resumePack,
     downloadPackPlaces,

@@ -58,14 +58,14 @@ it('reads persisted packs after a cold search start, publishes instantly on a sl
       const results = coldSearch('quéen eli', { onResults, signal: controller.signal });
       try {
         await displayed;
-        expect(onResults).toHaveBeenCalledWith(page, 'downloaded');
+        expect(onResults).toHaveBeenCalledWith([{ ...page[0], downloadedAt: expect.any(Number) }], 'downloaded');
       } finally {
         controller.abort();
         await results;
       }
 
       fetch.mockRejectedValue(new Error('Airplane mode'));
-      await expect(coldSearch('queen elizabeth II', { onResults })).resolves.toEqual(page);
+      await expect(coldSearch('queen elizabeth II', { onResults })).resolves.toEqual([{ ...page[0], downloadedAt: expect.any(Number) }]);
       await expect(coldSearch('nothing here', { onResults })).resolves.toEqual([]);
       expect(onResults).toHaveBeenLastCalledWith([], 'downloaded');
     });
@@ -87,12 +87,14 @@ it('keeps online search results authoritative when downloaded data is available'
     fetch.mockImplementation(async url => String(url).includes('/documents/search')
       ? response(1, [{ ...park, name: 'Updated Orange Walk Central Park' }])
       : { ok: true, json: async () => [] } as Response);
-    await expect(searchAll('queen elizabeth')).resolves.toMatchObject([{ name: 'Updated Orange Walk Central Park' }]);
+    const [updated] = await searchAll('queen elizabeth');
+    expect(updated.name).toBe('Updated Orange Walk Central Park');
+    expect(updated).not.toHaveProperty('downloadedAt');
     fetch.mockImplementation(async url => String(url).includes('/documents/search')
       ? response(1, [{ ...park, id: 'other', name: 'Queen Elizabeth Point' }])
       : { ok: true, json: async () => [] } as Response);
     await expect(searchAll('queen elizabeth')).resolves.toMatchObject([
-      { name: 'Queen Elizabeth Point' }, { name: 'Orange Walk Central Park' },
+      { name: 'Queen Elizabeth Point' }, { name: 'Orange Walk Central Park', downloadedAt: expect.any(Number) },
     ]);
   } finally {
     await removeOfflinePlaces(pack.id);
@@ -109,9 +111,9 @@ it('uses the map area for generic civic queries across packs and preserves fully
   try {
     await saveOfflinePlaces(local.id, [[local]]);
     await saveOfflinePlaces(distant.id, [[distant]]);
-    await expect(searchOfflinePlaces('hospital', city)).resolves.toEqual([local, distant]);
-    await expect(searchOfflinePlaces('hospital', distant)).resolves.toEqual([distant, local]);
-    await expect(searchOfflinePlaces('Northern Regional Hospital', distant)).resolves.toEqual([local]);
+    await expect(searchOfflinePlaces('hospital', city)).resolves.toMatchObject([local, distant]);
+    await expect(searchOfflinePlaces('hospital', distant)).resolves.toMatchObject([distant, local]);
+    await expect(searchOfflinePlaces('Northern Regional Hospital', distant)).resolves.toMatchObject([local]);
   } finally {
     await Promise.all(packs.map(pack => removeOfflinePlaces(pack.id)));
     list.mockRestore();
@@ -163,7 +165,9 @@ it('keeps the newest copy of a place when native pack order differs from downloa
     jest.setSystemTime(new Date('2026-12-03T09:00:00Z'));
     const updated = { ...place, subtitle: 'Current address' };
     await saveOfflinePlaces(packs[0].id, [[updated]]);
-    await expect(searchOfflinePlaces('Central Park', city)).resolves.toEqual([updated]);
+    await expect(searchOfflinePlaces('Central Park', city)).resolves.toEqual([
+      { ...updated, downloadedAt: Date.parse('2026-12-03T09:00:00Z') },
+    ]);
   } finally {
     await Promise.all(packs.map(pack => removeOfflinePlaces(pack.id)));
     jest.useRealTimers();

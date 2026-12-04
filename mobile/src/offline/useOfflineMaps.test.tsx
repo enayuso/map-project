@@ -4,6 +4,8 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { styleUrlFor } from './api';
 import { searchAll } from '../search/api';
 import { useOfflineMaps } from './useOfflineMaps';
+import { OFFLINE_DISTRICTS } from './districts';
+import { DISTRICT_OFFLINE_ZOOM } from './estimate';
 
 it('resumes an interrupted map after relaunch and retries its place download separately', async () => {
   const bounds: LngLatBounds = [-88.198, 17.495, -88.197, 17.497];
@@ -46,8 +48,9 @@ it('resumes an interrupted map after relaunch and retries its place download sep
   try {
     await act(async () => { view = create(<Panel />); });
     await act(async () => { state.toggle(); });
+    await act(async () => { state.selectArea('custom'); });
     await act(async () => { state.setLabel(' Belize City '); });
-    await act(async () => { await state.downloadCurrentArea(); });
+    await act(async () => { await state.downloadSelectedArea(); });
     expect(createPack.mock.calls[0][0]).toMatchObject({
       mapStyle: styleUrlFor('basic'), bounds, minZoom: 14, maxZoom: 16,
       metadata: { label: 'Belize City', style: 'basic' },
@@ -152,7 +155,7 @@ it('names the visible Belize City area and checks downloaded coverage without op
     getBounds: async () => bounds, getZoom: async () => 13, getCenter: async () => [-88.19, 17.50],
   } as MapRef };
   const pack: OfflinePack = {
-    id: 'city', bounds, metadata: { style: 'basic', minZoom: 11 },
+    id: 'city', bounds, metadata: { style: 'basic', minZoom: 11, maxZoom: 16 },
     status: async () => ({ id: 'city', state: 'complete', percentage: 100, completedResourceCount: 20,
       completedTileCount: 17, completedResourceSize: 12345, completedTileSize: 10000, requiredResourceCount: 20 }),
     resume: async () => {}, pause: async () => {},
@@ -175,17 +178,83 @@ it('names the visible Belize City area and checks downloaded coverage without op
   try {
     await act(async () => { view = create(<Panel />); });
     expect(state.coverage).toBe('covered');
+    await act(async () => { state.updateCoverage([-88.2, 17.49], 18); });
+    expect(state.coverage).toBe('covered');
     await act(async () => { state.updateCoverage([-88.2, 17.49], 10); });
     expect(state.coverage).toBe('uncovered');
     await act(async () => { state.updateCoverage([-88.3, 17.49], 13); });
     expect(state.coverage).toBe('uncovered');
     await act(async () => { state.toggle(); });
+    await act(async () => { state.selectArea('custom'); });
     expect(state.suggestedLabel).toBe('Belize City');
-    await act(async () => { await state.downloadCurrentArea(); });
+    await act(async () => { await state.downloadSelectedArea(); });
     expect(createPack.mock.calls[0][0]).toMatchObject({ bounds, minZoom: 11, metadata: { label: 'Belize City', minZoom: 11 } });
   } finally {
     await act(async () => view?.unmount());
     listPacks.mockRestore();
+    createPack.mockRestore();
+  }
+});
+
+it('downloads a named district independently of the camera and blocks duplicates and a country-sized custom area', async () => {
+  const getBounds = jest.fn(async (): Promise<LngLatBounds> => [-89.23, 15.88, -87.75, 18.50]);
+  const mapRef = { current: { getBounds, getZoom: async () => 7, getCenter: async () => [-88.4, 18.38] } as unknown as MapRef };
+  const status: OfflinePackStatus = { id: 'corozal', state: 'inactive', percentage: 10, completedResourceCount: 8,
+    completedResourceSize: 5000, completedTileCount: 5, completedTileSize: 3200, requiredResourceCount: 80 };
+  const pack: OfflinePack = {
+    id: 'corozal', bounds: OFFLINE_DISTRICTS['BZ-CZL'].bounds,
+    metadata: { label: 'Corozal', districtId: 'BZ-CZL', style: 'basic', minZoom: 6, maxZoom: DISTRICT_OFFLINE_ZOOM },
+    status: async () => status, resume: async () => {}, pause: async () => {},
+  };
+  const legacy: OfflinePack = {
+    ...pack, id: 'city', metadata: { label: 'Existing area', style: 'basic' },
+    status: async () => ({ ...status, id: 'city', state: 'complete' }),
+    resume: async () => {}, pause: async () => {},
+  };
+  const list = jest.spyOn(OfflineManager, 'getPacks').mockResolvedValue([legacy]);
+  const createPack = jest.spyOn(OfflineManager, 'createPack').mockResolvedValue(pack);
+  let state!: ReturnType<typeof useOfflineMaps>;
+  let view!: ReactTestRenderer;
+  function Panel() {
+    state = useOfflineMaps(mapRef, () => {}, false, 6, 14, true);
+    return null;
+  }
+
+  try {
+    await act(async () => { view = create(<Panel />); });
+    await act(async () => { state.toggle(); });
+    expect(state.selection).toBeNull();
+    await act(async () => { await state.downloadSelectedArea(); });
+    expect(createPack).not.toHaveBeenCalled();
+
+    await act(async () => { state.selectArea('BZ-CZL'); });
+    expect(state.estimatedTiles).toBe(3808);
+    expect(state.estimatedBytes).toBeNull();
+    await act(async () => { await Promise.all([state.downloadSelectedArea(), state.downloadSelectedArea()]); });
+    expect(createPack).toHaveBeenCalledTimes(1);
+    expect(createPack.mock.calls[0][0]).toMatchObject({
+      bounds: OFFLINE_DISTRICTS['BZ-CZL'].bounds, minZoom: 6, maxZoom: DISTRICT_OFFLINE_ZOOM,
+      metadata: { label: 'Corozal', districtId: 'BZ-CZL', style: 'basic', maxZoom: DISTRICT_OFFLINE_ZOOM },
+    });
+    expect(getBounds).not.toHaveBeenCalled();
+
+    list.mockResolvedValue([pack]);
+    status.state = 'complete';
+    await act(async () => { await state.pauseDownload(); });
+    await act(async () => { state.updateCoverage([-88.4, 18.38], 14); });
+    expect(state.coverage).toBe('covered');
+    await act(async () => { state.updateCoverage([-88.4, 18.38], 15); });
+    expect(state.coverage).toBe('zoom-out');
+    await act(async () => { await state.downloadSelectedArea(); });
+    expect(state.downloadError).toBe('This district is already in your downloads.');
+
+    await act(async () => { state.selectArea('custom'); });
+    await act(async () => { await state.downloadSelectedArea(); });
+    expect(state.downloadError).toBe('Zoom in to download a smaller area.');
+    expect(createPack).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => view?.unmount());
+    list.mockRestore();
     createPack.mockRestore();
   }
 });
@@ -224,7 +293,8 @@ it.each(['create', 'resume'] as const)('finishes a %s download when native statu
     await act(async () => { view = create(<Panel />); });
     await act(async () => { state.toggle(); });
     if (action === 'create') {
-      await act(async () => { await state.downloadCurrentArea(); });
+      await act(async () => { state.selectArea('custom'); });
+      await act(async () => { await state.downloadSelectedArea(); });
     } else {
       await act(async () => { await state.resumePack(pack.id); });
       expect(state.downloading).toBe(true);

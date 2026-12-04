@@ -1,7 +1,7 @@
 import { createAsyncStorage } from '@react-native-async-storage/async-storage';
 import { haversineKm } from '../categories/categories';
 import type { LatLon } from '../pluscodes/pluscodes';
-import type { SearchResult } from '../search/api';
+import type { SearchMatch, SearchResult } from '../search/api';
 import { includesSearchPhrase, isLocalSearchTerm, NEARBY_RADIUS_KM } from '../search/localSearch';
 import { listOfflinePacks } from './api';
 
@@ -12,7 +12,7 @@ const manifestKey = (id: string) => `${prefix(id)}pages`;
 const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-type IndexedPlace = { place: SearchResult; names: string[]; words: string[]; details: string[] };
+type IndexedPlace = { place: SearchResult; downloadedAt: number | null; names: string[]; words: string[]; details: string[] };
 let searchIndex: Promise<IndexedPlace[] | null> | undefined;
 
 type PlaceDownload = { pages: number; downloadedAt?: string };
@@ -45,7 +45,7 @@ export async function removeOfflinePlaces(id: string): Promise<void> {
   }
 }
 
-async function readPack(id: string): Promise<{ places: SearchResult[]; downloadedAt: number } | null> {
+async function readPack(id: string): Promise<{ places: SearchResult[]; downloadedAt: number | null } | null> {
   const download = await getOfflinePlaceDownload(id);
   if (!download) return null;
   const keys = Array.from({ length: download.pages }, (_, i) => `${prefix(id)}${i}`);
@@ -56,7 +56,8 @@ async function readPack(id: string): Promise<{ places: SearchResult[]; downloade
     if (!page) return null;
     results.push(...JSON.parse(page) as SearchResult[]);
   }
-  return { places: results, downloadedAt: Date.parse(download.downloadedAt ?? '') || 0 };
+  const timestamp = Date.parse(download.downloadedAt ?? '');
+  return { places: results, downloadedAt: Number.isFinite(timestamp) ? timestamp : null };
 }
 
 async function buildSearchIndex(): Promise<IndexedPlace[] | null> {
@@ -66,16 +67,17 @@ async function buildSearchIndex(): Promise<IndexedPlace[] | null> {
   // between removing its native pack and cleaning up these records.
   const packs = (await listOfflinePacks()).filter(pack => keys.has(manifestKey(pack.id)));
   const prepared = await Promise.all(packs.map(pack => readPack(pack.id).catch(() => null)));
-  const downloads = prepared.filter(pack => pack !== null).sort((a, b) => a.downloadedAt - b.downloadedAt);
+  const downloads = prepared.filter(pack => pack !== null).sort((a, b) => (a.downloadedAt ?? 0) - (b.downloadedAt ?? 0));
   if (!downloads.length) return null;
-  const unique = new Map<string, SearchResult>();
-  for (const { places } of downloads) {
-    places.forEach(place => { unique.set(place.id, place); });
+  const unique = new Map<string, Pick<IndexedPlace, 'place' | 'downloadedAt'>>();
+  for (const { places, downloadedAt } of downloads) {
+    places.forEach(place => { unique.set(place.id, { place, downloadedAt }); });
   }
-  return Array.from(unique.values(), place => {
+  return Array.from(unique.values(), entry => {
+    const { place } = entry;
     const names = [place.name, ...(place.aliases ?? [])].map(normalize);
     return {
-      place,
+      ...entry,
       names,
       words: names.join(' ').split(' '),
       details: [
@@ -106,7 +108,7 @@ async function getSearchIndex(): Promise<IndexedPlace[] | null> {
 }
 
 /** null means no downloaded search data. An empty array means no match. */
-export async function searchOfflinePlaces(query: string, reference: LatLon): Promise<SearchResult[] | null> {
+export async function searchOfflinePlaces(query: string, reference: LatLon): Promise<SearchMatch[] | null> {
   const term = normalize(query);
   if (term.length < 2) return null;
   const index = await getSearchIndex();
@@ -120,11 +122,11 @@ export async function searchOfflinePlaces(query: string, reference: LatLon): Pro
     const distance = haversineKm(reference, entry.place);
     const nearby = localLookup && distance <= NEARBY_RADIUS_KM &&
       entry.names.some(name => includesSearchPhrase(name, term));
-    return [{ place: entry.place, rank, distance, nearby: Number(nearby) }];
+    return [{ entry, rank, distance, nearby: Number(nearby) }];
   })
     .sort((a, b) => b.nearby - a.nearby || b.rank - a.rank || a.distance - b.distance)
     .slice(0, 7)
-    .map(({ place }) => place);
+    .map(({ entry }) => ({ ...entry.place, downloadedAt: entry.downloadedAt }));
 }
 
 export async function searchOfflineNearbyPlaces(category: string, center: LatLon, radiusKm: number): Promise<SearchResult[]> {

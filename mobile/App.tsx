@@ -95,6 +95,8 @@ import {
   getRecentSearches,
   removeFavorite,
   removeRecentSearch,
+  updateFavoriteDetails,
+  type SavedPlace,
 } from './src/places/favorites';
 import AlongRouteSheet from './src/routing/AlongRouteSheet';
 import type { AlongRouteResult } from './src/routing/searchAlongRoute';
@@ -316,12 +318,13 @@ function App(): React.JSX.Element {
   // then kept in sync here so SearchBox's shortcut list and PlaceCard's ★
   // button always reflect the same state without each reading storage
   // independently.
-  const [favorites, setFavorites] = useState<SearchResult[]>([]);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+  const favorites = useMemo(() => savedPlaces.map(({ place }) => place), [savedPlaces]);
   const [recentSearches, setRecentSearches] = useState<SearchResult[]>([]);
   const [savedDirections, setSavedDirections] = useState<SavedDirections[]>([]);
 
   useEffect(() => {
-    getFavorites().then(setFavorites);
+    getFavorites().then(setSavedPlaces);
     getRecentSearches().then(setRecentSearches);
     let mounted = true;
     void listSavedDirections().then(items => { if (mounted) setSavedDirections(items); }).catch(error => logError('directions:saved-load', error));
@@ -362,12 +365,12 @@ function App(): React.JSX.Element {
 
   const isSelectedPlaceFavorite = !!selectedPlace && favorites.some(f => f.id === selectedPlace.id);
 
-  const handleToggleFavorite = () => {
+  const handleToggleFavorite = async () => {
     if (!selectedPlace) return;
-    if (isSelectedPlaceFavorite) {
-      removeFavorite(selectedPlace.id).then(setFavorites);
-    } else {
-      addFavorite(selectedPlace).then(setFavorites);
+    try {
+      setSavedPlaces(await (isSelectedPlaceFavorite ? removeFavorite(selectedPlace.id) : addFavorite(selectedPlace)));
+    } catch {
+      Alert.alert(t('Could not update saved places'), t('Please try again.'));
     }
   };
 
@@ -1398,6 +1401,8 @@ function App(): React.JSX.Element {
   const removeFromHistory = (id: string) => void removeRecentSearch(id).then(setRecentSearches);
   const showBrowseHeader = !routingActive && !navigationActive && !meetup.active && !measure.active && !otherUtilityPanelOpen && !fullPlaceVisible;
   const showBrowse = showBrowseHeader && !selectedPlace && !weatherFeature.visible;
+  const showMapRail = !anyUtilityPanelOpen && !fullPlaceVisible && !pickingMapPointFor && !modals.categoryResults.visible;
+  const showCustomOfflineZoom = features.offlineMaps && offlineMaps.visible && offlineMaps.selection === 'custom';
   const [browseHeaderHeight, setBrowseHeaderHeight] = useState(0);
   const [attributionHeight, setAttributionHeight] = useState(24);
   const railBottom = Math.max(28 + bottomInset, insets.bottom + 8);
@@ -1406,6 +1411,9 @@ function App(): React.JSX.Element {
   const scaleBottom = Math.max(railBottom + 30, creditClearance);
   const offlineStatusBottom = Math.max(135 + bottomInset, scaleBottom + 36);
   const mapHeaderTop = Math.max(48, insets.top + 6);
+  const showOfflineStatus = mapAvailability.unavailable && !routingActive && !navigationActive && !meetup.active && !measure.active &&
+    !anyUtilityPanelOpen && !selectedPlace && !activeCategory;
+
   const baseStyle = showSatellite ? STYLES.hybrid : scheme === 'dark' ? STYLES.dark : STYLES.basic;
   const mapStyle = useMemo(() => lang === 'en' ? baseStyle : {
     ...baseStyle,
@@ -1464,6 +1472,7 @@ function App(): React.JSX.Element {
           // fully manual as usual.
           trackUserLocation={followNavigationFix ? 'course' : undefined}
         />
+
 
         {locationEnabled && locationPermitted && (!navigationActive || hasNavigationFix) && (
           <NativeUserLocation mode={navigationActive ? 'course' : 'heading'} />
@@ -1652,7 +1661,9 @@ function App(): React.JSX.Element {
               <MapButton icon="list" label={t('Show nearby results')} caption={t('Results')} onPress={() => setCategorySheetOpen(true)} />
             </View>
           )}
-          <View pointerEvents="box-none" style={styles.browseTools}>
+          <View
+            pointerEvents="box-none"
+            style={styles.browseTools}>
             {weatherFeature.available && weatherFeature.weather && (
               <WeatherButton weather={weatherFeature.weather} air={weatherFeature.air}
                 locationName={weatherFeature.locationName} unit={weatherFeature.tempUnit} onPress={weatherFeature.toggle} />
@@ -1741,22 +1752,22 @@ function App(): React.JSX.Element {
         />
       )}
 
-      {mapAvailability.unavailable && !routingActive && !navigationActive && !meetup.active && !measure.active &&
-        !anyUtilityPanelOpen && !selectedPlace && !activeCategory && (
-          <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: offlineStatusBottom }]}>
-            <Text accessibilityLiveRegion="polite" style={[styles.offlineStatusText, { color: colors.textPrimary }]}>
-              {t(offlineMaps.coverage === 'covered' ? 'Offline map saved here'
+      {showOfflineStatus && (
+        <View style={[styles.offlineStatus, { backgroundColor: colors.card, bottom: offlineStatusBottom }]}>
+          <Text accessibilityLiveRegion="polite" style={[styles.offlineStatusText, { color: colors.textPrimary }]}>
+            {t(offlineMaps.coverage === 'covered' ? 'Downloaded map at screen center'
+              : offlineMaps.coverage === 'zoom-out' ? 'Zoom out for downloaded map detail.'
                 : offlineMaps.coverage === 'uncovered' && features.offlineMaps
-                  ? showSatellite ? 'No satellite download here' : 'No downloaded map here'
-                : 'Map service unavailable')}
-            </Text>
-            {features.offlineMaps && (
-              <Pressable onPress={offlineMaps.toggle} accessibilityRole="button" style={styles.offlineStatusAction}>
-                <Text style={[styles.offlineStatusActionLabel, { color: colors.accent }]}>{t('Offline maps')}</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+                  ? showSatellite ? 'No satellite download at screen center' : 'No downloaded map at screen center'
+                  : 'Map service unavailable')}
+          </Text>
+          {features.offlineMaps && (
+            <Pressable onPress={offlineMaps.toggle} accessibilityRole="button" style={styles.offlineStatusAction}>
+              <Text style={[styles.offlineStatusActionLabel, { color: colors.accent }]}>{t('Offline maps')}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       <NavigationBar
         visible={navigationActive}
@@ -1803,7 +1814,7 @@ function App(): React.JSX.Element {
         }
       />
 
-      {!anyUtilityPanelOpen && !fullPlaceVisible && !pickingMapPointFor && !modals.categoryResults.visible && (
+      {(showMapRail || showCustomOfflineZoom) && (
         <View pointerEvents="box-none" style={[styles.mapRail, { bottom: selectedPlace ? placePeekHeight + 10 : railBottom }]}>
           {showBrowse && (
             <MapButton
@@ -1818,13 +1829,13 @@ function App(): React.JSX.Element {
             <View style={[styles.zoomDivider, { backgroundColor: colors.dividerStrong }]} />
             <MapButton icon="minus" label={t('Zoom out')} onPress={() => zoomControls.step(-1)} disabled={!zoomControls.canZoomOut} flush />
           </View>
-          <MapButton
+          {showMapRail && <MapButton
             icon="locate-fixed"
             label={t('Show my location')}
             onPress={handleLocateMe}
             busy={flyToLocationPending}
             selected={locationCentered && !selectedPlace}
-          />
+          />}
         </View>
       )}
 
@@ -1852,7 +1863,8 @@ function App(): React.JSX.Element {
 
       <SavedPlacesPanel
         visible={savedPlacesMenu.visible}
-        favorites={favorites}
+        savedPlaces={savedPlaces}
+        onEditSavedPlace={async (id, details) => setSavedPlaces(await updateFavoriteDetails(id, details))}
         recentPlaces={recentSearches}
         savedDirections={savedDirections}
         onSelectDirections={features.directions ? openSavedDirections : undefined}
@@ -1924,10 +1936,13 @@ function App(): React.JSX.Element {
       <OfflineMapsPanel
         visible={offlineMaps.visible}
         onClose={offlineMaps.close}
+        selection={offlineMaps.selection}
+        onSelectArea={offlineMaps.selectArea}
+        downloadStyle={offlineMaps.style}
         label={offlineMaps.label}
         suggestedLabel={offlineMaps.suggestedLabel}
         onChangeLabel={offlineMaps.setLabel}
-        onDownloadCurrentArea={offlineMaps.downloadCurrentArea}
+        onDownload={offlineMaps.downloadSelectedArea}
         onPauseDownload={offlineMaps.pauseDownload}
         downloading={offlineMaps.downloading}
         mapUnavailable={mapAvailability.unavailable}
@@ -1936,6 +1951,7 @@ function App(): React.JSX.Element {
         packs={offlineMaps.packs}
         estimatedTiles={offlineMaps.estimatedTiles}
         estimatedBytes={offlineMaps.estimatedBytes}
+        satelliteAvailable={features.satellite}
         onResumePack={offlineMaps.resumePack}
         onDownloadPackPlaces={offlineMaps.downloadPackPlaces}
         onDeletePack={offlineMaps.deletePack}

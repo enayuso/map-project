@@ -13,3 +13,10 @@ it('matches spelling prefixes, address words, accents and shortcut aliases local
   expect(findSavedPlaces('CASA', index)).toEqual([place]);
   expect(findSavedPlaces('san pedro', index)).toEqual([]);
 });
+
+it('matches private details without replacing the returned place name or data', () => {
+  const privateIndex = indexSavedPlaces([place, cafe], [], id => id === place.id ? 'Tía Rosa · Use the back gate' : '');
+  expect(findSavedPlaces('tia', privateIndex)).toEqual([place]);
+  expect(findSavedPlaces('back gate', privateIndex)).toEqual([place]);
+  expect(findSavedPlaces('cayo gate', privateIndex)).toEqual([place]);
+});

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { searchAll, type SearchResult } from './api';
+import { searchAll, type SearchMatch } from './api';
 
 const DEBOUNCE_MS = 300;
 type SearchState = {
   query: string;
   language: string;
   attempt: number;
-  results: SearchResult[];
+  results: SearchMatch[];
   status: 'loading' | 'ready' | 'downloaded' | 'error';
   settled: boolean;
 };
@@ -21,7 +21,7 @@ export function useSearchResults(query: string, language: string, open: boolean)
     if (!open || query.length < 2) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const update = (results: SearchResult[], status: SearchState['status'], settled: boolean) => {
+      const update = (results: SearchMatch[], status: SearchState['status'], settled: boolean) => {
         if (!controller.signal.aborted) setState({ query, language, attempt, results, status, settled });
       };
       let fromDownload = false;

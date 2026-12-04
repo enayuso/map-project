@@ -1,6 +1,6 @@
 /** Scrollable map tools and preferences, opened by the map's More control. */
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '../ui/Icon';
 import { useTheme } from '../theme/ThemeContext';
@@ -22,20 +22,22 @@ type Props = {
   onClose: () => void;
   items?: MoreMenuItem[];
   title?: string;
+  keyboardAware?: boolean;
   children?: React.ReactNode;
 };
 
-export default function MoreMenu({ visible, onClose, items = [], title = 'Map tools', children }: Props) {
+export default function MoreMenu({ visible, onClose, items = [], title = 'Map tools', keyboardAware = false, children }: Props) {
   const { t } = useI18n();
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   if (!visible) return null;
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={[styles.container, keyboardAware && { paddingTop: top + 8 }]}
+      behavior="padding" enabled={keyboardAware}>
       <Pressable style={styles.backdrop} onPress={onClose} accessible={false} />
-      <View accessibilityViewIsModal style={[styles.card, {
+      <View accessibilityViewIsModal style={[styles.card, keyboardAware && styles.keyboardCard, {
         backgroundColor: colors.card,
         paddingBottom: Math.max(12, bottom),
         maxHeight: height * 0.67,
@@ -52,7 +54,7 @@ export default function MoreMenu({ visible, onClose, items = [], title = 'Map to
           </Pressable>
         </View>
 
-        <ScrollView keyboardShouldPersistTaps="handled">
+        <ScrollView style={keyboardAware ? styles.keyboardContent : undefined} keyboardShouldPersistTaps="handled">
           {children}
           {items.map((item, i) => (
             <Pressable
@@ -79,7 +81,7 @@ export default function MoreMenu({ visible, onClose, items = [], title = 'Map to
           ))}
         </ScrollView>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -109,6 +111,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 6,
   },
+  keyboardCard: { flexShrink: 1 },
+  keyboardContent: { flexGrow: 0, flexShrink: 1 },
   title: {
     flex: 1,
     fontSize: 22,

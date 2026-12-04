@@ -33,6 +33,9 @@ export type SearchResult = {
   infoVerifiedOn?: string;
 };
 
+/** A null date marks an older download with no recorded timestamp. */
+export type SearchMatch = SearchResult & { downloadedAt?: number | null };
+
 type NominatimHit = {
   place_id: number;
   display_name: string;
@@ -246,10 +249,10 @@ function searchPOIs(query: string, { lat, lon }: LatLon, signal?: AbortSignal): 
 
 export function mergeSearchResults(
   query: string,
-  places: SearchResult[],
-  pois: SearchResult[],
+  places: SearchMatch[],
+  pois: SearchMatch[],
   reference?: LatLon,
-): SearchResult[] {
+): SearchMatch[] {
   const exact = normalizeName(query);
   const match = (result: SearchResult, value: string): number => {
     if (normalizeName(result.name) === value) return 2;
@@ -317,9 +320,9 @@ export async function searchAll(
   query: string,
   { signal, onResults }: {
     signal?: AbortSignal;
-    onResults?: (results: SearchResult[], source?: 'downloaded') => void;
+    onResults?: (results: SearchMatch[], source?: 'downloaded') => void;
   } = {},
-): Promise<SearchResult[]> {
+): Promise<SearchMatch[]> {
   // A pasted Plus Code is an exact location, not a text query — answer it
   // locally (offline, instant) instead of sending it to Nominatim, which
   // would just fuzzy-match it against place names.
@@ -352,7 +355,7 @@ export async function searchAll(
   }
   let places: SearchResult[] = [];
   let pois: SearchResult[] = [];
-  let downloaded: SearchResult[] | null = null;
+  let downloaded: SearchMatch[] | null = null;
   const publish = (offline = false) => {
     const online = mergeSearchResults(query, places, pois, reference);
     const fallback = online.length === 0 && (downloaded?.length || offline) ? downloaded : null;

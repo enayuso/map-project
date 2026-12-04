@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { placeSubtitle } from './placeLabels';
-import type { SearchResult } from './api';
+import type { SearchMatch, SearchResult } from './api';
 import { useSearchResults } from './useSearchResults';
 import { findSavedPlaces, indexSavedPlaces } from './savedPlaces';
 import { useTheme } from '../theme/ThemeContext';
@@ -126,7 +126,7 @@ export default function SearchBox({
     { place: home, label: `Home ${t('Home')}` },
     { place: work, label: `Work ${t('Work')}` },
   ]), [favorites, home, work, t]);
-  const savedMatches = showResults ? findSavedPlaces(trimmed, savedIndex) : [];
+  const savedMatches = showResults && trimmed.length >= 2 ? findSavedPlaces(trimmed, savedIndex).slice(0, 6) : [];
   const placeMatches = results.filter(result => !savedMatches.some(saved => saved.id === result.id));
 
   const loading = status === 'loading';
@@ -182,17 +182,28 @@ export default function SearchBox({
   };
 
   const subtitleFor = (item: SearchResult) => placeSubtitle(item, lang);
-  const renderResult = (item: SearchResult) => (
-    <Pressable
-      key={item.id}
-      style={[styles.resultRow, { borderBottomColor: colors.divider }]}
-      onPress={() => handleSelect(item)}
-      accessibilityRole="button"
-      accessibilityLabel={[item.name, subtitleFor(item)].filter(Boolean).join(', ')}>
-      <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
-      <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{subtitleFor(item)}</Text>
-    </Pressable>
-  );
+  const renderResult = ({ downloadedAt, ...item }: SearchMatch) => {
+    const subtitle = subtitleFor(item);
+    const downloadLabel = downloadedAt === undefined ? undefined
+      : downloadedAt === null ? t('Downloaded details')
+        : t('Downloaded details · {date}', {
+          date: new Date(downloadedAt).toLocaleDateString(lang === 'es' ? 'es-BZ' : 'en-BZ', {
+            dateStyle: 'medium', timeZone: 'America/Belize',
+          }),
+        });
+    return (
+      <Pressable
+        key={item.id}
+        style={[styles.resultRow, { borderBottomColor: colors.divider }]}
+        onPress={() => handleSelect(item)}
+        accessibilityRole="button"
+        accessibilityLabel={[item.name, subtitle, downloadLabel].filter(Boolean).join(', ')}>
+        <Text style={[styles.resultName, { color: colors.textPrimary }]}>{item.name}</Text>
+        {!!subtitle && <Text style={[styles.resultSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{subtitle}</Text>}
+        {downloadLabel && <Text style={[styles.resultSubtitle, { color: colors.accent }]}>{downloadLabel}</Text>}
+      </Pressable>
+    );
+  };
 
   const dropdownTree = (top: number, left: number, width: number) => (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">

@@ -24,6 +24,7 @@
 import { OfflineManager, type OfflinePack, type OfflinePackProgressListener, type OfflinePackErrorListener, type LngLatBounds } from '@maplibre/maplibre-react-native';
 import { MARTIN_URL } from '../config';
 import { MAX_OFFLINE_ZOOM } from './estimate';
+import type { OfflineDistrictId } from './districts';
 
 // NOTE: 127.0.0.1 resolves to the host Mac from the iOS Simulator only —
 // same caveat as every other *_URL constant in this app's src/*/api.ts
@@ -40,6 +41,8 @@ export type PackMetadata = {
   style: OfflineStyle;
   createdAt: string;
   minZoom?: number;
+  maxZoom?: number;
+  districtId?: OfflineDistrictId;
 };
 
 export async function downloadArea(
@@ -49,14 +52,15 @@ export async function downloadArea(
   label: string,
   onProgress: OfflinePackProgressListener,
   onError: OfflinePackErrorListener,
+  { maxZoom = MAX_OFFLINE_ZOOM, districtId }: { maxZoom?: number; districtId?: OfflineDistrictId } = {},
 ): Promise<OfflinePack> {
-  const metadata: PackMetadata = { label, style, createdAt: new Date().toISOString(), minZoom };
+  const metadata: PackMetadata = { label, style, createdAt: new Date().toISOString(), minZoom, maxZoom, districtId };
   return OfflineManager.createPack(
     {
       mapStyle: styleUrlFor(style),
       bounds,
       minZoom,
-      maxZoom: MAX_OFFLINE_ZOOM,
+      maxZoom,
       metadata,
     },
     onProgress,
